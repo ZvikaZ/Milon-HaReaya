@@ -122,7 +122,7 @@ class LatexProcessor:
             return "תמשנה"
         elif type in ("definition_light", "unknown_light"):
             return "תהגדרה"
-        elif type == "bold_definition_light":
+        elif type in ("bold_definition_light", "fake_sub-subject_light"):
             return "תהגדרהמודגשת"
         elif type == "source_light":
             return "תמקור"
@@ -359,7 +359,10 @@ class LatexProcessor:
                 )
 
             elif type in ("footnote_recurrence", "FootnoteReference"):
-                data = self.add_line_to_data(data, f"\\footnotemark[{text.strip()}]")
+                if text.strip().isdigit():
+                    data = self.add_line_to_data(data, f"\\footnotemark[{text.strip()}]")
+                else:  # e.g. a lone space styled as a footnote reference: keep it as plain text
+                    data = self.add_line_to_data(data, text)
 
             # elif is_subject(para, i):
             #     if not is_prev_subject(para, i):
@@ -379,8 +382,10 @@ class LatexProcessor:
         self.latex_data += data
 
     def handle_moto(self, data, text, type):
-        if self.latex_type(type) == "ערך" and self.next_define_is_moto:
-            # starting Moto
+        if (self.next_define_is_moto and type != "new_line" and "heading" not in type
+                and text.strip()):
+            # starting Moto: the first content after a moto chapter heading, whatever its type
+            # (until Oct 2025 the motto was a subject; in the current DOCX it is plain text)
             data += self.begin_moto()
             self.next_define_is_moto = False
             self.next_define_ends_moto = True
@@ -389,7 +394,10 @@ class LatexProcessor:
         elif (
                 ("heading" in type and text.strip()) or self.latex_type(type) == "ערך"
         ) and self.next_define_ends_moto:
-            # ending Moto
+            # ending Moto (close a pending \leftline first: its closing new_line may have been the
+            # trailing new_line that merge_paras strips from the end of the previous page)
+            if self.moto_line_is_left:
+                data += self.end_moto_left_line()
             data += self.end_moto()
             self.next_define_is_moto = False
             self.next_define_ends_moto = False

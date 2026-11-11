@@ -198,6 +198,9 @@ def fix_DefaultParagraphFont(run):
             print("fix_DefaultParagraphFont failed:", run.text.strip(), ".", run.font.size, run.bold, run.font.cs_bold)
             # print(paragraph.text)
             assert False
+        # punctuation/space only (e.g. the " -" after a headword): returning None made analyze_and_fix
+        # silently drop the run; join it to the surrounding definition text instead
+        return 'definition_normal'
 
 
 def fix_section_name(name):

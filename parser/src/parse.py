@@ -391,24 +391,16 @@ def parse(doc_file_name, percent):
             if paragraph.text.strip():
                 # print "Paragraph:", paragraph.text, "$"
                 para = []
+                # A paragraph that is exactly one Hebrew letter is a letter heading (in every section of the
+                # book this holds without exception). Don't rely on alignment: the Oct 2025 DOCX lost the
+                # centering of 13 letters in פסוקים and 14 in מונחי קבלה ונסתר.
+                is_letter_para = re.fullmatch(r"[א-ת]", paragraph.text.strip()) is not None
                 debug_file.write("\n\nNEW_PARA:\n------\n")
                 for run, footnote_run in zip(paragraph.runs, footnote_paragraph.runs):
                     robust_style = lookup_run(styles_table, run, paragraph.text)
                     if robust_style:
                         type = robust_style
                         debug_file.write(f'R:{run.text}:{type}. ')
-
-                        # single run & alignment is CENTER and ...-> letter heading
-                        if (
-                            run.text.strip()
-                            and paragraph.alignment is not None
-                            and int(paragraph.alignment) == 1
-                            and "heading" not in type
-                        ):
-                            if len(paragraph.runs) <= 2 and run.text.isalnum():
-                                size_kind = "heading_letter"
-                                type = size_kind
-
 
                     else:
                         s = "!%s.%s:%s$" % (
@@ -431,17 +423,13 @@ def parse(doc_file_name, percent):
                         if run.font.cs_bold and run.text.strip():
                             type = bold_type(s, type, run)
 
-                        # single run & alignment is CENTER and ...-> letter heading
+                        # centered run: map its size to a heading kind
                         if (
                             run.text.strip()
                             and paragraph.alignment is not None
                             and int(paragraph.alignment) == 1
                             and "heading" not in type
                         ):
-                            if len(paragraph.runs) <= 2 and run.text.isalnum():
-                                size_kind = "heading_letter"
-                                type = size_kind
-
                             if run.font.size and run.text.strip():
                                 size_kind = sizes.match(run.font.size)
                                 if size_kind == "unknown":
@@ -470,6 +458,9 @@ def parse(doc_file_name, percent):
 
                         if run.text.strip():
                             type = fix_misc_attrib(run, type)
+
+                    if is_letter_para and run.text.strip():
+                        type = "heading_letter"  # final word, overrides both classification paths
 
                     # NOTE: this footnote number need no fix.
                     # it is a recurrence, therefore it has no id.
@@ -532,6 +523,10 @@ def parse(doc_file_name, percent):
             else:
                 para = [("new_line", "\n")]
                 cur_page["items"].extend(para)
+
+    # the page being built is only appended when the next heading opens a new one -
+    # without this, everything after the document's last heading is lost
+    pages.append(cur_page)
 
     styles_table.save()
 

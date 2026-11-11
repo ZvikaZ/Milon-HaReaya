@@ -69,5 +69,6 @@ Thin Android app loading the website with a Hebrew toolbar. See `android/README.
 ## Testing
 
 There is no automated test suite. Verification is manual:
+- Parser: `input_dict/dict_check.docx` + `output.golden.check/debug_fix.txt` are the spec (years of bug cases). Every parser change must pass `qa/check_spec.py` (see `parser/CLAUDE.md`).
 - Parser/TeX: run with a small `--percent` (or `--file dict_check.docx`), inspect `debug.json`, `parser.log`, and the PDF; compare against the golden dirs.
 - Frontend: `npm run lint` is the only check.

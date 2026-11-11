@@ -148,6 +148,7 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 ## Verifying changes
 
 `qa/` holds the checks (no pytest suite):
+- **The spec: `input_dict/dict_check.docx` + `output.golden.check/debug_fix.txt`.** The DOCX collects the parser's bug cases from years of work (121 paragraphs); the golden file holds the expected final type of every item. Every parser change must pass it: `uv run src/main.py --pdf --file dict_check.docx`, then `.venv/Scripts/python.exe qa/check_spec.py` (exit 1 on any differing paragraph). When the spec and the output disagree, settle it by the effective Word formatting of the phrase (what Word shows), not by the old parser's output. Update the golden file only for a confirmed spec error, and add new bug cases to `dict_check.docx` + the golden file.
 - `.venv/Scripts/python.exe qa/check_content.py [docx] [debug.json] [percent]`: every non-empty DOCX paragraph must appear intact and in order in `debug.json`. Exit code 1 on loss. Must report 0 after any parser change.
 - `qa/pdfmodel.py` + `qa/rules.py`: read the PDF back with pymupdf (exact font/size/bold/position per span) and apply layout rules distilled from the Rav's comments. `qa/validate_rejects.py` measures which of his annotations in `tex.golden.short/rejects*.pdf` the rules catch. **Work in progress:** still too noisy to use as a pass/fail test.
 

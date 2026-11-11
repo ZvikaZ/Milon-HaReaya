@@ -1,0 +1,161 @@
+# parser/ — DOCX → PDF / Web pipeline
+
+Transpiles the Milon HaRe'aya DOCX (`input_dict/מילון הראיה.docx`) into a print-ready PDF (XeLaTeX) and/or uploads to the website DB. Everything below runs **from the `parser/` directory** — all paths are CWD-relative.
+
+## Running
+
+```bash
+uv run src/main.py --pdf --percent 30          # PDF from first 30% of paragraphs (fast iteration)
+uv run src/main.py --web                       # parse + upload to the DB API (needs src/secret.py)
+uv run src/main.py --pdf --load dict_30.pkl    # skip parsing, reuse a saved parse
+uv run src/main.py --pdf --file dict_check.docx
+```
+
+- At least one of `--web`/`--pdf` is required. Every run **wipes and recreates `output/` and `tex/`**.
+- Each parse is pickled to `dict_{percent}.pkl` and dumped to `debug.json` (the full pages structure — the main thing to diff).
+- Python 3.8 (pinned `<3.9`), uv-managed. `parse.py` prepends `C:\Zvika\PycharmProjects\python-docx` to `sys.path` — a locally patched python-docx (szCs support, see python-openxml/python-docx#248) that must exist as a sibling checkout. (It also prepends `C:\Users\sdaudi\Github\python-docx`, which wins if that path exists.)
+- The same DOCX is opened **twice**: once with patched `docx` (styles) and once with the bundled `src/docx_fork_ludoo/` (footnote references). Their paragraphs/runs are `zip()`ed together — they must stay aligned.
+- Logging (`src/logger_config.py`): console shows INFO+; `parser.log` gets everything incl. DEBUG (overwritten per run). Set `PARSER_DEBUG=1` for DEBUG on console.
+
+## Pipeline map
+
+```
+main.py
+ └─ parse.py ──────────── DOCX runs → typed items, organized into pages
+     ├─ styles_table.py    CSV-driven attribute→type lookup (primary mechanism)
+     ├─ styles.py          legacy style_id table + font-size table (fallback)
+     ├─ fixers.py          legacy heuristic fixups (fallback path only)
+     ├─ helpers.py         subject/pos predicates, sectionize, create_dirs
+     └─ footer.py          footnote body extraction
+ ├─ texer.py ─────────── pages → tex/content.tex → xelatex ×2 → tex/milon.pdf
+ │    ├─ input_tex/milon.tex        the template (copied into tex/)
+ │    ├─ input_tex/polythumbs.sty   side thumb tabs
+ │    └─ sections_info.csv          per-section config
+ └─ db_updater.py ────── pages → sections → upload to remote API (secret.py)
+```
+
+`src/footnote_fixer.py` is a standalone extra pass (see Footnotes). Not part of the pipeline (nothing imports them): `src/search_index.py` (HTML-era search index, dead), `src/upload_google_play.py` (old Python-2-era APK uploader), `src/misc.py`, `src/temp.py` (needs `rftokenizer`, not installed), `test_logging.py` (StylesTable logging demo). `src/OLD-main.py`, `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` are legacy/saved runs.
+
+## The semantic type system
+
+Every DOCX run is classified into a type; everything downstream (TeX command choice, web sections, search) keys off these strings:
+
+- Roles: `subject` (headword) / `sub-subject` / `definition` / `bold_definition` / `source` (citation in `[...]`)
+- Size/font suffix: `_normal` (10pt) / `_small` (9pt) / `_light` (= תלמידים material, Miriam font)
+- `fake_` prefix: text styled like a subject that isn't really one (mid-sentence bold etc.) — rendered as emphasized definition, excluded from section titles/links
+- Structure: `heading_title`, `heading_section`, `heading_sub-section[-bigger]`, `heading_letter`, `section_title_secondary`
+- Markers: `s02Symbol` (מעוין ◊), `centered_meuyan`, `footnote`, `footnote_recurrence`, `FootnoteReference`, `new_line`, `unknown_light`
+
+## Stage 1: parse.py
+
+### Classification order (per run) — important
+1. `lookup_run()` collects attributes: `style_id, bold, cs_bold, bCs, font_size, szCs, font (cs font name), eastAsia, hint_cs` and calls `StylesTable.lookup()`.
+2. **If the CSV lookup hits, that's the answer** — the legacy fixers are skipped. Only two overrides still apply: a single centered alnum run becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`.
+3. **Only if the lookup misses** (combo not in `styles.csv`) does the legacy fallback chain run: `styles.py` dict on `style_id(+_bold)` → `fix_unknown()` → `fix_DefaultParagraphFont()` → `bold_type()` → centered-run size match (`Sizes`, EMU sizes → heading kinds) → `fix_sz_cs()` → `fix_b_cs()` → `fix_misc_attrib()`. These are hard-coded heuristics on style ids (`s01`…`s16`) and raw font sizes. A run that is still `unknown` after this chain has no TeX mapping, so it fails the PDF build.
+4. The miss is also recorded in `unknown_styles.csv` (with up to 20 sample texts + paragraph context + occurrence count).
+
+### styles.csv / unknown_styles.csv workflow
+- `styles.csv` columns: `kind` + the normalized attribute set (`bCs, bold, cs_bold, eastAsia, font, font_size, hint_cs, style, szCs`) + bookkeeping (`first_text, first_strings, context, occurrences`).
+- All attribute values are normalized to strings; booleans/None/''/'false' → `'0'`, True/'true' → `'1'` (`_normalize_value`). Keys are compared as sorted-JSON strings — a normalization mismatch means silent lookup misses.
+- **To teach the parser a new style**: run, open `unknown_styles.csv`, fill in the `kind` column for rows you recognize, re-run. On load, rows with a non-empty `kind` (from either file) are merged into the known table, and at the end of the parse `save()` rewrites both files: every known row (including the ones you just filled in) goes to `styles.csv`, so they **move there by themselves**. You don't move them by hand.
+- `save()` writes `unknown_styles.csv` from **this run's misses only**. An unfilled row whose attribute set didn't come up in this run (e.g. a `--percent 10` run after a full run) is dropped from the file. It also writes the bookkeeping columns of `styles.csv` empty/0 every time (they're reset on load and not updated on hits), so `styles.csv` sample texts never survive.
+- `save()` runs after the paragraph loop of every parse, so even a `--pdf` run rewrites both CSVs. Diff `styles.csv` before committing.
+
+### analyze_and_fix() — per-paragraph passes, in order
+0. Every `@` character is stripped from run text.
+1. ◊-only runs → `centered_meuyan` if paragraph starts with it, else `s02Symbol`; merge adjacent same-type runs (also glue `""`/`°`/`־`/`,` fragments onto the previous run, except after footnotes).
+2. Split on `\n` → standalone `new_line` items.
+3. Fake-subject detection: a subject is *real* only at paragraph start, after a newline, or after a meuyan; after another subject it demotes to sub-subject; otherwise it becomes `fake_*`.
+4. Missing sources: text matching `(.*)(\[...\])(\..*)` outside a source type gets its bracket split out as `source_normal`/`source_small`/`source_light` (by surrounding type).
+5. Circle cross-references: words ending in `°` are split into their own items (not for subjects).
+6. Newlines inside headings are dropped.
+7. A paragraph with a subject but no definition → subject demoted to `fake_` (empty subject).
+8. `centered_meuyan` is only legal alone in its paragraph, otherwise demoted to `s02Symbol`.
+
+Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classification trace goes to `output/debug.txt`.
+
+### Sections and pages
+- `is_need_new_section()`: `heading_title`/`heading_section` → new page (`NEW_SECTION`); two headings back-to-back merge into one name (`UPDATE_NAME`; a previous "מדורים" is replaced, not concatenated); `heading_letter` → `NEW_LETTER`: new page named by tuple `(section, letter)` with `appear_in_toc=False`.
+- `fix_section_name()` renames section "מילון הראיה" → "ערכים כלליים".
+- Page shape: `{"name": str | (section, letter), "items": [(type, text), ...], "appear_in_toc": bool, "footnotes": {rel_id: {...}}}`.
+- Post-pass: `merge_paras()` merges consecutive same-type items, strips leading/trailing newlines, collapses whitespace-separated newline runs, drops empty pages.
+- A page is appended to `pages` only when the *next* heading opens a new page. Nothing appends `cur_page` after the loop, so **the last page (everything after the final heading/letter) is silently dropped**, from both the PDF and the web. At `--percent` this is the partial page where the cut happens; on a full run it's the document's last section or letter.
+
+### Footnotes
+- References come from the ludoo fork (`footnote_run.footnote_references`); numbering is **restarted per page**: `rel_id = note.id - first_abs_id_on_page + 1`. Body content is `footnotes_part.notes[note.id + 1]`, analyzed by `footer.py` (bold runs → `sub-subject_small`, rest → `definition_small`, paragraph breaks → `new_line`).
+- Superscript digits with no reference id are `footnote_recurrence` → `\footnotemark[n]` (re-mention of an existing footnote).
+
+## Stage 2: texer.py
+
+`create_pdf()` copies `input_tex/milon.tex` + `polythumbs.sty` into `tex/`, converts every page, appends to `tex/content.tex`, then runs `xelatex` **twice** (first pass `check=False`; two passes needed for the thumbs), leaving `tex/milon.pdf`.
+
+### Type → TeX command (`latex_type()`)
+
+| type | command | | type | command |
+|---|---|---|---|---|
+| `subject_normal` | `\ערך` | | `subject_light` | `\תערך` |
+| `sub-subject_normal`, `subject_small`, `fake_sub-subject_normal` | `\משנה` | | `sub-subject_light` | `\תמשנה` |
+| `fake_subject_normal`, `fake_subject_small`, `bold_definition_normal` | `\הגדרהמודגשת` | | `definition_light`, `unknown_light` | `\תהגדרה` |
+| `definition_normal` | `\הגדרה` | | `bold_definition_light` | `\תהגדרהמודגשת` |
+| `source_normal` | `\מקור` | | `source_light` | `\תמקור` |
+| `sub-subject_small` | `\צמשנה` | | `s02Symbol` | `\מעוין` |
+| `fake_sub-subject_small` | `\צהגדרהמודגשת` | | `centered_meuyan` | `\מעויןמרכזי` |
+| `definition_small` | `\צהגדרה` | | `section_title_secondary` | merged into prev chapter title |
+| `source_small` | `\צמקור` | | *anything else* | `\תקלה` + type |
+
+`close_latex()` **asserts `\תקלה` never appears** in the output — an unmapped type fails the build. The assert runs *after* `tex/content.tex` is written and *before* xelatex, so grep `content.tex` for `\תקלה` to find the culprit. Types the parser can produce that have **no mapping** (and so would fail the build): `fake_subject_light`, `fake_sub-subject_light`, `bold_definition_small`, plain `unknown` (from the fallback path), and any `kind` you add to the CSV that isn't in the table.
+
+`latex_type()` has a pitfall: several branches are written `type in ("subject_normal")` / `type in "fake_sub-subject_small"`. With no comma these are **strings, not tuples**, so `in` does a substring test, and the order of the branches decides the result. When adding types, use real tuples or `==`.
+
+`\צערך` is defined in milon.tex but **never emitted**: no type maps to it (`subject_small` → `\משנה`). Changing `\צערך` therefore has no effect on the PDF.
+
+### Headings → structure commands
+- First `heading_title` in the document → `\mybookname`, later ones → `\mytitle`.
+- `heading_section` → `\mymotochapter` / `\myintrochapter` / `\mychapter`, chosen by the section's `Moto?`/`Intro?` flags in `sections_info.csv` (can't be both).
+- `heading_sub-section[-bigger]` → `\mysubsection`.
+- `heading_letter` → `\mylettertitle` inside section מילון הראיה, `\myletterweaktitle` inside פסוקים, `\myletterslave` elsewhere. These checks (and the אותיות check below) compare against `current_section["section"]`. That is the CSV **short name**, or the raw heading text when the section isn't in the CSV. So "מילון הראיה" is the heading text, not the renamed page name "ערכים כלליים" (that rename only affects `debug.json`/web).
+- Consecutive identical `\my...` commands are merged into one via `unite_lines()` (`\protect\\` between the lines); `section_title_secondary` is folded into the preceding chapter line wrapped in `\mysectiontitlesecondarysize`.
+
+### sections_info.csv
+Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-of-intro: text`. UTF-8 with BOM (read via `utf-8-sig`), booleans are `yes`/`no`/empty. The short name is passed as `#2` of the structure commands, which becomes the `\part[...]`/`\chapter[...]` short title and the `\addPolythumb` thumb. Running headers use `#1`, the full heading text, except after end-of-intro, where the header is reset to the short name. `get_section_short_name()` *returns* the short name with its words reversed (a fancytabs workaround), but that return value is used only by `unite_lines()` for merged headings. Normal headings get the un-reversed `current_section["section"]`. If a section is missing from the CSV the long name is used and a "CSV failed search" line is printed.
+
+- **Moto sections**: the first `\ערך` after the heading opens a centered minipage (`adjustbox`) motto page; the next heading or `\ערך` closes it. Lines after the first blank line inside the moto are wrapped in `\leftline`.
+- **Intro sections**: `\myintrochapter` shows "הגדרות מבוא" in the header until the item matching `End-of-intro: type/text` is reached, then `\newpage` + header reset + footnote-counter reset.
+- In section אותיות, each new subject's first letter is prefixed with `\stamletter` (Guttman Stam font).
+
+### Final text substitutions (`close_latex`)
+`"` → `״`, `'` → `׳`, runs of `־` → `\hebrewmakaf`. Circle `°` chars get wrapped as `\mycircle{°}` when a line is added.
+
+## milon.tex (the template)
+
+- XeLaTeX, KOMA `scrbook` 12pt, page 20.7cm × 10.7in, two-column `multicols` body, `polyglossia` Hebrew (RTL), page numbers in Hebrew letters (`\pagenumbering{alph}`, starts at -1).
+- Fonts: Times New Roman (main, LetterSpace=3), Miriam (`\hebrewfonttt`, AutoFakeBold — the "light"/תלמידים material), Hadassah Friedlaender (book titles), Guttman Stam (`\stamletter`).
+- Sizes: `\mylarge` 11pt, `\mynormalsize` 10pt, `\mysmall` 9pt, `\mytiny` 8pt, `\myfootnotesize` 9/12, `\mystamsize` 14, `\mysectiontitlesecondarysize` 18/34 — all on 14pt leading unless noted.
+- Structure commands (`\mybookname`, `\mytitle`, `\mychapter`, `\mymotochapter`, `\myintrochapter`, `\mysubsection`, `\mylettertitle`, `\myletterweaktitle`, `\myletterslave`) all follow the same pattern: `\end{multicols}` → KOMA `\part`/`\chapter`/`\subsection` → optional `\addPolythumb`/`\replacePolythumb` → `\setfancyheadtitleboth` → `\resetfootnotecounter` → `\begin{multicols}{2}`. `\mytitle` deliberately adds **no** thumb; `\mylettertitle` (vs weak variant) replaces the thumb and sets header "אות X".
+- Entry commands: `\ערך` (bold 11), `\משנה`/`\הגדרהמודגשת` (bold 10), `\הגדרה` (10), `\מקור` (9); `צ`-prefixed = one size down; `ת`-prefixed = Miriam via `\texttt`. `\צערך` is aliased to plain `\ערך` (Rav's request, 2/11/2025; the original is kept commented out), but texer never emits it (see Stage 2).
+- `\myfootnote{n}{text}` prints with `\myfootnotesize`; footnote mark/indent/rule spacing are customized; counter reset per section.
+- **Layout-tuning knobs** (each has a detailed comment block in the file — read it before changing): `\setcounter{columnbadness}{100}` and `\setlength{\parskip}{0pt plus 0.1pt}` + `\paragraphs` stretch (column balancing vs. ugly stretched spacing trade-off), `\setcounter{collectmore}{-2}` (footnote-on-wrong-page fix), `nowidow`. (The `\parskip` comment block still says `columnbadness=500`; the real value is 100.)
+- Header comment block lists the known open issues (Psukim not recognized as moto chapter, `section_title_secondary` leaking into titles/thumbs).
+
+## Footnote auto-fixer (extra pass)
+
+`src/footnote_fixer.py` (standalone, run manually): parses `tex/milon.log` for multicol "Footnotes on page X might be wrong" warnings and inserts `\needspace{8cm}` before the offending lines in `tex/content.tex` for a re-compile. Caveat: it maps log line numbers to content.tex lines using a hard-coded `MILON_TEX_INCLUDE_LINE = 370` offset. `\include{content}` is now at milon.tex line 396, and since the file is `\include`d, the "input line N" in the log most likely already refers to a content.tex line, which would make any offset wrong. Verify before trusting it.
+
+## Web path (--web)
+
+`db_updater.adapt_and_upload()`: each page is split into sections (`helpers.sectionize_in_pages` — a section ends at a multi-`\n` break; heading/subject text becomes the section title and key), `prepare_search()` adds `raw_subject/raw_text/raw_footnote` strings, then POSTs to `{API_URL}/update` the collections `pages` and `sections`, plus a doc `{key: "toc", data: [...]}` in collection `misc` (a fresh token is fetched per request). Upload failures are only printed, never raised. Auth values (`TOKEN_URL`, `WRITE_API_KEY`, `API_URL`) come from `src/secret.py` (gitignored). Note: sectionizing **deletes `items` from the page dicts**, so don't reuse the same parsed data for `--pdf` expectations after `--web` in-process changes.
+
+## Verifying changes
+
+There is no test suite. After a change:
+1. Run with a small slice: `--percent 20/30` or `--file dict_check.docx`.
+2. Diff `debug.json`, `output/debug.txt`, `output/debug_fix.txt` against a pre-change run (goldens: `tex.golden.short/`, `output.golden.check/`).
+3. Check the console/`parser.log` for new "Missing:"/unknown-style lines and `unknown_styles.csv` for new rows.
+4. For PDF work, inspect `tex/milon.pdf` (and `tex/milon.log` for multicol/footnote warnings); the build hard-fails on any `\תקלה`.
+
+## Gotchas
+
+- Sources are full of RTL Hebrew (including TeX command names like `\ערך`) — editor display order can be misleading; edit carefully.
+- Module-level mutable state everywhere (`heading_back_to_back` in parse.py, `keys` in helpers.py, `LatexProcessor` fields) — nothing is re-entrant; one parse per process.
+- `run.font.size` is in EMUs (12700 per pt, e.g. 139700 = 11pt); `szCs` values are half-points as strings (`"20"` = 10pt). The fallback tables in `styles.py`/`fixers.py` and the `font_size`/`szCs` CSV columns compare them raw.
+- `styles_table` lookups are exact-match on the full normalized attribute dict — adding a new attribute to `lookup_run()` invalidates every existing CSV row until re-keyed.

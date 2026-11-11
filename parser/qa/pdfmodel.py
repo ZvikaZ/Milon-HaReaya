@@ -90,10 +90,11 @@ class Page:
 
 
 def _bold_spans(page) -> set:
-    """Detect AutoFakeBold (Miriam): rendered as fill+stroke (texttrace type 2)."""
+    """Detect AutoFakeBold (Miriam): xdvipdfmx draws the text filled (texttrace type 0) and then once
+    more as a stroke (type 1) at the same position."""
     out = set()
     for t in page.get_texttrace():
-        if t["type"] == 2:
+        if t["type"] == 1:
             out.add((round(t["bbox"][0]), round(t["bbox"][1])))
     return out
 
@@ -111,12 +112,17 @@ def load(path: str) -> List[Page]:
                     page.footnote_rule_y = it[1].y
         fake_bold = _bold_spans(pg)
         raw: List[Span] = []
+        seen = set()
         for b in pg.get_text("dict")["blocks"]:
             for ln in b.get("lines", []):
                 for s in ln["spans"]:
                     if not s["text"].strip():
                         continue
                     bbox = tuple(s["bbox"])
+                    dup = (s["text"], round(bbox[0]), round(bbox[1]))
+                    if dup in seen:  # the stroke copy of fake-bold text
+                        continue
+                    seen.add(dup)
                     bold = "Bold" in s["font"] or (round(bbox[0]), round(bbox[1])) in fake_bold
                     raw.append(Span(s["text"], s["font"], s["size"], bold, bbox, s["origin"][1]))
         for sp in raw:

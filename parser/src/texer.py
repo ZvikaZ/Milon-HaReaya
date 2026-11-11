@@ -89,11 +89,13 @@ class LatexProcessor:
         os.chdir("../")
 
     def latex_type(self, type):
-        if type in ("subject_normal"):
+        if type == "subject_normal":
             return "ערך"
+        elif type == "subject_small":
+            # a רצי"ה headword: set like a normal headword (the Rav's request, Oct 2025; was \משנה)
+            return "צערך"
         elif type in (
                 "sub-subject_normal",
-                "subject_small",
                 "fake_sub-subject_normal",
         ):
             return "משנה"
@@ -392,7 +394,7 @@ class LatexProcessor:
             self.moto_line_is_left = False
             self.moto_line_was_left = False
         elif (
-                ("heading" in type and text.strip()) or self.latex_type(type) == "ערך"
+                ("heading" in type and text.strip()) or self.latex_type(type) in ("ערך", "צערך")
         ) and self.next_define_ends_moto:
             # ending Moto (close a pending \leftline first: its closing new_line may have been the
             # trailing new_line that merge_paras strips from the end of the previous page)

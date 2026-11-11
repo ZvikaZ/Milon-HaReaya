@@ -20,7 +20,6 @@
 # TODO replace prints with logger
 # TODO bold_definition_light, bold_definition_normal - make sure they're supported in HTML
 
-# TODO pdf - רציה titles like normal
 # TODO Dark Meyuan - make sure it's OK
 
 import argparse

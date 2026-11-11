@@ -50,8 +50,8 @@ Every DOCX run is classified into a type; everything downstream (TeX command cho
 
 ### Classification order (per run) — important
 1. `lookup_run()` collects attributes: `style_id, bold, cs_bold, bCs, font_size, szCs, font (cs font name), eastAsia, hint_cs` and calls `StylesTable.lookup()`.
-2. **If the CSV lookup hits, that's the answer** — the legacy fixers are skipped. Only two overrides still apply: a single centered alnum run becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`.
-3. **Only if the lookup misses** (combo not in `styles.csv`) does the legacy fallback chain run: `styles.py` dict on `style_id(+_bold)` → `fix_unknown()` → `fix_DefaultParagraphFont()` → `bold_type()` → centered-run size match (`Sizes`, EMU sizes → heading kinds) → `fix_sz_cs()` → `fix_b_cs()` → `fix_misc_attrib()`. These are hard-coded heuristics on style ids (`s01`…`s16`) and raw font sizes. A run that is still `unknown` after this chain has no TeX mapping, so it fails the PDF build.
+2. **If the CSV lookup hits, that's the answer** — the legacy fixers are skipped. Two overrides apply after *either* path: a paragraph whose whole text is exactly one Hebrew letter becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`. The letter rule ignores alignment on purpose: the Oct 2025 DOCX lost the centering of 27 letters in פסוקים/קבלה. The older "centered alnum run in a ≤2-run paragraph" rule also split headings like "שני מכתבים…" into a fake letter "ש".
+3. **Only if the lookup misses** (combo not in `styles.csv`) does the legacy fallback chain run: `styles.py` dict on `style_id(+_bold)` → `fix_unknown()` → `fix_DefaultParagraphFont()` → `bold_type()` → centered-run size match (`Sizes`, EMU sizes → heading kinds) → `fix_sz_cs()` → `fix_b_cs()` → `fix_misc_attrib()`. These are hard-coded heuristics on style ids (`s01`…`s16`) and raw font sizes. A run that is still `unknown` after this chain has no TeX mapping, so it fails the PDF build. `fix_DefaultParagraphFont()` `assert`s on any unmatched size, so a new size in the DOCX (e.g. a heading the Rav enlarged) crashes the whole parse; teach it via `styles.csv`. For punctuation-only runs it returns `definition_normal`. It used to return `None`, and `analyze_and_fix` silently drops `None`-typed items.
 4. The miss is also recorded in `unknown_styles.csv` (with up to 20 sample texts + paragraph context + occurrence count).
 
 ### styles.csv / unknown_styles.csv workflow
@@ -79,7 +79,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 - `fix_section_name()` renames section "מילון הראיה" → "ערכים כלליים".
 - Page shape: `{"name": str | (section, letter), "items": [(type, text), ...], "appear_in_toc": bool, "footnotes": {rel_id: {...}}}`.
 - Post-pass: `merge_paras()` merges consecutive same-type items, strips leading/trailing newlines, collapses whitespace-separated newline runs, drops empty pages.
-- A page is appended to `pages` only when the *next* heading opens a new page. Nothing appends `cur_page` after the loop, so **the last page (everything after the final heading/letter) is silently dropped**, from both the PDF and the web. At `--percent` this is the partial page where the cut happens; on a full run it's the document's last section or letter.
+- A page is appended to `pages` when the *next* heading opens a new one, and the open page is appended after the loop. Until Nov 2026 that final append was missing, which silently dropped the whole second letter of the "שני מכתבים" appendix. `qa/check_content.py` guards against this class of bug.
 
 ### Footnotes
 - References come from the ludoo fork (`footnote_run.footnote_references`); numbering is **restarted per page**: `rel_id = note.id - first_abs_id_on_page + 1`. Body content is `footnotes_part.notes[note.id + 1]`, analyzed by `footer.py` (bold runs → `sub-subject_small`, rest → `definition_small`, paragraph breaks → `new_line`).
@@ -103,7 +103,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 | `definition_small` | `\צהגדרה` | | `section_title_secondary` | merged into prev chapter title |
 | `source_small` | `\צמקור` | | *anything else* | `\תקלה` + type |
 
-`close_latex()` **asserts `\תקלה` never appears** in the output — an unmapped type fails the build. The assert runs *after* `tex/content.tex` is written and *before* xelatex, so grep `content.tex` for `\תקלה` to find the culprit. Types the parser can produce that have **no mapping** (and so would fail the build): `fake_subject_light`, `fake_sub-subject_light`, `bold_definition_small`, plain `unknown` (from the fallback path), and any `kind` you add to the CSV that isn't in the table.
+`close_latex()` **asserts `\תקלה` never appears** in the output — an unmapped type fails the build. The assert runs *after* `tex/content.tex` is written and *before* xelatex, so grep `content.tex` for `\תקלה` to find the culprit. Types the parser can produce that have **no mapping** (and so would fail the build): `fake_subject_light`, `bold_definition_small`, plain `unknown` (from the fallback path), and any `kind` you add to the CSV that isn't in the table. `fake_sub-subject_light` → `\תהגדרהמודגשת`, by analogy with the other `fake_sub-subject_*` types. A `footnote_recurrence`/`FootnoteReference` whose text isn't a number (e.g. a lone space) is emitted as plain text; it used to produce `\footnotemark[]`.
 
 `latex_type()` has a pitfall: several branches are written `type in ("subject_normal")` / `type in "fake_sub-subject_small"`. With no comma these are **strings, not tuples**, so `in` does a substring test, and the order of the branches decides the result. When adding types, use real tuples or `==`.
 
@@ -119,7 +119,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 ### sections_info.csv
 Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-of-intro: text`. UTF-8 with BOM (read via `utf-8-sig`), booleans are `yes`/`no`/empty. The short name is passed as `#2` of the structure commands, which becomes the `\part[...]`/`\chapter[...]` short title and the `\addPolythumb` thumb. Running headers use `#1`, the full heading text, except after end-of-intro, where the header is reset to the short name. `get_section_short_name()` *returns* the short name with its words reversed (a fancytabs workaround), but that return value is used only by `unite_lines()` for merged headings. Normal headings get the un-reversed `current_section["section"]`. If a section is missing from the CSV the long name is used and a "CSV failed search" line is printed.
 
-- **Moto sections**: the first `\ערך` after the heading opens a centered minipage (`adjustbox`) motto page; the next heading or `\ערך` closes it. Lines after the first blank line inside the moto are wrapped in `\leftline`.
+- **Moto sections**: the first content item after the heading (any type; in the current DOCX the motto is plain text, not a subject) opens a centered minipage (`adjustbox`) motto page, and the next heading or `\ערך` closes it, closing a pending `\leftline` first. Lines after the first newline inside the moto are wrapped in `\leftline`. A LaTeX error here once truncated the PDF at page 390 of ~760: xelatex exits non-zero but still writes a PDF, so **check the page count**.
 - **Intro sections**: `\myintrochapter` shows "הגדרות מבוא" in the header until the item matching `End-of-intro: type/text` is reached, then `\newpage` + header reset + footnote-counter reset.
 - In section אותיות, each new subject's first letter is prefixed with `\stamletter` (Guttman Stam font).
 
@@ -147,7 +147,11 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 
 ## Verifying changes
 
-There is no test suite. After a change:
+`qa/` holds the checks (no pytest suite):
+- `.venv/Scripts/python.exe qa/check_content.py [docx] [debug.json] [percent]`: every non-empty DOCX paragraph must appear intact and in order in `debug.json`. Exit code 1 on loss. Must report 0 after any parser change.
+- `qa/pdfmodel.py` + `qa/rules.py`: read the PDF back with pymupdf (exact font/size/bold/position per span) and apply layout rules distilled from the Rav's comments. `qa/validate_rejects.py` measures which of his annotations in `tex.golden.short/rejects*.pdf` the rules catch. **Work in progress:** still too noisy to use as a pass/fail test.
+
+Manual verification:
 1. Run with a small slice: `--percent 20/30` or `--file dict_check.docx`.
 2. Diff `debug.json`, `output/debug.txt`, `output/debug_fix.txt` against a pre-change run (goldens: `tex.golden.short/`, `output.golden.check/`).
 3. Check the console/`parser.log` for new "Missing:"/unknown-style lines and `unknown_styles.csv` for new rows.

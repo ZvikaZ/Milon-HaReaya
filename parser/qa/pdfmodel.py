@@ -1,0 +1,174 @@
+"""Read a milon PDF back into a layout model: pages -> columns -> lines -> spans, plus footnote area.
+
+The model knows only what is visible in the PDF (positions, fonts, sizes, weight), so the rules built
+on it check what the reader (the Rav) actually sees, independent of how the parser typed things.
+"""
+import re
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+import pymupdf
+
+# Geometry of input_tex/milon.tex: 20.7cm x 10.7in page, left/right margins 2.3cm, columnsep 1.5pc.
+HEADER_RULE_Y = 70.0  # header line is drawn at y~63; body text starts below it
+MIDDLE_X = 293.4  # page center; right column (read first, RTL) is x > MIDDLE_X
+COL_X0 = {"R": 302.0, "L": 65.0}  # left edge of each column's text
+COL_X1 = {"R": 522.0, "L": 285.0}  # right edge (where Hebrew lines start)
+LEADING = 14.0  # all body sizes use 14pt leading (\mynormalsize etc.)
+FOOTNOTE_MARK_SIZE = 6.0
+
+HEB = re.compile(r"[א-ת]")
+
+
+@dataclass
+class Span:
+    text: str
+    font: str
+    size: float
+    bold: bool
+    bbox: tuple  # x0, y0, x1, y1
+    baseline: float
+
+    @property
+    def family(self) -> str:
+        return "Miriam" if "Miriam" in self.font else ("Times" if "Times" in self.font else self.font)
+
+    @property
+    def is_mark(self) -> bool:  # superscript footnote mark
+        return abs(self.size - FOOTNOTE_MARK_SIZE) < 0.6 and self.text.strip().isdigit()
+
+    @property
+    def is_source(self) -> bool:  # citations are always in [...] (PDF text may show mirrored brackets)
+        return "[" in self.text or "]" in self.text
+
+    def role(self) -> str:
+        """Best-effort inverse of texer.latex_type: map the visual style back to the TeX command."""
+        s, b, fam = round(self.size), self.bold, self.family
+        if fam == "Times":
+            table = {(11, True): "ערך", (10, True): "משנה/הגדרהמודגשת", (10, False): "הגדרה",
+                     (9, False): "מקור/צהגדרה", (9, True): "צמשנה/צהגדרהמודגשת", (8, False): "צמקור",
+                     (6, False): "סימן-הערה"}
+            return table.get((s, b), f"Times{s}{'b' if b else ''}")
+        if fam == "Miriam":
+            table = {(11, True): "תערך", (9, False): "תהגדרה", (9, True): "תמשנה/תהגדרהמודגשת", (8, False): "תמקור"}
+            return table.get((s, b), f"Miriam{s}{'b' if b else ''}")
+        return f"{fam}{s}"
+
+
+@dataclass
+class Line:
+    col: str  # "R" / "L"
+    spans: List[Span]
+    baseline: float
+    x0: float
+    x1: float
+    para_start: bool = False
+    gap_before: Optional[float] = None  # baseline distance from previous line in the column
+
+    @property
+    def text(self) -> str:
+        return "".join(s.text for s in self.spans)
+
+    def content_spans(self) -> List[Span]:
+        """Spans that carry letters (skip ◊, quotes, dashes, marks)."""
+        return [s for s in self.spans if HEB.search(s.text) and not s.is_mark]
+
+
+@dataclass
+class Page:
+    number: int  # 1-based
+    lines: List[Line] = field(default_factory=list)  # body lines, both columns, top to bottom
+    footnote_rule_y: Optional[float] = None
+    footnote_spans: List[Span] = field(default_factory=list)
+    headings: List[Span] = field(default_factory=list)  # anything bigger than 11pt in the body
+
+    def column(self, col: str) -> List[Line]:
+        return [ln for ln in self.lines if ln.col == col]
+
+    def body_bottom(self) -> float:
+        return self.footnote_rule_y - 20 if self.footnote_rule_y else 760.0
+
+
+def _bold_spans(page) -> set:
+    """Detect AutoFakeBold (Miriam): rendered as fill+stroke (texttrace type 2)."""
+    out = set()
+    for t in page.get_texttrace():
+        if t["type"] == 2:
+            out.add((round(t["bbox"][0]), round(t["bbox"][1])))
+    return out
+
+
+def load(path: str) -> List[Page]:
+    doc = pymupdf.open(path)
+    pages = []
+    for pg in doc:
+        page = Page(number=pg.number + 1)
+        # footnote rule: the short horizontal line in the lower part of the page
+        for dr in pg.get_drawings():
+            for it in dr["items"]:
+                # short rule = new footnotes; full-width rule = footnote continued from the previous page
+                if it[0] == "l" and abs(it[1].y - it[2].y) < 0.5 and it[1].y > 300:
+                    page.footnote_rule_y = it[1].y
+        fake_bold = _bold_spans(pg)
+        raw: List[Span] = []
+        for b in pg.get_text("dict")["blocks"]:
+            for ln in b.get("lines", []):
+                for s in ln["spans"]:
+                    if not s["text"].strip():
+                        continue
+                    bbox = tuple(s["bbox"])
+                    bold = "Bold" in s["font"] or (round(bbox[0]), round(bbox[1])) in fake_bold
+                    raw.append(Span(s["text"], s["font"], s["size"], bold, bbox, s["origin"][1]))
+        for sp in raw:
+            x0, y0, x1, y1 = sp.bbox
+            if y1 < HEADER_RULE_Y or x1 < COL_X0["L"] - 5 or x0 > COL_X1["R"] + 5:
+                continue  # running header, page number, thumbs
+            if page.footnote_rule_y and y0 > page.footnote_rule_y:
+                page.footnote_spans.append(sp)
+                continue
+            if sp.size > 11.5:
+                page.headings.append(sp)
+                continue
+            col = "R" if (x0 + x1) / 2 > MIDDLE_X else "L"
+            # group into lines by column + baseline (marks sit higher: attach to nearest line later)
+            target = None
+            for line in page.lines:
+                if line.col == col and abs(line.baseline - sp.baseline) < (5 if sp.is_mark else 2):
+                    target = line
+                    break
+            if target is None:
+                target = Line(col, [], sp.baseline, x0, x1)
+                page.lines.append(target)
+            target.spans.append(sp)
+            target.x0, target.x1 = min(target.x0, x0), max(target.x1, x1)
+        # a line made only of superscript marks belongs to the text line just below it
+        for line in [ln for ln in page.lines if all(s.is_mark for s in ln.spans)]:
+            below = [ln for ln in page.lines if ln.col == line.col and ln is not line
+                     and 0 < ln.baseline - line.baseline < 8]
+            if below:
+                below[0].spans.extend(line.spans)
+                page.lines.remove(line)
+        for line in page.lines:
+            line.spans.sort(key=lambda s: -s.bbox[2])  # RTL reading order: rightmost first
+        page.lines.sort(key=lambda ln: (ln.col != "R", ln.baseline))
+        _mark_paragraph_starts(page)
+        pages.append(page)
+    return pages
+
+
+def _mark_paragraph_starts(page: Page) -> None:
+    """A line starts a paragraph if the previous line in its column ended short (ragged last line of a
+    justified paragraph), or there is extra vertical space before it, or it is first in the column."""
+    heading_ys = [h.bbox[3] for h in page.headings]
+    for col in ("R", "L"):
+        prev = None
+        for line in page.column(col):
+            if prev is None:
+                line.para_start = True
+            else:
+                line.gap_before = line.baseline - prev.baseline
+                ended_short = prev.x0 > COL_X0[col] + 12
+                extra_space = line.gap_before > LEADING + 2.5
+                after_heading = any(prev.baseline < hy < line.baseline for hy in heading_ys)
+                line.para_start = ended_short or extra_space or after_heading
+            prev = line

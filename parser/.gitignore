@@ -28,3 +28,15 @@ electron_builder/yarn.lock
 
 *.pkl
 *temp*
+
+# per-run artifacts
+parser.log
+unknown_styles.csv
+__pycache__/
+
+# saved runs / extracted DOCX contain the full dictionary text (the DOCX itself is ignored above)
+tex.*/
+!tex.golden.short/
+milon-*.pdf
+input_dict/*.xml
+*.orig.csv

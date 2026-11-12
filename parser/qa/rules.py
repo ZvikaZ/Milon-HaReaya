@@ -93,19 +93,27 @@ def source_smaller(pages: List[Page]) -> List[Finding]:
     return out
 
 
+def footnote_number(s: Span):
+    """The number opening a footnote: it sits at the right edge of the footnote block. Alone in its span,
+    or - for a short footnote - glued to the text, at the end of the extracted (visual-order) string."""
+    if s.bbox[2] < COL_X1["R"] - 3:
+        return None
+    m = re.fullmatch(r"\.?(\d+)\.?", s.text.strip()) or re.search(r"(\d+)\s*$", s.text)
+    return int(m.group(1)) if m else None
+
+
 def footnote_same_page(pages: List[Page]) -> List[Finding]:
     """A footnote is printed on the page of its mark. Rav: 'ההערה שייכת לעמ' הבא'."""
     out = []
-    num = re.compile(r"^\.?(\d+)\.?$")
     notes = {}  # page -> {n: span}
     marks = {}
     for p in pages:
         notes[p.number] = {}
         for s in p.footnote_spans:
-            m = num.match(s.text.strip())
-            if m and s.bbox[2] > COL_X1["R"] - 30:  # numbers sit at the right edge of the footnote block
-                notes[p.number][int(m.group(1))] = s
-        marks[p.number] = {int(s.text): s for ln in p.lines for s in ln.spans if s.is_mark}
+            n = footnote_number(s)
+            if n is not None:
+                notes[p.number][n] = s
+        marks[p.number] = {int(n): s for ln in p.lines for s in ln.spans if s.is_mark for n in s.text.split()}
     for p in pages:
         for n, s in notes[p.number].items():
             if n not in marks[p.number]:

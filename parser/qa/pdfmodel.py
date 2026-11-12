@@ -35,7 +35,7 @@ class Span:
 
     @property
     def is_mark(self) -> bool:  # superscript footnote mark
-        return abs(self.size - FOOTNOTE_MARK_SIZE) < 0.6 and self.text.strip().isdigit()
+        return abs(self.size - FOOTNOTE_MARK_SIZE) < 0.6 and re.fullmatch(r"[\d ]+", self.text.strip()) is not None
 
     @property
     def is_source(self) -> bool:  # citations are always in [...] (PDF text may show mirrored brackets)

@@ -31,7 +31,8 @@ SKIP_ITEMS = ("footnote", "new_line")
 def fmt_of(res, run, p):
     font = res.resolve(run, p, "font") or "?"
     font = "Miriam" if font == "Miriam" else ("Times" if font == "Times New Roman" else font)
-    return font, res.resolve(run, p, "size") or 0.0, bool(res.resolve(run, p, "bold"))
+    _, size, bold = res.format(run, p)
+    return font, size, bold
 
 
 def main():

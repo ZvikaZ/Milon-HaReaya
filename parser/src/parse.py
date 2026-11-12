@@ -9,6 +9,7 @@ from styles_table import StylesTable
 sys.path.insert(0, r"C:\Zvika\PycharmProjects\python-docx")
 sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
 import docx  # from aforementioned path
+from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
 
 import docx_fork_ludoo
 import re
@@ -51,6 +52,8 @@ def is_footnote_recurrence(run, type):
 def make_sub_subject(subj):
     if subj == "subject_small":
         return "sub-subject_normal"
+    elif subj == "subject_light":
+        return "sub-subject_light"  # a תלמידים headword right after another one ("חילוני - נשמה חילונית")
     else:
         return subj
 
@@ -355,7 +358,74 @@ def lookup_run(styles_table, run, context):
     )
 
 
-def parse(doc_file_name, percent):
+def legacy_run_type(styles_table, run, paragraph, debug_file):
+    """The pre-2026 classification: styles.csv lookup on raw attributes, then the heuristic chain."""
+    robust_style = lookup_run(styles_table, run, paragraph.text)
+    if robust_style:
+        type = robust_style
+        debug_file.write(f'R:{run.text}:{type}. ')
+
+    else:
+        s = "!%s.%s:%s$" % (
+            run.style.style_id,
+            styles.get(run_style_id(run), run_style_id(run)),
+            run.text,
+        )
+        # print "!%s:%s$" % (styles.get(run.style.style_id, run.style.style_id), run.text)
+        debug_file.write(s + " ")
+        type = styles.get(run_style_id(run), "unknown")
+
+        if "unknown" in type and run.text.strip():
+            type = fix_unknown(run)
+
+        if type == "DefaultParagraphFont":
+            type = fix_DefaultParagraphFont(run)
+            # print paragraph.style.style_id, run.bold, run.font.size, s
+
+        # elif run.bold:          #20.11.16 - Trying to fix 'fake' bold in Appendix
+        if run.font.cs_bold and run.text.strip():
+            type = bold_type(s, type, run)
+
+        # centered run: map its size to a heading kind
+        if (
+            run.text.strip()
+            and paragraph.alignment is not None
+            and int(paragraph.alignment) == 1
+            and "heading" not in type
+        ):
+            if run.font.size and run.text.strip():
+                size_kind = sizes.match(run.font.size)
+                if size_kind == "unknown":
+                    print(
+                        "!%s. Size: %d, Bool: %s, %s:%s$"
+                        % (
+                            size_kind,
+                            run.font.size,
+                            run.font.cs_bold,
+                            type,
+                            run.text,
+                        )
+                    )
+                if size_kind not in ("normal", "unknown"):
+                    type = size_kind
+
+        try:
+            if run.element.rPr.szCs is not None and run.text.strip():
+                type = fix_sz_cs(run, type)
+
+            if run.element.rPr.bCs is not None and run.text.strip():
+                type = fix_b_cs(run, type)
+
+        except:
+            pass
+
+        if run.text.strip():
+            type = fix_misc_attrib(run, type)
+
+    return type
+
+
+def parse(doc_file_name, percent, legacy_styles=False):
     def new_page(name, appear_in_toc=True):
         return {
             "name": name,
@@ -374,7 +444,9 @@ def parse(doc_file_name, percent):
 
     unknown_list = []
 
-    styles_table = StylesTable()
+    # the run classifier: effective Word formatting (formats.csv), or the legacy styles.csv + heuristics
+    classifier = None if legacy_styles else FormatClassifier(word_doc)
+    styles_table = StylesTable() if legacy_styles else None
 
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:
         limit = (len(word_doc.paragraphs) * percent) // 100 + 1
@@ -396,68 +468,13 @@ def parse(doc_file_name, percent):
                 # centering of 13 letters in פסוקים and 14 in מונחי קבלה ונסתר.
                 is_letter_para = re.fullmatch(r"[א-ת]", paragraph.text.strip()) is not None
                 debug_file.write("\n\nNEW_PARA:\n------\n")
-                for run, footnote_run in zip(paragraph.runs, footnote_paragraph.runs):
-                    robust_style = lookup_run(styles_table, run, paragraph.text)
-                    if robust_style:
-                        type = robust_style
-                        debug_file.write(f'R:{run.text}:{type}. ')
-
+                kinds = classifier.classify(paragraph) if classifier else None
+                for k, (run, footnote_run) in enumerate(zip(paragraph.runs, footnote_paragraph.runs)):
+                    if classifier:
+                        type = kinds[k]
+                        debug_file.write(f'F:{run.text}:{type}. ')
                     else:
-                        s = "!%s.%s:%s$" % (
-                            run.style.style_id,
-                            styles.get(run_style_id(run), run_style_id(run)),
-                            run.text,
-                        )
-                        # print "!%s:%s$" % (styles.get(run.style.style_id, run.style.style_id), run.text)
-                        debug_file.write(s + " ")
-                        type = styles.get(run_style_id(run), "unknown")
-
-                        if "unknown" in type and run.text.strip():
-                            type = fix_unknown(run)
-
-                        if type == "DefaultParagraphFont":
-                            type = fix_DefaultParagraphFont(run)
-                            # print paragraph.style.style_id, run.bold, run.font.size, s
-
-                        # elif run.bold:          #20.11.16 - Trying to fix 'fake' bold in Appendix
-                        if run.font.cs_bold and run.text.strip():
-                            type = bold_type(s, type, run)
-
-                        # centered run: map its size to a heading kind
-                        if (
-                            run.text.strip()
-                            and paragraph.alignment is not None
-                            and int(paragraph.alignment) == 1
-                            and "heading" not in type
-                        ):
-                            if run.font.size and run.text.strip():
-                                size_kind = sizes.match(run.font.size)
-                                if size_kind == "unknown":
-                                    print(
-                                        "!%s. Size: %d, Bool: %s, %s:%s$"
-                                        % (
-                                            size_kind,
-                                            run.font.size,
-                                            run.font.cs_bold,
-                                            type,
-                                            run.text,
-                                        )
-                                    )
-                                if size_kind not in ("normal", "unknown"):
-                                    type = size_kind
-
-                        try:
-                            if run.element.rPr.szCs is not None and run.text.strip():
-                                type = fix_sz_cs(run, type)
-
-                            if run.element.rPr.bCs is not None and run.text.strip():
-                                type = fix_b_cs(run, type)
-
-                        except:
-                            pass
-
-                        if run.text.strip():
-                            type = fix_misc_attrib(run, type)
+                        type = legacy_run_type(styles_table, run, paragraph, debug_file)
 
                     if is_letter_para and run.text.strip():
                         type = "heading_letter"  # final word, overrides both classification paths
@@ -528,7 +545,10 @@ def parse(doc_file_name, percent):
     # without this, everything after the document's last heading is lost
     pages.append(cur_page)
 
-    styles_table.save()
+    if styles_table:
+        styles_table.save()
+    else:
+        classifier.report()
 
     if unknown_list:
         print("\n\nMissing:")

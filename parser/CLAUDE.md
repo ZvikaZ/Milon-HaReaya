@@ -22,9 +22,10 @@ uv run src/main.py --pdf --file dict_check.docx
 ```
 main.py
  └─ parse.py ──────────── DOCX runs → typed items, organized into pages
-     ├─ styles_table.py    CSV-driven attribute→type lookup (primary mechanism)
-     ├─ styles.py          legacy style_id table + font-size table (fallback)
-     ├─ fixers.py          legacy heuristic fixups (fallback path only)
+     ├─ format_classifier.py  run → type by effective Word formatting (formats.csv) — the default
+     ├─ styles_table.py    legacy: CSV lookup on raw attributes (styles.csv), only with --legacy-styles
+     ├─ styles.py          legacy fallback tables (--legacy-styles only)
+     ├─ fixers.py          legacy heuristic fixups (--legacy-styles only; fix_section_name etc. still used)
      ├─ helpers.py         subject/pos predicates, sectionize, create_dirs
      └─ footer.py          footnote body extraction
  ├─ texer.py ─────────── pages → tex/content.tex → xelatex ×2 → tex/milon.pdf
@@ -48,13 +49,22 @@ Every DOCX run is classified into a type; everything downstream (TeX command cho
 
 ## Stage 1: parse.py
 
-### Classification order (per run) — important
+### Run classification: format_classifier.py (default since Nov 2026)
+Each run is typed by what Word **shows**, not how Word stores it:
+1. `StyleResolver` resolves the run's font (`rFonts@cs`), size (`szCs` only: for Hebrew Word ignores `sz`; no `szCs` anywhere in the chain = 10pt) and bold (`bCs` only), walking run → character style chain → paragraph style chain → docDefaults, like Word. Verified against Word itself by `qa/word_render.py` (Word exports the DOCX to PDF via COM): 99.9% of the full book's words agree, and the rest is Word substituting missing fonts.
+2. `formats.csv` (~20 readable rows: kind, font (`*` = any but Miriam), size, bold, centered) maps the format to a type; centered rows (headings by size) are tried first for centered paragraphs. A format with no row falls back to the nearest body type by size and is listed as a warning at the end of the parse.
+3. Context rules in `classify()`: footnote-reference-style runs → `FootnoteReference`; a vowel-point-only run takes the type of the letter it sits on; letterless runs inside an open `[...]` take the source's type (smaller page numbers); spaces/commas/quotes between two runs of one type take that type (not dashes); **רצי"ה headword**: a 10pt bold phrase opening a line whose text (the first non-bold lettered run, skipping a bold sub-headword) is 9pt regular → `subject_small` (printed `\צערך` = headword, the Rav's request 2/11/2025). 9pt bold at a line start is a numbered sub-item, not a headword.
+4. The two overrides below (letter paragraphs, `footnote_recurrence`) apply to both classifiers. Real/fake/sub headwords are still decided by `analyze_and_fix`.
+
+Why: `styles.csv` keyed on raw attributes, so every invisible variation needed a row, and some rows hinged on `rFonts w:hint="cs"` (added by Word according to the keyboard language), which made the same visible 10B phrase a רצי"ה headword or a sub-headword by chance.
+
+### Legacy classification (`--legacy-styles`)
 1. `lookup_run()` collects attributes: `style_id, bold, cs_bold, bCs, font_size, szCs, font (cs font name), eastAsia, hint_cs` and calls `StylesTable.lookup()`.
 2. **If the CSV lookup hits, that's the answer** — the legacy fixers are skipped. Two overrides apply after *either* path: a paragraph whose whole text is exactly one Hebrew letter becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`. The letter rule ignores alignment on purpose: the Oct 2025 DOCX lost the centering of 27 letters in פסוקים/קבלה. The older "centered alnum run in a ≤2-run paragraph" rule also split headings like "שני מכתבים…" into a fake letter "ש".
 3. **Only if the lookup misses** (combo not in `styles.csv`) does the legacy fallback chain run: `styles.py` dict on `style_id(+_bold)` → `fix_unknown()` → `fix_DefaultParagraphFont()` → `bold_type()` → centered-run size match (`Sizes`, EMU sizes → heading kinds) → `fix_sz_cs()` → `fix_b_cs()` → `fix_misc_attrib()`. These are hard-coded heuristics on style ids (`s01`…`s16`) and raw font sizes. A run that is still `unknown` after this chain has no TeX mapping, so it fails the PDF build. `fix_DefaultParagraphFont()` `assert`s on any unmatched size, so a new size in the DOCX (e.g. a heading the Rav enlarged) crashes the whole parse; teach it via `styles.csv`. For punctuation-only runs it returns `definition_normal`. It used to return `None`, and `analyze_and_fix` silently drops `None`-typed items.
 4. The miss is also recorded in `unknown_styles.csv` (with up to 20 sample texts + paragraph context + occurrence count).
 
-### styles.csv / unknown_styles.csv workflow
+### styles.csv / unknown_styles.csv workflow (legacy path only)
 - `styles.csv` columns: `kind` + the normalized attribute set (`bCs, bold, cs_bold, eastAsia, font, font_size, hint_cs, style, szCs`) + bookkeeping (`first_text, first_strings, context, occurrences`).
 - All attribute values are normalized to strings; booleans/None/''/'false' → `'0'`, True/'true' → `'1'` (`_normalize_value`). Keys are compared as sorted-JSON strings — a normalization mismatch means silent lookup misses.
 - **To teach the parser a new style**: run, open `unknown_styles.csv`, fill in the `kind` column for rows you recognize, re-run. On load, rows with a non-empty `kind` (from either file) are merged into the known table, and at the end of the parse `save()` rewrites both files: every known row (including the ones you just filled in) goes to `styles.csv`, so they **move there by themselves**. You don't move them by hand.
@@ -94,7 +104,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 | type | command | | type | command |
 |---|---|---|---|---|
 | `subject_normal` | `\ערך` | | `subject_light` | `\תערך` |
-| `sub-subject_normal`, `subject_small`, `fake_sub-subject_normal` | `\משנה` | | `sub-subject_light` | `\תמשנה` |
+| `sub-subject_normal`, `fake_sub-subject_normal` | `\משנה` | | `sub-subject_light` | `\תמשנה` |
 | `fake_subject_normal`, `fake_subject_small`, `bold_definition_normal` | `\הגדרהמודגשת` | | `definition_light`, `unknown_light` | `\תהגדרה` |
 | `definition_normal` | `\הגדרה` | | `bold_definition_light` | `\תהגדרהמודגשת` |
 | `source_normal` | `\מקור` | | `source_light` | `\תמקור` |
@@ -107,7 +117,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 
 `latex_type()` has a pitfall: several branches are written `type in ("subject_normal")` / `type in "fake_sub-subject_small"`. With no comma these are **strings, not tuples**, so `in` does a substring test, and the order of the branches decides the result. When adding types, use real tuples or `==`.
 
-`\צערך` is defined in milon.tex but **never emitted**: no type maps to it (`subject_small` → `\משנה`). Changing `\צערך` therefore has no effect on the PDF.
+`subject_small` (a רצי"ה headword) → `\צערך`, which milon.tex aliases to `\ערך` (the Rav's request, 2/11/2025). Until Nov 2026 it went to `\משנה`, so that alias had no effect.
 
 ### Headings → structure commands
 - First `heading_title` in the document → `\mybookname`, later ones → `\mytitle`.
@@ -132,7 +142,7 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 - Fonts: Times New Roman (main, LetterSpace=3), Miriam (`\hebrewfonttt`, AutoFakeBold — the "light"/תלמידים material), Hadassah Friedlaender (book titles), Guttman Stam (`\stamletter`).
 - Sizes: `\mylarge` 11pt, `\mynormalsize` 10pt, `\mysmall` 9pt, `\mytiny` 8pt, `\myfootnotesize` 9/12, `\mystamsize` 14, `\mysectiontitlesecondarysize` 18/34 — all on 14pt leading unless noted.
 - Structure commands (`\mybookname`, `\mytitle`, `\mychapter`, `\mymotochapter`, `\myintrochapter`, `\mysubsection`, `\mylettertitle`, `\myletterweaktitle`, `\myletterslave`) all follow the same pattern: `\end{multicols}` → KOMA `\part`/`\chapter`/`\subsection` → optional `\addPolythumb`/`\replacePolythumb` → `\setfancyheadtitleboth` → `\resetfootnotecounter` → `\begin{multicols}{2}`. `\mytitle` deliberately adds **no** thumb; `\mylettertitle` (vs weak variant) replaces the thumb and sets header "אות X".
-- Entry commands: `\ערך` (bold 11), `\משנה`/`\הגדרהמודגשת` (bold 10), `\הגדרה` (10), `\מקור` (9); `צ`-prefixed = one size down; `ת`-prefixed = Miriam via `\texttt`. `\צערך` is aliased to plain `\ערך` (Rav's request, 2/11/2025; the original is kept commented out), but texer never emits it (see Stage 2).
+- Entry commands: `\ערך` (bold 11), `\משנה`/`\הגדרהמודגשת` (bold 10), `\הגדרה` (10), `\מקור` (9); `צ`-prefixed = one size down; `ת`-prefixed = Miriam via `\texttt`. `\צערך` is aliased to plain `\ערך` (Rav's request, 2/11/2025; the original is kept commented out); texer emits it for `subject_small`.
 - `\myfootnote{n}{text}` prints with `\myfootnotesize`; footnote mark/indent/rule spacing are customized; counter reset per section.
 - **Layout-tuning knobs** (each has a detailed comment block in the file — read it before changing): `\setcounter{columnbadness}{100}` and `\setlength{\parskip}{0pt plus 0.1pt}` + `\paragraphs` stretch (column balancing vs. ugly stretched spacing trade-off), `\setcounter{collectmore}{-2}` (footnote-on-wrong-page fix), `nowidow`. (The `\parskip` comment block still says `columnbadness=500`; the real value is 100.)
 - Header comment block lists the known open issues (Psukim not recognized as moto chapter, `section_title_secondary` leaking into titles/thumbs).
@@ -149,6 +159,10 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 
 `qa/` holds the checks (no pytest suite):
 - **The spec: `input_dict/dict_check.docx` + `output.golden.check/debug_fix.txt`.** The DOCX collects the parser's bug cases from years of work (121 paragraphs); the golden file holds the expected final type of every item. Every parser change must pass it: `uv run src/main.py --pdf --file dict_check.docx`, then `.venv/Scripts/python.exe qa/check_spec.py` (exit 1 on any differing paragraph). When the spec and the output disagree, settle it by the effective Word formatting of the phrase (what Word shows), not by the old parser's output. Update the golden file only for a confirmed spec error, and add new bug cases to `dict_check.docx` + the golden file.
+  `check_spec.py` reports "printed" differences (the two types print with a different TeX command look) separately from type-only ones; `--strict` fails on both. Known accepted differences (Nov 2026): 5 spec errors where Word shows otherwise (#8, #10, #14, #83, #119) and 2 where the spec contradicts the רצי"ה headword rule (#25, #39).
+- `.venv/Scripts/python.exe qa/word_render.py [--docx NAME]`: Word renders the DOCX to PDF (COM, needs Word + pywin32) and every word's font/size/bold is compared with `StyleResolver`. The resolver must match Word.
+- `.venv/Scripts/python.exe qa/word_oracle.py [--pdf tex/milon.pdf]`: aligns DOCX words with our PDF and lists phrases whose printed look departs from Word (Times keeps size/weight, Miriam goes up a step, רצי"ה headwords 10B→11B).
+- `qa/show_runs.py TEXT...`: the runs of the paragraphs starting with TEXT, with effective format and raw attributes.
 - `.venv/Scripts/python.exe qa/check_content.py [docx] [debug.json] [percent]`: every non-empty DOCX paragraph must appear intact and in order in `debug.json`. Exit code 1 on loss. Must report 0 after any parser change.
 - `qa/pdfmodel.py` + `qa/rules.py`: read the PDF back with pymupdf (exact font/size/bold/position per span) and apply layout rules distilled from the Rav's comments. `qa/validate_rejects.py` measures which of his annotations in `tex.golden.short/rejects*.pdf` the rules catch. **Work in progress:** still too noisy to use as a pass/fail test.
 

@@ -1,0 +1,24 @@
+kind,font,size,bold,centered,note
+heading_title,*,36,*,1,book title (Monotype Hadassah)
+heading_title,*,30,*,1,"מדורים, נספחות"
+heading_section,*,26,*,1,section heading
+heading_sub-section-bigger,*,22,*,1,"מחקרים, באורים..."
+heading_sub-section,*,18,*,1,"אברהם יצחק ויעקב"
+heading_sub-section,*,17,*,1,sub-section heading
+subject_normal,*,16,*,1,"subtitle of אותיות (הוראת האותיות...) - as the legacy parser typed it"
+subject_normal,*,14,1,0,"one-letter heading paragraphs are caught by the letter rule; anything else 14B"
+sub-subject_normal,*,12,1,0,"as the legacy parser typed it (תלמודה של חוכמתא וקבלה)"
+subject_normal,*,11,1,0,headword
+sub-subject_normal,*,10,1,0,sub-headword / bold phrase (analyze_and_fix decides real/fake)
+sub-subject_small,*,9,1,0,"רצי""ה sub-headword"
+sub-subject_small,*,8,1,0,
+definition_normal,*,12,0,0,odd sizes in Word are set as body text
+definition_normal,*,11,0,0,
+definition_normal,*,10,0,0,body text
+definition_small,*,9,0,0,"רצי""ה text (and sources: analyze_and_fix splits [...] out)"
+source_small,*,8,0,0,"רצי""ה source"
+source_small,*,7,0,0,
+subject_light,Miriam,9,1,0,"תלמידים headword (Miriam)"
+sub-subject_light,Miriam,8,1,0,
+definition_light,Miriam,8,0,0,
+source_light,Miriam,7,0,0,

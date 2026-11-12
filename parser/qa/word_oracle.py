@@ -24,6 +24,7 @@ import docx  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 
 import pdfmodel  # noqa: E402
+from format_classifier import StyleResolver  # noqa: E402
 
 NIKUD = re.compile(r"[֑-ׇ]")
 WORD = re.compile(r"[א-ת]+")
@@ -44,75 +45,6 @@ class Tok:
 
 
 # ---------------------------------------------------------------- Word side
-class StyleResolver:
-    """Effective complex-script size/bold/font of a run, following Word's inheritance."""
-
-    def __init__(self, document):
-        # python-docx's styles.get_by_id()/paragraph.style rescan all styles on every call (too slow for
-        # a whole book), so work on the raw XML with one lookup table and a cache per (style, property)
-        self.cache: Dict[Tuple[str, str], object] = {}
-        root = document.styles.element
-        self.default_rpr = root.find(qn("w:docDefaults") + "/" + qn("w:rPrDefault") + "/" + qn("w:rPr"))
-        self.styles = {s.get(qn("w:styleId")): s for s in root.findall(qn("w:style"))}
-        self.default_para_style = next((sid for sid, s in self.styles.items()
-                                        if s.get(qn("w:type")) == "paragraph"
-                                        and s.get(qn("w:default")) in ("1", "true")), None)
-
-    @staticmethod
-    def _prop(rpr, prop):
-        """Value of one property in an rPr element, or None if it isn't set there."""
-        if rpr is None:
-            return None
-        if prop == "size":
-            el = rpr.find(qn("w:szCs"))
-            if el is None:
-                el = rpr.find(qn("w:sz"))  # Word falls back to sz when szCs is absent
-            return None if el is None else int(el.get(qn("w:val"))) / 2
-        if prop == "bold":
-            el = rpr.find(qn("w:bCs"))
-            if el is None:
-                return None
-            v = el.get(qn("w:val"))
-            return v is None or v.lower() not in FALSE
-        if prop == "font":
-            el = rpr.find(qn("w:rFonts"))
-            return None if el is None else el.get(qn("w:cs"))
-        raise KeyError(prop)
-
-    def _style_value(self, style_id, prop):
-        """Value from a style and its basedOn chain (None if the chain doesn't set it)."""
-        key = (style_id, prop)
-        if key not in self.cache:
-            val, seen, sid = None, set(), style_id
-            while sid and sid not in seen and sid in self.styles:
-                seen.add(sid)
-                st = self.styles[sid]
-                val = self._prop(st.find(qn("w:rPr")), prop)
-                if val is not None:
-                    break
-                based = st.find(qn("w:basedOn"))
-                sid = based.get(qn("w:val")) if based is not None else None
-            self.cache[key] = val
-        return self.cache[key]
-
-    def resolve(self, run, paragraph, prop):
-        rpr = run._r.rPr
-        val = self._prop(rpr, prop)
-        if val is not None:
-            return val
-        rstyle = rpr.find(qn("w:rStyle")) if rpr is not None else None
-        if rstyle is not None:
-            val = self._style_value(rstyle.get(qn("w:val")), prop)
-            if val is not None:
-                return val
-        ppr = paragraph._p.pPr
-        pstyle = ppr.find(qn("w:pStyle")) if ppr is not None else None
-        val = self._style_value(pstyle.get(qn("w:val")) if pstyle is not None else self.default_para_style, prop)
-        if val is not None:
-            return val
-        return self._prop(self.default_rpr, prop)
-
-
 def word_tokens(docx_path: str, percent: int) -> List[Tok]:
     document = docx.Document(docx_path)
     res = StyleResolver(document)
@@ -124,7 +56,7 @@ def word_tokens(docx_path: str, percent: int) -> List[Tok]:
             text = NIKUD.sub("", run.text)
             if not WORD.search(text):
                 continue
-            size = res.resolve(run, p, "size") or 0.0
+            size = res.format(run, p)[1]
             bold = bool(res.resolve(run, p, "bold"))
             font = res.resolve(run, p, "font") or "?"
             for w in WORD.findall(text):
@@ -292,6 +224,8 @@ def deviations(a: List[Tok], b: List[Tok], pairs) -> List[Deviation]:
             continue  # other Word fonts (Hadassah, QFrank...) are deliberately set in Times
         if p.key == expected(w):
             continue
+        if wk == ("Times", 10.0, True) and p.key == ("Times", 11.0, True):
+            continue  # a רצי"ה headword (10B opening a line, 9pt text) prints as a headword (the Rav, 2/11/2025)
         page, bbox = p.where
         last = out[-1] if out else None
         if last and last.page == page and last.word_key == wk and last.pdf_key == p.key and last.docx_para == w.where:

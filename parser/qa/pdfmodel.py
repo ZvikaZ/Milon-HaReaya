@@ -95,6 +95,21 @@ def _bold_spans(page) -> List[pymupdf.Rect]:
     return [pymupdf.Rect(t["bbox"]) for t in page.get_texttrace() if t["type"] == 1]
 
 
+def _split_by_stroke(chars, strokes):
+    """Group a span's characters into consecutive (bold, chars) runs: a character is bold when the
+    centre of its box lies inside a stroke (fake-bold copy)."""
+    out = []
+    for c in chars:
+        x0, y0, x1, y1 = c["bbox"]
+        p = pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2)
+        bold = any(p in st for st in strokes)
+        if out and out[-1][0] == bold:
+            out[-1][1].append(c)
+        else:
+            out.append((bold, [c]))
+    return out
+
+
 def _stroked(bbox, strokes) -> bool:
     r = pymupdf.Rect(bbox)
     return any((r & st).get_area() > 0.5 * r.get_area() for st in strokes if r.intersects(st))
@@ -114,18 +129,26 @@ def load(path: str) -> List[Page]:
         fake_bold = _bold_spans(pg)
         raw: List[Span] = []
         seen = set()
-        for b in pg.get_text("dict")["blocks"]:
+        for b in pg.get_text("rawdict")["blocks"]:
             for ln in b.get("lines", []):
                 for s in ln["spans"]:
-                    if not s["text"].strip():
+                    text = "".join(c["c"] for c in s["chars"])
+                    if not text.strip():
                         continue
                     bbox = tuple(s["bbox"])
-                    dup = (s["text"], round(bbox[0]), round(bbox[1]))
+                    dup = (text, round(bbox[0]), round(bbox[1]))
                     if dup in seen:  # the stroke copy of fake-bold text
                         continue
                     seen.add(dup)
-                    bold = "Bold" in s["font"] or ("Miriam" in s["font"] and _stroked(bbox, fake_bold))
-                    raw.append(Span(s["text"], s["font"], s["size"], bold, bbox, s["origin"][1]))
+                    if "Miriam" not in s["font"]:
+                        raw.append(Span(text, s["font"], s["size"], "Bold" in s["font"], bbox, s["origin"][1]))
+                        continue
+                    # fake bold is a render mode, so one span can hold a bold phrase and the regular text
+                    # after it: split the span into runs of stroked / unstroked characters
+                    for bold, chars in _split_by_stroke(s["chars"], fake_bold):
+                        cb = (min(c["bbox"][0] for c in chars), bbox[1], max(c["bbox"][2] for c in chars), bbox[3])
+                        raw.append(Span("".join(c["c"] for c in chars), s["font"], s["size"], bold, cb,
+                                        s["origin"][1]))
         for sp in raw:
             x0, y0, x1, y1 = sp.bbox
             if y1 < HEADER_RULE_Y or x1 < COL_X0["L"] - 5 or x0 > COL_X1["R"] + 5:

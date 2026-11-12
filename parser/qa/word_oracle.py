@@ -14,7 +14,7 @@ import collections
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, "src")
@@ -188,6 +188,7 @@ class Deviation:
     word_key: tuple
     pdf_key: tuple
     docx_para: int
+    rects: List[tuple] = field(default_factory=list)  # the PDF spans holding the words
 
     @property
     def kind(self) -> str:
@@ -232,8 +233,10 @@ def deviations(a: List[Tok], b: List[Tok], pairs) -> List[Deviation]:
             last.words.append(p.word)
             last.bbox = (min(last.bbox[0], bbox[0]), min(last.bbox[1], bbox[1]),
                          max(last.bbox[2], bbox[2]), max(last.bbox[3], bbox[3]))
+            if bbox not in last.rects:
+                last.rects.append(bbox)
         else:
-            out.append(Deviation(page, bbox, [p.word], wk, p.key, w.where))
+            out.append(Deviation(page, bbox, [p.word], wk, p.key, w.where, [bbox]))
     return out
 
 

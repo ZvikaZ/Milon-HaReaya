@@ -40,3 +40,4 @@ tex.*/
 milon-*.pdf
 input_dict/*.xml
 *.orig.csv
+review/

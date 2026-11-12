@@ -76,7 +76,11 @@ Why: `styles.csv` keyed on raw attributes, so every invisible variation needed a
 1. ◊-only runs → `centered_meuyan` if paragraph starts with it, else `s02Symbol`; merge adjacent same-type runs (also glue `""`/`°`/`־`/`,` fragments onto the previous run, except after footnotes).
 2. Split on `\n` → standalone `new_line` items.
 3. Fake-subject detection: a subject is *real* only at paragraph start, after a newline, or after a meuyan; after another subject it demotes to sub-subject; otherwise it becomes `fake_*`.
-4. Missing sources: text matching `(.*)(\[...\])(\..*)` outside a source type gets its bracket split out as `source_normal`/`source_small`/`source_light` (by surrounding type).
+4. Missing sources: a `[...]` followed by a period inside a non-source item (Word left it at the text's size) is decided by `src/brackets.py`:
+   - It's a source (`source_normal`/`source_light`) when it starts, after עפ"י/ע'/וכן…, with a book from `sources.csv`: the abbreviation list in `input_dict/פתיחה.doc` plus extra titles.
+   - Right after a `(...)` it stays text. The book's legend: the Rav's word in (round brackets), the editor's correction in [square].
+   - Otherwise it follows `brackets.csv` (`decision` = source/text). Unanswered rows stay sources and are listed there with a warning.
+   - A nested `[a (b [c])]` is split as the outer bracket.
 5. Circle cross-references: words ending in `°` are split into their own items (not for subjects).
 6. Newlines inside headings are dropped.
 7. A paragraph with a subject but no definition → subject demoted to `fake_` (empty subject).

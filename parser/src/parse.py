@@ -10,6 +10,7 @@ sys.path.insert(0, r"C:\Zvika\PycharmProjects\python-docx")
 sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
 import docx  # from aforementioned path
 from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
+from brackets import Brackets  # noqa: E402
 
 import docx_fork_ludoo
 import re
@@ -58,7 +59,7 @@ def make_sub_subject(subj):
         return subj
 
 
-def analyze_and_fix(para):
+def analyze_and_fix(para, brackets=None, where=""):
     # unite splitted adjacent similar types
     prev_type, prev_text = None, ""
     new_para = []
@@ -163,26 +164,38 @@ def analyze_and_fix(para):
     new_para = []
     source_pattern = re.compile(r"(.*)(\[.*\])(\..*)")
     for type, text in para:
-        if source_pattern.match(text) and "source" not in type:
-            g = source_pattern.match(text)
-            new_para.append((type, g.group(1)))
+        g = source_pattern.match(text)
+        if g and "source" not in type:
+            before, bracket, after = g.group(1), g.group(2), g.group(3)
+            depth, opened = 0, -1  # nested: [… … … … (… … … […])] - split the outer one
+            for i, c in enumerate(before):
+                if c == "[":
+                    depth += 1
+                    if depth == 1:
+                        opened = i
+                elif c == "]":
+                    depth = max(0, depth - 1)
+            if depth > 0:
+                before, bracket = before[:opened], before[opened:] + bracket
+        if g and "source" not in type and (brackets is None or brackets.is_source(bracket, before, where)):
+            new_para.append((type, before))
             if type in [
                 "definition_small",
                 "fake_sub-subject_small",
                 "fake_subject_normal",
             ]:
-                new_para.append(("source_normal", g.group(2)))
+                new_para.append(("source_normal", bracket))
             elif type == "definition_normal":
                 # a source the Rav left at 10pt inside a normal definition: set it like the other
                 # sources of normal entries (9pt \מקור), not 8pt (it was source_small until Nov 2026)
-                new_para.append(("source_normal", g.group(2)))
+                new_para.append(("source_normal", bracket))
             elif "light" in type:
-                new_para.append(("source_light", g.group(2)))
+                new_para.append(("source_light", bracket))
             else:
                 print("Fix missing 'source's, unknown type: ", end="")
-                print(type, g.group(2))
-                new_para.append((type, g.group(2)))
-            new_para.append((type, g.group(3)))
+                print(type, bracket)
+                new_para.append((type, bracket))
+            new_para.append((type, after))
         else:
             new_para.append((type, text))
 
@@ -449,6 +462,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     # the run classifier: effective Word formatting (formats.csv), or the legacy styles.csv + heuristics
     classifier = None if legacy_styles else FormatClassifier(word_doc)
     styles_table = StylesTable() if legacy_styles else None
+    brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
 
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:
         limit = (len(word_doc.paragraphs) * percent) // 100 + 1
@@ -524,7 +538,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
                         print("Failed footnote_references:", e)
 
                 para.append(("new_line", "\n"))
-                para = analyze_and_fix(para)
+                para = analyze_and_fix(para, brackets, f"para {idx}: {paragraph.text.strip()[:30]}")
 
                 op, name = is_need_new_section(para, cur_page["name"])
                 if op == "UPDATE_NAME":
@@ -547,6 +561,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     # without this, everything after the document's last heading is lost
     pages.append(cur_page)
 
+    brackets.save()
     if styles_table:
         styles_table.save()
     else:

@@ -18,7 +18,10 @@ definition_normal,*,10,0,0,body text
 definition_small,*,9,0,0,"רצי""ה text (and sources: analyze_and_fix splits [...] out)"
 source_small,*,8,0,0,"רצי""ה source"
 source_small,*,7,0,0,
+subject_light,Miriam,10,1,0,"headword (only in dict_check.docx)"
 subject_light,Miriam,9,1,0,"תלמידים headword (Miriam)"
 sub-subject_light,Miriam,8,1,0,
+definition_light,Miriam,9,0,0,"one phrase (דבר־ד' after קודש), the rest is punctuation: Word inconsistency, printed like 8"
 definition_light,Miriam,8,0,0,
 source_light,Miriam,7,0,0,
+source_light,Miriam,7,1,0,"a bold source [..] (only in dict_check.docx): printed as a regular source"

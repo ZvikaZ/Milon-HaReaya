@@ -89,14 +89,15 @@ class Page:
         return self.footnote_rule_y - 20 if self.footnote_rule_y else 760.0
 
 
-def _bold_spans(page) -> set:
+def _bold_spans(page) -> List[pymupdf.Rect]:
     """Detect AutoFakeBold (Miriam): xdvipdfmx draws the text filled (texttrace type 0) and then once
-    more as a stroke (type 1) at the same position."""
-    out = set()
-    for t in page.get_texttrace():
-        if t["type"] == 1:
-            out.add((round(t["bbox"][0]), round(t["bbox"][1])))
-    return out
+    more as a stroke (type 1) at the same position (its box can be off by a point from the span's)."""
+    return [pymupdf.Rect(t["bbox"]) for t in page.get_texttrace() if t["type"] == 1]
+
+
+def _stroked(bbox, strokes) -> bool:
+    r = pymupdf.Rect(bbox)
+    return any((r & st).get_area() > 0.5 * r.get_area() for st in strokes if r.intersects(st))
 
 
 def load(path: str) -> List[Page]:
@@ -123,7 +124,7 @@ def load(path: str) -> List[Page]:
                     if dup in seen:  # the stroke copy of fake-bold text
                         continue
                     seen.add(dup)
-                    bold = "Bold" in s["font"] or (round(bbox[0]), round(bbox[1])) in fake_bold
+                    bold = "Bold" in s["font"] or ("Miriam" in s["font"] and _stroked(bbox, fake_bold))
                     raw.append(Span(s["text"], s["font"], s["size"], bold, bbox, s["origin"][1]))
         for sp in raw:
             x0, y0, x1, y1 = sp.bbox

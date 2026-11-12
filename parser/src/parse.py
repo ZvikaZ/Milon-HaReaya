@@ -173,7 +173,9 @@ def analyze_and_fix(para):
             ]:
                 new_para.append(("source_normal", g.group(2)))
             elif type == "definition_normal":
-                new_para.append(("source_small", g.group(2)))
+                # a source the Rav left at 10pt inside a normal definition: set it like the other
+                # sources of normal entries (9pt \מקור), not 8pt (it was source_small until Nov 2026)
+                new_para.append(("source_normal", g.group(2)))
             elif "light" in type:
                 new_para.append(("source_light", g.group(2)))
             else:

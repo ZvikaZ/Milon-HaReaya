@@ -1,4 +1,5 @@
 """Layout rules distilled from Rav Kalner's review comments (tex.golden.short/rejects*.pdf).
+For the look of the words (size, bold, font) see qa/word_oracle.py.
 
 Each rule is general (applies to every page), not a check of one specific word.
 """
@@ -6,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import List
 
-from pdfmodel import COL_X0, COL_X1, HEB, LEADING, Line, Page, Span
+from pdfmodel import COL_X0, COL_X1, LEADING, Page, Span
 
 XREF = re.compile(r"^\s*(ע״ע|ע\"ע|ע׳|ע')\s")
 
@@ -20,46 +21,6 @@ class Finding:
     text: str = ""
 
 
-def _union(spans: List[Span]) -> tuple:
-    return (min(s.bbox[0] for s in spans), min(s.bbox[1] for s in spans),
-            max(s.bbox[2] for s in spans), max(s.bbox[3] for s in spans))
-
-
-def headword_size(pages: List[Page]) -> List[Finding]:
-    """A bold term opening a paragraph is an entry headword -> must be headword size (11pt, \\ערך/\\תערך).
-    Rav: 'צ"ל גדול במספר כמו כותרת ראשית' (חושך, חכמת ישראל, טבע); Oct 2025: רצי"ה headwords like regular."""
-    out = []
-    for p in pages:
-        for ln in p.lines:
-            if not ln.para_start:
-                continue
-            cs = ln.content_spans()
-            if not cs or not cs[0].bold or XREF.match(cs[0].text):
-                continue
-            if round(cs[0].size) < 11:
-                out.append(Finding("headword-size", p.number, cs[0].bbox,
-                                   f"paragraph-opening headword is {cs[0].size:.0f}pt ({cs[0].role()}), expected 11pt",
-                                   cs[0].text))
-    return out
-
-
-def subheading_size(pages: List[Page]) -> List[Finding]:
-    """A bold term inside a paragraph (sub-headword) must be the size of the definition text around it.
-    Rav: 'כותרת המשנה אמורה להיות בגודל הטקסט של ההגדרה - רק מודגשת' (האור הנשגב, האידיאליות הנשמתית)."""
-    out = []
-    for p in pages:
-        for ln in p.lines:
-            spans = [s for s in ln.content_spans() if not s.is_source]
-            for i, s in enumerate(spans):
-                if not s.bold or (i == 0 and ln.para_start):
-                    continue
-                neigh = [t for t in spans[max(0, i - 2):i + 3] if not t.bold and t.family == s.family]
-                if neigh and all(round(t.size) != round(s.size) for t in neigh):
-                    ref = max(round(t.size) for t in neigh)
-                    if round(s.size) != ref:
-                        out.append(Finding("subheading-size", p.number, s.bbox,
-                                           f"bold sub-headword {s.size:.0f}pt next to {ref}pt definition text", s.text))
-    return out
 
 
 def xref_not_bold(pages: List[Page]) -> List[Finding]:
@@ -73,24 +34,6 @@ def xref_not_bold(pages: List[Page]) -> List[Finding]:
     return out
 
 
-def source_smaller(pages: List[Page]) -> List[Finding]:
-    """A source [..] is one size smaller than the definition it follows.
-    Rav: 'המקור צריך להיות בגופן הקטן במספר א' מן טקסט ההגדרה'."""
-    out = []
-    for p in pages:
-        for ln in p.lines:
-            prev_def = None
-            for s in ln.spans:
-                if s.is_mark or len(HEB.findall(s.text)) < 2:
-                    continue  # bracket/punctuation fragments carry no size information
-                if s.is_source and prev_def is not None and s.family == prev_def.family:
-                    if round(s.size) >= round(prev_def.size):
-                        out.append(Finding("source-size", p.number, s.bbox,
-                                           f"source {s.size:.0f}pt is not smaller than its definition {prev_def.size:.0f}pt",
-                                           s.text))
-                elif not s.bold and not s.is_source:
-                    prev_def = s
-    return out
 
 
 def footnote_number(s: Span):
@@ -206,8 +149,10 @@ def meuyan_centered(pages: List[Page]) -> List[Finding]:
     return out
 
 
-ALL_RULES = [headword_size, subheading_size, xref_not_bold, source_smaller, footnote_same_page,
-             column_balance, white_hole, spacing, makaf_runs, meuyan_centered]
+# Font size/weight is not checked here: qa/word_oracle.py compares every word's look with Word itself, which
+# is exact. (Size rules on the PDF alone - headword 11pt, sub-headword = text size, source one size down -
+# could not tell a sub-entry from a headword and gave hundreds of false findings; removed Nov 2026.)
+ALL_RULES = [xref_not_bold, footnote_same_page, column_balance, white_hole, spacing, makaf_runs, meuyan_centered]
 
 
 def run_all(pages: List[Page]) -> List[Finding]:

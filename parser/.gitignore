@@ -41,3 +41,6 @@ milon-*.pdf
 input_dict/*.xml
 *.orig.csv
 review/
+scoreboard.jsonl
+# page-cutting lab (milonpage.sty experiments): builds of dictionary text
+lab/

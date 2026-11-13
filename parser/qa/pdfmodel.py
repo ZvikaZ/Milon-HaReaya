@@ -115,6 +115,18 @@ def _stroked(bbox, strokes) -> bool:
     return any((r & st).get_area() > 0.5 * r.get_area() for st in strokes if r.intersects(st))
 
 
+def _split_marks(chars) -> str:
+    """Digits of one superscript span, with a space wherever they don't touch. TeX prints no space
+    character, and pymupdf infers one only from a wide enough gap, so two marks printed close together
+    (\\footnotemark[22] \\footnote[27]) can come out as one span "2722". The digits of one number touch."""
+    out = chars[0]["c"]
+    for a, b in zip(chars, chars[1:]):
+        if b["bbox"][0] - a["bbox"][2] > 0.3:
+            out += " "
+        out += b["c"]
+    return out
+
+
 def load(path: str) -> List[Page]:
     doc = pymupdf.open(path)
     pages = []
@@ -141,6 +153,8 @@ def load(path: str) -> List[Page]:
                         continue
                     seen.add(dup)
                     if "Miriam" not in s["font"]:
+                        if abs(s["size"] - FOOTNOTE_MARK_SIZE) < 0.6 and text.strip().isdigit():
+                            text = _split_marks(s["chars"])
                         raw.append(Span(text, s["font"], s["size"], "Bold" in s["font"], bbox, s["origin"][1]))
                         continue
                     # fake bold is a render mode, so one span can hold a bold phrase and the regular text

@@ -83,6 +83,7 @@ class LatexProcessor:
         for f in (
                 "milon.tex",
                 "polythumbs.sty",
+                "milonpage.sty",    # the page cutting: footnotes on the page of their mark (qa/pagetest)
                 #  "hebrew-gymatria-fix.sty",     # Rav Kalner asked not to do it. Leaving it here for future reference...
         ):
             shutil.copyfile(f, os.path.join("../tex", f))

@@ -30,12 +30,13 @@ main.py
      └─ footer.py          footnote body extraction
  ├─ texer.py ─────────── pages → tex/content.tex → xelatex ×2 → tex/milon.pdf
  │    ├─ input_tex/milon.tex        the template (copied into tex/)
+ │    ├─ input_tex/milonpage.sty    page cutting: footnotes on the page of their mark (tests: qa/pagetest)
  │    ├─ input_tex/polythumbs.sty   side thumb tabs
  │    └─ sections_info.csv          per-section config
  └─ db_updater.py ────── pages → sections → upload to remote API (secret.py)
 ```
 
-`src/footnote_fixer.py` is a standalone extra pass (see Footnotes). Not part of the pipeline (nothing imports them): `src/search_index.py` (HTML-era search index, dead), `src/upload_google_play.py` (old Python-2-era APK uploader), `src/misc.py`, `src/temp.py` (needs `rftokenizer`, not installed), `test_logging.py` (StylesTable logging demo). `src/OLD-main.py`, `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` are legacy/saved runs.
+`src/footnote_fixer.py` is an obsolete standalone pass (see below). Not part of the pipeline (nothing imports them): `src/search_index.py` (HTML-era search index, dead), `src/upload_google_play.py` (old Python-2-era APK uploader), `src/misc.py`, `src/temp.py` (needs `rftokenizer`, not installed), `test_logging.py` (StylesTable logging demo). `src/OLD-main.py`, `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` are legacy/saved runs.
 
 ## The semantic type system
 
@@ -101,7 +102,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 
 ## Stage 2: texer.py
 
-`create_pdf()` copies `input_tex/milon.tex` + `polythumbs.sty` into `tex/`, converts every page, appends to `tex/content.tex`, then runs `xelatex` **twice** (first pass `check=False`; two passes needed for the thumbs), leaving `tex/milon.pdf`.
+`create_pdf()` copies `input_tex/milon.tex` + `milonpage.sty` + `polythumbs.sty` into `tex/`, converts every page, appends to `tex/content.tex`, then runs `xelatex` **twice** (first pass `check=False`; two passes needed for the thumbs), leaving `tex/milon.pdf`.
 
 ### Type → TeX command (`latex_type()`)
 
@@ -147,13 +148,13 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 - Sizes: `\mylarge` 11pt, `\mynormalsize` 10pt, `\mysmall` 9pt, `\mytiny` 8pt, `\myfootnotesize` 9/12, `\mystamsize` 14, `\mysectiontitlesecondarysize` 18/34 — all on 14pt leading unless noted.
 - Structure commands (`\mybookname`, `\mytitle`, `\mychapter`, `\mymotochapter`, `\myintrochapter`, `\mysubsection`, `\mylettertitle`, `\myletterweaktitle`, `\myletterslave`) all follow the same pattern: `\end{multicols}` → KOMA `\part`/`\chapter`/`\subsection` → optional `\addPolythumb`/`\replacePolythumb` → `\setfancyheadtitleboth` → `\resetfootnotecounter` → `\begin{multicols}{2}`. `\mytitle` deliberately adds **no** thumb; `\mylettertitle` (vs weak variant) replaces the thumb and sets header "אות X".
 - Entry commands: `\ערך` (bold 11), `\משנה`/`\הגדרהמודגשת` (bold 10), `\הגדרה` (10), `\מקור` (9); `צ`-prefixed = one size down; `ת`-prefixed = Miriam via `\texttt`. `\צערך` is aliased to plain `\ערך` (Rav's request, 2/11/2025; the original is kept commented out); texer emits it for `subject_small`.
-- `\myfootnote{n}{text}` prints with `\myfootnotesize`; footnote mark/indent/rule spacing are customized; counter reset per section.
-- **Layout-tuning knobs** (each has a detailed comment block in the file — read it before changing): `\setcounter{columnbadness}{100}` and `\setlength{\parskip}{0pt plus 0.1pt}` + `\paragraphs` stretch (column balancing vs. ugly stretched spacing trade-off), `\setcounter{collectmore}{-2}` (footnote-on-wrong-page fix), `nowidow`. (The `\parskip` comment block still says `columnbadness=500`; the real value is 100.)
+- `\myfootnote{n}{text}` prints with `\myfootnotesize`, wrapped in milonpage's `\milonfootnote`; footnote mark/indent/rule spacing are customized; counter reset per section.
+- **milonpage.sty** (Nov 2026) makes the body pages instead of multicol: every footnote on the page of its mark, both columns ending on one line, the footnotes at a fixed page bottom. Its header comment explains the method (two output-routine rounds: A decides the cut, B builds the page) and the page kinds it reports per page in `tex/milon.lay` (N normal, S short, F `\newpage`, E end of section, X nothing more fits, G a footnote longer than a page, split; C with `\milonsplitlongtrue`). It fills a column that is a bit short by stretching the template's glue: `\milonleading` (0.2pt per line, on every `\my...size`), `\paragraphs` (4.47pt plus 1.2pt) and `\parskip` (0pt plus 0.1pt), capped by `\milonmaxbadness`. Options awaiting the Rav's decisions (`lab/tradeoffs/`): `\milonsplitlongtrue` (a long footnote continues on the next page instead of leaving the page short), `\milonevenrighttrue` (stretch the right column where it can't be the longer one), `\milonmaxbadness`. `\setcounter{columnbadness}` and `\setcounter{collectmore}` in the template have **no effect** any more (the package balances and gathers itself); `nowidow` still does. **Every change to the package or the template's spacing must pass `qa/pagetest`** (see Verifying).
 - Header comment block lists the known open issues (Psukim not recognized as moto chapter, `section_title_secondary` leaking into titles/thumbs).
 
-## Footnote auto-fixer (extra pass)
+## Footnote auto-fixer (obsolete)
 
-`src/footnote_fixer.py` (standalone, run manually): parses `tex/milon.log` for multicol "Footnotes on page X might be wrong" warnings and inserts `\needspace{8cm}` before the offending lines in `tex/content.tex` for a re-compile. Caveat: it maps log line numbers to content.tex lines using a hard-coded `MILON_TEX_INCLUDE_LINE = 370` offset. `\include{content}` is now at milon.tex line 396, and since the file is `\include`d, the "input line N" in the log most likely already refers to a content.tex line, which would make any offset wrong. Verify before trusting it.
+Obsolete since milonpage.sty: multicol's "Footnotes on page X might be wrong" no longer comes up (the package puts every footnote on the page of its mark, and `qa/pagetest/check.py tex` checks it). Kept for reference. `src/footnote_fixer.py` (standalone, run manually): parses `tex/milon.log` for multicol "Footnotes on page X might be wrong" warnings and inserts `\needspace{8cm}` before the offending lines in `tex/content.tex` for a re-compile. Caveat: it maps log line numbers to content.tex lines using a hard-coded `MILON_TEX_INCLUDE_LINE = 370` offset. `\include{content}` is now at milon.tex line 396, and since the file is `\include`d, the "input line N" in the log most likely already refers to a content.tex line, which would make any offset wrong. Verify before trusting it.
 
 ## Web path (--web)
 
@@ -168,13 +169,14 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 - `.venv/Scripts/python.exe qa/word_oracle.py [--pdf tex/milon.pdf]`: aligns DOCX words with our PDF and lists phrases whose printed look departs from Word (Times keeps size/weight, Miriam goes up a step, רצי"ה headwords 10B→11B).
 - `qa/show_runs.py TEXT...`: the runs of the paragraphs starting with TEXT, with effective format and raw attributes.
 - `.venv/Scripts/python.exe qa/check_content.py [docx] [debug.json] [percent]`: every non-empty DOCX paragraph must appear intact and in order in `debug.json`. Exit code 1 on loss. Must report 0 after any parser change.
+- **`qa/pagetest/`: the test suite of milonpage.sty** (see its README). `uv run python qa/pagetest/run.py --keep-going --jobs 10` builds 23 synthetic scenarios (~2300 pages) with the committed package and checks P1-P8: every footnote on its mark's page, no line lost, columns ending together, the page bottom, small stretch, no errors, determinism, no widows, and the same lines as without the package. Exit 1 on any failure. After it passes, check the real book: `uv run src/main.py --pdf`, then `uv run python qa/pagetest/check.py tex`. Pages it lists "for the Rav's decision" are the open questions, not failures.
 - `qa/pdfmodel.py` + `qa/rules.py`: read the PDF back with pymupdf (exact font/size/bold/position per span) and apply layout rules distilled from the Rav's comments. `qa/validate_rejects.py` measures which of his annotations in `tex.golden.short/rejects*.pdf` the rules catch. **Work in progress:** still too noisy to use as a pass/fail test.
 
 Manual verification:
 1. Run with a small slice: `--percent 20/30` or `--file dict_check.docx`.
 2. Diff `debug.json`, `output/debug.txt`, `output/debug_fix.txt` against a pre-change run (goldens: `tex.golden.short/`, `output.golden.check/`).
 3. Check the console/`parser.log` for new "Missing:"/unknown-style lines and `unknown_styles.csv` for new rows.
-4. For PDF work, inspect `tex/milon.pdf` (and `tex/milon.log` for multicol/footnote warnings); the build hard-fails on any `\תקלה`.
+4. For PDF work, inspect `tex/milon.pdf`, run `qa/pagetest/check.py tex`; the build hard-fails on any `\תקלה`. A full build takes about 4 minutes (2 xelatex passes); iterate on a `--percent` slice and build the whole book at checkpoints.
 
 ## Gotchas
 

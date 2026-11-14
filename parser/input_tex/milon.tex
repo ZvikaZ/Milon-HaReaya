@@ -56,6 +56,10 @@
 
 %%%%%%%%%%%        COLUMNS        %%%%%%%%%%%
 \usepackage{multicol}		% allow using 2 columns
+% the page cutting of the two-column body: every footnote on the page of its mark, both columns ending on one
+% line (Nov 2026; see milonpage.sty and its test suite qa/pagetest). It relies on the template below: the
+% stretch of \milonleading and \paragraphs, \milonfootnote in \myfootnote, \skip\footins = \milonbandnom.
+\usepackage{milonpage}
 \setlength{\columnsep}{1.5pc}	% increase space between columns
 
 % Control column balancing tolerance
@@ -64,6 +68,7 @@
 % creating ugly spacing by over-stretching glue between paragraphs/entries.
 % Solution: Lower value rejects overly-stretched solutions, preferring unbalanced
 % columns over ugly spacing. Range: 0 (strict) to 10000 (tolerant).
+% NO EFFECT since milonpage (Nov 2026): it balances the columns itself (\milonmaxbadness, \ifmilonevenright).
 \setcounter{columnbadness}{100}
 
 %%%%%%%%%%%        Avoid widow single lines      %%%%%%%%%%%
@@ -110,11 +115,13 @@
 
 \deffootnote[1.5em]{1.75em}{1.75em}{\makebox[1.5em][r]{\myfootnotesize{\thefootnotemark.\space}}}	% unindent footnotes, change footnote marker
 
-\setlength{\skip\footins}{2em} % vertical space between text body and footnote ruler
+\setlength{\skip\footins}{34pt} % vertical space between text body and footnote ruler (= milonpage's \milonbandnom)
 
-% based on http://tex.stackexchange.com/questions/59501/how-do-i-add-a-blank-line-between-the-footnote-line-and-the-footnotes?rq=1
-\let\oldfootnoterule\footnoterule
-\def\footnoterule{\oldfootnoterule \vskip1em\relax}      % vertical space between ruler and footnotes
+% the rule: 0.4 of a column wide, at the right; the space from it to the footnotes is part of \skip\footins
+% (the rule takes no height: 13pt up, 12.6pt down), so that milonpage's band holds all the white above them
+% (was: \oldfootnoterule \vskip1em, based on http://tex.stackexchange.com/questions/59501)
+\def\footnoterule{\kern-13pt
+  \hbox to\textwidth{\hskip\dimexpr\textwidth-.4\columnwidth\relax \hrulefill}\kern12.6pt}
 
 
 % keep all footnotes on same page. taken from https://tex.stackexchange.com/questions/32208/footnote-runs-onto-second-page
@@ -139,6 +146,8 @@
 %  * maybe swap between -2 and -1 from texer.py according to footnote size?
 %  * maybe using package `bigfoot' would help (but it has sometimes many many warnings)
 %  * maybe manually add local `\pagebreak'
+% NO EFFECT since milonpage (Nov 2026), which solved this: it gathers the lines itself (\miloncollect) and
+% puts every footnote on the page of its mark.
 \setcounter{collectmore}{-2}
 
 
@@ -148,25 +157,17 @@
 %\usepackage[onehalfspacing]{setspace}            % instead of `linespread` - which caused strange footnotes spacing 
 
 
-% Control vertical spacing stretch for column balancing
-% Without the plus/minus flexibility here and in \paragraphs, we get unbalanced columns.
-% Reduced stretch from 0.5pt to 0.1pt and from 0.05ex to 0.01ex (2025-11-02).
-%
-% How this works together with columnbadness above:
-% 1. Less stretch available → Balancing requires higher badness sooner
-% 2. columnbadness=500 → Rejects solutions with badness > 500
-% 3. Result: multicol gives up on balancing more often, producing unbalanced columns
-%    instead of ugly spacing
-%
-% Tuning guide:
-% - If still too much stretching: reduce to 0.05pt and 0.005ex, or lower columnbadness
-% - If too many unbalanced columns: increase to 0.5pt and 0.05ex, or raise columnbadness
-% - Note: "plus 0.25pt" doesn't mean "max 0.25pt stretch" - TeX can stretch infinitely,
-%   but higher stretch = higher badness, which columnbadness will eventually reject
+% Vertical stretch (milonpage, Nov 2026). A column that is a little short of the page is filled by stretching
+% its glue: 0.2pt per line (\milonleading below), 1.5pt per gap between entries (\paragraphs 1.2 +
+% \baselineskip 0.2 + \parskip 0.1). TeX's badness, about 100 r^3 for r times that stretch, is capped by
+% milonpage's \milonmaxbadness (1500 = r 2.47: at most +0.49pt per line, +3.7pt per gap); beyond it the page
+% is left short. Changing any stretch here changes what that cap means: change \milonmaxbadness, and
+% MAXBADNESS in qa/pagetest/check.py, with it, and run the suite. (Before milonpage multicol balanced with
+% this stretch and columnbadness: 0.5pt -> 0.1pt on 2025-11-02.)
 \setlength{\parskip}{0pt plus 0.1pt}
 
 \newcommand{\paragraphs}{
-    \par\vspace{1ex plus 0.025ex minus 0.01ex}
+    \par\vspace{4.47pt plus 1.2pt minus 0.4pt}   % 4.47pt = the old 1ex; the stretch is milonpage's (see \milonleading)
 }
 
 % for Moto's minipage centering
@@ -197,10 +198,14 @@
 %%%%%%%%%%%        COMMANDS        %%%%%%%%%%%
 \newcommand\mysectiontitlesecondarysize{\fontsize{18}{34}\selectfont}
 \newcommand\mystamsize{\fontsize{14}{14}\selectfont}              % used by Stam
-\newcommand\mylarge{\fontsize{11}{14}\selectfont}
-\newcommand\mynormalsize{\fontsize{10}{14}\selectfont}
-\newcommand\mysmall{\fontsize{9}{14}\selectfont}
-\newcommand\mytiny{\fontsize{8}{14}\selectfont}
+% every body line may stretch 0.2pt (and shrink 0.1pt): milonpage fills a column that is a fraction of a line
+% short with it, invisibly. The \relax matters: without it the next text is read as part of the glue
+% (a space after the size command vanished).
+\newcommand\milonleading{\advance\baselineskip 0pt plus 0.2pt minus 0.1pt\relax}
+\newcommand\mylarge{\fontsize{11}{14}\selectfont\milonleading}
+\newcommand\mynormalsize{\fontsize{10}{14}\selectfont\milonleading}
+\newcommand\mysmall{\fontsize{9}{14}\selectfont\milonleading}
+\newcommand\mytiny{\fontsize{8}{14}\selectfont\milonleading}
 \newcommand\myfootnotesize{\fontsize{9}{12}\selectfont}
 
 \usepackage{xstring}
@@ -332,7 +337,7 @@
 }
 
 
-\newcommand{\myfootnote}[2]{\footnote[#1]{\myfootnotesize{#2}}}
+\newcommand{\myfootnote}[2]{\milonfootnote{\footnote[#1]{\myfootnotesize{#2}}}}   % milonpage records it
 \newcommand{\mycircle}[1]{\textmd{\mynormalsize{#1}}}
 \newcommand{\hebrewmakaf}{\iffont{Miriam(0)}{\,\,־}{־}}       % Miriam font has bug, and needs another space before the Makaf, else just print regular Makaf
 
@@ -376,19 +381,23 @@
 \newcommand{\תהגדרהמודגשת}[1]{\textbf{\תהגדרה{#1}}}
 \newcommand{\תמקור}[1]{\texttt{\צמקור{#1}}}
 
-\newcommand{\מעוין}[1]{\mynormalsize{#1}}
+\newcommand{\מעוין}[1]{{\mynormalsize #1}}
 \newcommand{\מעויןמרכזי}[1]{
 
      \centerline{\mynormalsize{#1}}
      \vspace{2mm}
 }
 
-\newcommand{\stamletter}[1]{\mystamsize\hebrewfontstam{#1}\hebrewfont}
+% in a group: the old \mystamsize\hebrewfontstam{#1}\hebrewfont left the rest of the paragraph at 14pt, so
+% the spaces between its parts (outside \ערך, \הגדרה...) were 14pt spaces and its leading 14pt's
+\newcommand{\stamletter}[1]{{\mystamsize\hebrewfontstam #1}}
 
 
 %\newcommand{\תקלה}[1]{\הגדרה{#1}}
 \newcommand{\תקלה}[1]{#1}
 %%%%%%%%%%%        DATA        %%%%%%%%%%%
+% one leading for the whole body: the body size is in force from the start of every multicols
+\AddToHook{env/multicols/begin}{\mynormalsize}
 
 \begin{document}
 \begin{multicols}{2}

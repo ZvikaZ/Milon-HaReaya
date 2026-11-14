@@ -2,14 +2,9 @@
 
 % problems:
 % Psukim - not recognized as MotoChapter
-% section_title_secondary:
-%   gets into page title - shouldn't be there
-%   gets into thumbs - shouldn't be there
-%   because of these, Stam font has been lost (probably because it's not ``Otiyut'' but ``otiut and friends''
-%   make sure no harm is done to other sections and to Web, when finished here
-%   make sure that it's correctly spelled
-%   make sure that it matches book
-%   then delete all ``ZZ'' and ``unite_lines'' prints
+% section_title_secondary (a section's subtitle): solved Nov 2026 - it is now the chapter commands' optional
+%   argument (see \mysubtitle): set under the title, not in the page title or the thumbs, and the section
+%   name (so the Stam letters of אותיות) is not changed by it
 
 
 % debug warning messages
@@ -196,7 +191,7 @@
 
 
 %%%%%%%%%%%        COMMANDS        %%%%%%%%%%%
-\newcommand\mysectiontitlesecondarysize{\fontsize{18}{34}\selectfont}
+\newcommand\mysectiontitlesecondarysize{\fontsize{16}{28}\selectfont}   % a section's subtitle (Word: 16pt, 27.6pt apart)
 \newcommand\mystamsize{\fontsize{14}{14}\selectfont}              % used by Stam
 % every body line may stretch 0.2pt (and shrink 0.1pt): milonpage fills a column that is a fraction of a line
 % short with it, invisibly. The \relax matters: without it the next text is read as part of the glue
@@ -250,39 +245,45 @@
 
 
 
-\newcommand{\mychapter}[2]{
+% The chapter commands: \mychapter[subtitle]{title}{short name}. The optional subtitle (texer: the DOCX's
+% section_title_secondary, e.g. "הוראת האותיות" under "אותיות"; lines joined by \protect\\) is set under the
+% title on the chapter page, and stays out of the running header and the thumb.
+\newcommand\mysubtitle[1]{\if\relax\detokenize{#1}\relax\else
+  \par\vspace{14pt}{\mysectiontitlesecondarysize #1\par}\fi}
+
+\newcommand{\mychapter}[3][]{
     \end{multicols}
-    \part[#2]{#1}
+    \part[#3]{#2\mysubtitle{#1}}
 
-    \addPolythumb{#2}
+    \addPolythumb{#3}
 
-    \setfancyheadtitleboth{#1}
+    \setfancyheadtitleboth{#2}
     \resetfootnotecounter
     \begin{multicols}{2}
 }
 
 
-\newcommand{\mymotochapter}[2]{
+\newcommand{\mymotochapter}[3][]{
     \end{multicols}
-    \chapter[#2]{#1}
+    \chapter[#3]{#2\mysubtitle{#1}}
 
-    \addPolythumb{#2}
+    \addPolythumb{#3}
 
-    \setfancyheadtitleboth{#1}
+    \setfancyheadtitleboth{#2}
     \resetfootnotecounter
     \begin{multicols}{2}
 }
 
 
-\newcommand{\myintrochapter}[2]{
+\newcommand{\myintrochapter}[3][]{
     \end{multicols}
 
-    \chapter[#2]{#1}
+    \chapter[#3]{#2\mysubtitle{#1}}
     \thispagestyle{plain}
 
-    \addPolythumb{#2}
+    \addPolythumb{#3}
 
-    \setfancyheadtitleboth{#1, הגדרות מבוא}
+    \setfancyheadtitleboth{#2, הגדרות מבוא}
     \resetfootnotecounter
     \begin{multicols}{2}
 }

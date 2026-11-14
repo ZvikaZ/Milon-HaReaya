@@ -5,7 +5,7 @@ heading_section,*,26,*,1,section heading
 heading_sub-section-bigger,*,22,*,1,"מחקרים, באורים..."
 heading_sub-section,*,18,*,1,"אברהם יצחק ויעקב"
 heading_sub-section,*,17,*,1,sub-section heading
-subject_normal,*,16,*,1,"subtitle of אותיות (הוראת האותיות...) - as the legacy parser typed it"
+section_title_secondary,*,16,*,1,"subtitle of אותיות (הוראת האותיות / וענין התגים...): set under the title on the chapter page (was subject_normal, as the legacy parser typed it: printed 10B on the next page)"
 subject_normal,*,14,1,0,"one-letter heading paragraphs are caught by the letter rule; anything else 14B"
 sub-subject_normal,*,12,1,0,"as the legacy parser typed it (תלמודה של חוכמתא וקבלה)"
 subject_normal,*,11,1,0,headword

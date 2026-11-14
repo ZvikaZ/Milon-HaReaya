@@ -192,7 +192,11 @@ class LatexProcessor:
         # this matches things of either kind:
         # \mychapter{a}{b}    # .group(1) = 'chapter'      , .group(2) = 'a', group(3) = '{b}', group(4) = 'b'
         # \mysubsection{a}    # .group(1) = 'mysubsection' , .group(2) = 'a', group(3) is None, group(4) is None
-        r = re.compile(r"\\my(\w+)\{([^{}]+)\}({([^{}]+)\})?", re.UNICODE)
+        if line.startswith(r"\my_section_title_secondary"):
+            return self.add_subtitle(data, line)
+
+        # (a chapter command may carry a subtitle as its optional argument, see add_subtitle)
+        r = re.compile(r"\\my(\w+)(?:\[[^\]]*\])?\{([^{}]+)\}({([^{}]+)\})?", re.UNICODE)
         r_line = r.match(line)
         r_prev_line = r.match(self.prev_line)
 
@@ -208,17 +212,32 @@ class LatexProcessor:
                 # we need to unite prev_line and line
                 (data, line) = self.unite_lines(data, r_prev_line, r_line)
 
-        if line.startswith(r"\my_section_title_secondary"):
-            assert self.prev_line.startswith(r"\my") and "chapter" in self.prev_line
-            (data, line) = self.unite_lines(
-                data, r_prev_line, r_line, r"\mysectiontitlesecondarysize{", "}"
-            )
-
         if "°" in line:
             line = line.replace("°", "\\mycircle{°}")
 
         data += line
         self.prev_line = line
+        return data
+
+    def add_subtitle(self, data, line):
+        """A section's subtitle (section_title_secondary: in Word 16pt, centered under the section heading -
+        "הוראת האותיות / וענין התגים, הנקודות והטעמים" under "אותיות") becomes the optional argument of the
+        chapter command just before it: milon.tex sets it on the chapter page, under the title, and keeps it
+        out of the running header and the thumb. A second subtitle line joins the first.
+        (Until Nov 2026 unite_lines merged it into the title itself, header and thumb included, and looked
+        the merged name up in sections_info.csv, which reset the section's moto/intro flags; and the parser
+        typed this text as a subject, printed as 10pt bold body text on the next page.)"""
+        sub = re.match(r"\\my_section_title_secondary\{(.*)\}$", line, re.S).group(1).strip()
+        chap = re.match(r"(\\my\w*chapter)(?:\[(.*?)\])?(\{.*)$", self.prev_line, re.S)
+        assert chap, "a subtitle must follow a chapter heading: %r, after %r" % (line, self.prev_line)
+        subs = (chap.group(2) + r" \protect\\ " if chap.group(2) else "") + sub
+        new = "%s[%s]%s" % (chap.group(1), subs, chap.group(3))
+        if self.prev_line in data:
+            data = data.replace(self.prev_line, new)
+        else:  # the heading was emitted with an earlier page
+            assert self.prev_line in self.latex_data, self.prev_line
+            self.latex_data = self.latex_data.replace(self.prev_line, new)
+        self.prev_line = new
         return data
 
     def begin_moto(self):
@@ -385,8 +404,8 @@ class LatexProcessor:
         self.latex_data += data
 
     def handle_moto(self, data, text, type):
-        if (self.next_define_is_moto and type != "new_line" and "heading" not in type
-                and text.strip()):
+        if (self.next_define_is_moto and type not in ("new_line", "section_title_secondary")
+                and "heading" not in type and text.strip()):
             # starting Moto: the first content after a moto chapter heading, whatever its type
             # (until Oct 2025 the motto was a subject; in the current DOCX it is plain text)
             data += self.begin_moto()

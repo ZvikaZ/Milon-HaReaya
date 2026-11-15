@@ -4,6 +4,7 @@ The model knows only what is visible in the PDF (positions, fonts, sizes, weight
 on it check what the reader (the Rav) actually sees, independent of how the parser typed things.
 """
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -28,6 +29,9 @@ class Span:
     bold: bool
     bbox: tuple  # x0, y0, x1, y1
     baseline: float
+    # (char, x0, x1) of its characters: a span's text is in the order of the PDF's content stream, which for
+    # right-to-left text can join non-adjacent characters (a ◊ at a line's start with the line's last words)
+    chars: list = field(default_factory=list, repr=False)
 
     @property
     def family(self) -> str:
@@ -78,12 +82,23 @@ class Line:
 class Page:
     number: int  # 1-based
     lines: List[Line] = field(default_factory=list)  # body lines, both columns, top to bottom
+    # a page of the two-column body has the header rule; chapter pages, the motto pages (one centered block)
+    # and the title pages do not, and the column rules don't apply to them
+    body: bool = False
     footnote_rule_y: Optional[float] = None
     footnote_spans: List[Span] = field(default_factory=list)
     headings: List[Span] = field(default_factory=list)  # anything bigger than 11pt in the body
 
     def column(self, col: str) -> List[Line]:
         return [ln for ln in self.lines if ln.col == col]
+
+    def segments(self) -> List[tuple]:
+        """(top, bottom) of the parts of the page between full-width headings (a chapter or a letter title
+        across both columns): each part is read right column first, then left. A heading inside one column
+        (a big letter in section אותיות) does not cut the page."""
+        cuts = sorted(h.bbox[1] for h in self.headings if h.bbox[0] < MIDDLE_X - 2 < MIDDLE_X + 2 < h.bbox[2])
+        bounds = [-1.0] + cuts + [1e9]
+        return list(zip(bounds, bounds[1:]))
 
     def body_bottom(self) -> float:
         return self.footnote_rule_y - 20 if self.footnote_rule_y else 760.0
@@ -127,17 +142,54 @@ def _split_marks(chars) -> str:
     return out
 
 
+def _xs(chars) -> list:
+    return [(c["c"], c["bbox"][0], c["bbox"][2]) for c in chars]
+
+
+def line_words(line: "Line", letters=re.compile(r"[א-ת]"), spans: bool = False) -> list:
+    """The Hebrew words of a line in reading order (right to left), from the positions of its characters:
+    a word ends at a character that is not a letter, or at a gap between two letters. A pointed letter can
+    be one presentation-form character (U+FB2B שׂ): its letter is taken, without the points.
+    spans=True: (word, the span of its first letter) pairs."""
+    chars = []
+    for s in line.spans:
+        if s.is_mark:
+            continue
+        for c, x0, x1 in s.chars:
+            c = "".join(ch for ch in unicodedata.normalize("NFKD", c) if letters.match(ch))
+            if c:
+                chars.append((c, x0, x1, s))
+    chars.sort(key=lambda c: -(c[1] + c[2]))
+    words, prev = [], None
+    for c, x0, x1, s in chars:
+        if prev is not None and prev[1] - x1 < 1.2:
+            words[-1][0] += c
+        else:
+            words.append([c, s])
+        prev = (c, x0, x1)
+    return [(w, s) for w, s in words] if spans else [w for w, _ in words]
+
+
 def load(path: str) -> List[Page]:
     doc = pymupdf.open(path)
     pages = []
     for pg in doc:
         page = Page(number=pg.number + 1)
-        # footnote rule: the short horizontal line in the lower part of the page
+        # footnote rule: the horizontal line under the header rule. It can be high on the page: a page whose
+        # footnotes are long (milonpage.sty puts every footnote on its mark's page) or one long footnote.
         for dr in pg.get_drawings():
+            # the book's rules are stroked in black; a reviewer's highlights and boxes (in the annotated
+            # rounds) are colored, and some are filled shapes with horizontal edges
+            if dr.get("type") != "s" or max(dr.get("color") or (1,)) > 0.2:
+                continue
             for it in dr["items"]:
+                if it[0] != "l" or abs(it[1].y - it[2].y) >= 0.5:
+                    continue
                 # short rule = new footnotes; full-width rule = footnote continued from the previous page
-                if it[0] == "l" and abs(it[1].y - it[2].y) < 0.5 and it[1].y > 300:
+                if it[1].y > HEADER_RULE_Y and abs(it[2].x - it[1].x) > 50:
                     page.footnote_rule_y = it[1].y
+                elif abs(it[2].x - it[1].x) > 300:
+                    page.body = True
         fake_bold = _bold_spans(pg)
         raw: List[Span] = []
         seen = set()
@@ -155,14 +207,15 @@ def load(path: str) -> List[Page]:
                     if "Miriam" not in s["font"]:
                         if abs(s["size"] - FOOTNOTE_MARK_SIZE) < 0.6 and text.strip().isdigit():
                             text = _split_marks(s["chars"])
-                        raw.append(Span(text, s["font"], s["size"], "Bold" in s["font"], bbox, s["origin"][1]))
+                        raw.append(Span(text, s["font"], s["size"], "Bold" in s["font"], bbox, s["origin"][1],
+                                        _xs(s["chars"])))
                         continue
                     # fake bold is a render mode, so one span can hold a bold phrase and the regular text
                     # after it: split the span into runs of stroked / unstroked characters
                     for bold, chars in _split_by_stroke(s["chars"], fake_bold):
                         cb = (min(c["bbox"][0] for c in chars), bbox[1], max(c["bbox"][2] for c in chars), bbox[3])
                         raw.append(Span("".join(c["c"] for c in chars), s["font"], s["size"], bold, cb,
-                                        s["origin"][1]))
+                                        s["origin"][1], _xs(chars)))
         for sp in raw:
             x0, y0, x1, y1 = sp.bbox
             if y1 < HEADER_RULE_Y or x1 < COL_X0["L"] - 5 or x0 > COL_X1["R"] + 5:
@@ -170,9 +223,11 @@ def load(path: str) -> List[Page]:
             if page.footnote_rule_y and y0 > page.footnote_rule_y:
                 page.footnote_spans.append(sp)
                 continue
-            if sp.size > 11.5:
+            if sp.size > 11.5 and "Stam" not in sp.font:
                 page.headings.append(sp)
                 continue
+            # (a Stam letter, 14pt: the first letter of a headword in section אותיות, \stamletter: part of its
+            # line, which it joins by its baseline)
             col = "R" if (x0 + x1) / 2 > MIDDLE_X else "L"
             # group into lines by column + baseline (marks sit higher: attach to nearest line later)
             target = None

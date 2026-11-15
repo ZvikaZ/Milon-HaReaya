@@ -74,7 +74,7 @@ Why: `styles.csv` keyed on raw attributes, so every invisible variation needed a
 
 ### analyze_and_fix() — per-paragraph passes, in order
 0. Every `@` character is stripped from run text.
-1. ◊-only runs → `centered_meuyan` if paragraph starts with it, else `s02Symbol`; merge adjacent same-type runs (also glue `""`/`°`/`־`/`,` fragments onto the previous run, except after footnotes).
+1. ◊-only runs → `centered_meuyan` if only whitespace precedes it in the paragraph (a DOCX `"\n◊◊◊\n"` too; until Nov 2026 a leading line break or space printed 7 ◊ at the column edge), else `s02Symbol`; merge adjacent same-type runs (also glue `""`/`°`/`־`/`,` fragments onto the previous run, except after footnotes).
 2. Split on `\n` → standalone `new_line` items.
 3. Fake-subject detection: a subject is *real* only at paragraph start, after a newline, or after a meuyan; after another subject it demotes to sub-subject; otherwise it becomes `fake_*`.
 4. Missing sources: a `[...]` followed by a period inside a non-source item (Word left it at the text's size) is decided by `src/brackets.py`:
@@ -85,7 +85,7 @@ Why: `styles.csv` keyed on raw attributes, so every invisible variation needed a
 5. Circle cross-references: words ending in `°` are split into their own items (not for subjects).
 6. Newlines inside headings are dropped.
 7. A paragraph with a subject but no definition → subject demoted to `fake_` (empty subject).
-8. `centered_meuyan` is only legal alone in its paragraph, otherwise demoted to `s02Symbol`.
+8. `centered_meuyan` is only legal alone in its paragraph (line breaks and spaces aside), otherwise demoted to `s02Symbol`. Line breaks before the ◊ are kept (the blank line before it); those after it are dropped, so the book prints only the template's 2mm after a centered ◊ even where the DOCX has a blank line (≈ the 4.47pt gap before it).
 
 Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classification trace goes to `output/debug.txt`.
 
@@ -97,7 +97,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 - A page is appended to `pages` when the *next* heading opens a new one, and the open page is appended after the loop. Until Nov 2026 that final append was missing, which silently dropped the whole second letter of the "שני מכתבים" appendix. `qa/check_content.py` guards against this class of bug.
 
 ### Footnotes
-- References come from the ludoo fork (`footnote_run.footnote_references`); numbering is **restarted per page**: `rel_id = note.id - first_abs_id_on_page + 1`. Body content is `footnotes_part.notes[note.id + 1]`, analyzed by `footer.py` (bold runs → `sub-subject_small`, rest → `definition_small`, paragraph breaks → `new_line`).
+- References come from the ludoo fork (`footnote_run.footnote_references`); numbering is **restarted per page**: `rel_id = note.id - first_abs_id_on_page + 1`. Body content is `footnotes_part.notes[note.id + 1]`, analyzed by `footer.py` (bold runs → `sub-subject_small`, rest → `definition_small`, paragraph breaks → `new_line`). Bold is Word's, by `bCs` through `StyleResolver` (`FormatClassifier.resolver`); until Nov 2026 it was `run.bold` (`w:b`, which Word ignores for Hebrew): 53 footnote runs printed bold that Word shows regular, 6 the other way round. Sizes and sources inside footnotes are not classified (all 9pt).
 - Superscript digits with no reference id are `footnote_recurrence` → `\footnotemark[n]` (re-mention of an existing footnote).
 
 ## Stage 2: texer.py
@@ -168,18 +168,19 @@ Obsolete since milonpage.sty: multicol's "Footnotes on page X might be wrong" no
 - **The spec: `input_dict/dict_check.docx` + `output.golden.check/debug_fix.txt`.** The DOCX collects the parser's bug cases from years of work (121 paragraphs); the golden file holds the expected final type of every item. Every parser change must pass it: `uv run src/main.py --pdf --file dict_check.docx`, then `.venv/Scripts/python.exe qa/check_spec.py` (exit 1 on any differing paragraph). When the spec and the output disagree, settle it by the effective Word formatting of the phrase (what Word shows), not by the old parser's output. Update the golden file only for a confirmed spec error, and add new bug cases to `dict_check.docx` + the golden file.
   `check_spec.py` reports "printed" differences (the two types print with a different TeX command look) separately from type-only ones; `--strict` fails on both. Known accepted differences (Nov 2026): 5 spec errors where Word shows otherwise (#8, #10, #14, #83, #119) and 2 where the spec contradicts the רצי"ה headword rule (#25, #39).
 - `.venv/Scripts/python.exe qa/word_render.py [--docx NAME]`: Word renders the DOCX to PDF (COM, needs Word + pywin32) and every word's font/size/bold is compared with `StyleResolver`. The resolver must match Word.
-- `.venv/Scripts/python.exe qa/word_oracle.py [--pdf tex/milon.pdf]`: aligns DOCX words with our PDF and lists phrases whose printed look departs from Word (Times keeps size/weight, Miriam goes up a step, רצי"ה headwords 10B→11B).
+- `.venv/Scripts/python.exe qa/word_oracle.py [--pdf tex/milon.pdf]`: aligns DOCX words with our PDF and lists phrases whose printed look departs from Word (Times keeps size/weight, Miriam goes up a step, רצי"ה headwords 10B→11B). `--footnotes`: the footnotes' words against Word, by weight only (they print at 9pt).
 - `qa/show_runs.py TEXT...`: the runs of the paragraphs starting with TEXT, with effective format and raw attributes.
-- `uv run python qa/header_sides.py [tex/milon.pdf]`: the page number and the thumb of every page on its outer edge (odd pages left, even right). Exit code 1 otherwise.
+- `uv run python qa/header_sides.py [tex/milon.pdf]`: the page number and the thumb of every page on its outer edge (odd pages left, even right), and no thumb within 40pt of the paper's top edge (rejects1 p9). Exit code 1 otherwise.
 - `.venv/Scripts/python.exe qa/check_content.py [docx] [debug.json] [percent]`: every non-empty DOCX paragraph must appear intact and in order in `debug.json`. Exit code 1 on loss. Must report 0 after any parser change.
 - **`qa/pagetest/`: the test suite of milonpage.sty** (see its README). `uv run python qa/pagetest/run.py --keep-going --jobs 10` builds 23 synthetic scenarios (~2300 pages) with the committed package and checks P1-P8: every footnote on its mark's page, no line lost, columns ending together, the page bottom, small stretch, no errors, determinism, no widows, and the same lines as without the package. Exit 1 on any failure. After it passes, check the real book: `uv run src/main.py --pdf`, then `uv run python qa/pagetest/check.py tex`. Pages it lists "for the Rav's decision" are the open questions, not failures.
-- `qa/pdfmodel.py` + `qa/rules.py`: read the PDF back with pymupdf (exact font/size/bold/position per span) and apply layout rules distilled from the Rav's comments. `qa/validate_rejects.py` measures which of his annotations in `tex.golden.short/rejects*.pdf` the rules catch. **Work in progress:** still too noisy to use as a pass/fail test.
-
+- `uv run python qa/rules.py tex [--all]`: layout rules distilled from the Rav's comments, on the PDF alone (`qa/pdfmodel.py` reads it back with pymupdf: font/size/bold/position per span and per character). Rules: cross reference not bold, every footnote on its mark's page (both ways), the right column not shorter, no white hole at the left column's foot, the columns reach the page bottom, line spacing, no makaf runs, ◊-only lines centered. A finding that `tex/milon.lay` explains (end of section, short page, natural-height part, no cut with the right column longer, giant footnote) is accepted with its reason; the rest fail, exit 1. **Pass/fail since Nov 2026: must report 0 after a full build.**
+- `uv run python qa/structure_oracle.py [--pdf tex/milon.pdf]`: aligns the DOCX words with the PDF's (`word_oracle.align`) and checks line breaks, blank lines between entries (a centered ◊'s own 2mm isn't one), widows at a column top, and the headword's size (11pt bold) only opening a DOCX line. Exit 1 on any finding; must report 0 after a full build. Several minutes on the whole book.
+- `uv run python qa/validate_rejects.py`: runs rules, structure, word and header checks on the Rav's annotated rounds (`tex.golden.short/rejects*.pdf`) and lists which of his notes each catches. The rounds were built from an older DOCX, so a note on text that changed since can't be caught by the DOCX-based checks. The misses (Nov 2026) are style requests against Word, a sentence space, and a line break inside a footnote (the structure check doesn't read the footnotes).
 Manual verification:
 1. Run with a small slice: `--percent 20/30` or `--file dict_check.docx`.
 2. Diff `debug.json`, `output/debug.txt`, `output/debug_fix.txt` against a pre-change run (goldens: `tex.golden.short/`, `output.golden.check/`).
 3. Check the console/`parser.log` for new "Missing:"/unknown-style lines and `unknown_styles.csv` for new rows.
-4. For PDF work, inspect `tex/milon.pdf`, run `qa/pagetest/check.py tex`; the build hard-fails on any `\תקלה`. A full build takes about 4 minutes (2 xelatex passes); iterate on a `--percent` slice and build the whole book at checkpoints.
+4. For PDF work, inspect `tex/milon.pdf`, run `qa/pagetest/check.py tex`, `qa/rules.py tex` and `qa/structure_oracle.py`; the build hard-fails on any `\תקלה`. A full build takes about 4 minutes (2 xelatex passes); iterate on a `--percent` slice and build the whole book at checkpoints.
 
 ## Gotchas
 

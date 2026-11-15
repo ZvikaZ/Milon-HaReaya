@@ -75,9 +75,7 @@ def pdf_tokens(pdf_path: str) -> List[Tok]:
     out = []
     for page in pdfmodel.load(pdf_path):
         # reading order: segments between full-width headings; in each, right column then left column
-        cuts = sorted(h.bbox[1] for h in page.headings)
-        bounds = [-1.0] + cuts + [1e9]
-        for top, bottom in zip(bounds, bounds[1:]):
+        for top, bottom in page.segments():
             for col in ("R", "L"):
                 for ln in page.column(col):
                     if top < ln.baseline <= bottom:
@@ -223,6 +221,8 @@ def deviations(a: List[Tok], b: List[Tok], pairs) -> List[Deviation]:
             continue
         if w.font not in ("Times New Roman", "Miriam", "?"):
             continue  # other Word fonts (Hadassah, QFrank...) are deliberately set in Times
+        if "Stam" in p.font:
+            continue  # the first letter of a headword in section אותיות is set in Stam (\stamletter)
         if p.key == expected(w):
             continue
         if wk == ("Times", 10.0, True) and p.key == ("Times", 11.0, True):
@@ -240,6 +240,61 @@ def deviations(a: List[Tok], b: List[Tok], pairs) -> List[Deviation]:
     return out
 
 
+# ---------------------------------------------------------------- footnotes
+def footnote_word_tokens(docx_path: str) -> List[Tok]:
+    """The words of the DOCX footnotes, in order, with Word's bold (bCs). where = the note's index."""
+    import docx_fork_ludoo
+    res = StyleResolver(docx.Document(docx_path))
+    out = []
+    for k, note in enumerate(docx_fork_ludoo.Document(docx_path).footnotes_part.notes):
+        for p in note.paragraphs:
+            for run in p.runs:
+                # (a makaf parts two words, as on the PDF side: NIKUD's range holds it)
+                for w in WORD.findall(NIKUD.sub("", run.text.replace("־", " "))):
+                    out.append(Tok(w, "Times", 9.0, bool(res.resolve(run, p, "bold")), k))
+    return out
+
+
+def footnote_pdf_tokens(pdf_path: str) -> List[Tok]:
+    """The words under the footnote rules, line by line (one full-width block), right to left by the positions
+    of their characters (pdfmodel.line_words: a span's text order can join characters from both sides of
+    another span)."""
+    out = []
+    for page in pdfmodel.load(pdf_path):
+        lines: Dict[float, list] = {}
+        for s in page.footnote_spans:
+            key = next((b for b in lines if abs(b - s.baseline) < 2), s.baseline)
+            lines.setdefault(key, []).append(s)
+        for b in sorted(lines):
+            ss = lines[b]
+            line = pdfmodel.Line("F", ss, b, min(s.bbox[0] for s in ss), max(s.bbox[2] for s in ss))
+            for w, s in pdfmodel.line_words(line, spans=True):
+                out.append(Tok(w, s.family, round(s.size, 1), s.bold, (page.number, s.bbox)))
+    return out
+
+
+def footnote_deviations(a: List[Tok], b: List[Tok]) -> List[Deviation]:
+    """Footnote words (footnote_word_tokens, footnote_pdf_tokens) whose weight in the PDF differs from Word's
+    (footnotes print at one size, 9pt: only bold is compared). Rav (rejects5 p24, a footnote): 'לא אמור להיות
+    מודגש'."""
+    out: List[Deviation] = []
+    for i, j in align(a, b):
+        w, p = a[i], b[j]
+        if w.bold == p.bold:
+            continue
+        page, bbox = p.where
+        last = out[-1] if out else None
+        if last and last.page == page and last.docx_para == w.where and last.pdf_key[2] == p.bold:
+            last.words.append(p.word)
+            last.bbox = (min(last.bbox[0], bbox[0]), min(last.bbox[1], bbox[1]),
+                         max(last.bbox[2], bbox[2]), max(last.bbox[3], bbox[3]))
+            last.rects.append(bbox)
+        else:
+            out.append(Deviation(page, bbox, [p.word], ("Times", 9.0, w.bold), (p.font, p.size, p.bold), w.where,
+                                 [bbox]))
+    return out
+
+
 # ---------------------------------------------------------------- report
 def main():
     ap = argparse.ArgumentParser()
@@ -247,7 +302,16 @@ def main():
     ap.add_argument("--pdf", default="tex/milon.pdf")
     ap.add_argument("--percent", type=int, default=100)
     ap.add_argument("--show", type=int, default=40, help="how many deviations to list")
+    ap.add_argument("--footnotes", action="store_true", help="the footnotes' bold against Word, instead")
     args = ap.parse_args()
+
+    if args.footnotes:
+        devs = footnote_deviations(footnote_word_tokens(os.path.join("input_dict", args.docx)),
+                                   footnote_pdf_tokens(args.pdf))
+        print(f"{len(devs)} footnote phrases whose weight differs from Word")
+        for d in devs[:args.show]:
+            print("  ", d.kind.ljust(18), d.describe(), f"(note {d.docx_para})")
+        return devs
 
     a = word_tokens(os.path.join("input_dict", args.docx), args.percent)
     b = pdf_tokens(args.pdf)

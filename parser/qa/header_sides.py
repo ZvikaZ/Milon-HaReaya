@@ -6,11 +6,15 @@ the numbers were on the inner edge until then).
 
 The book's page number is the PDF page minus the offset (\\setcounter{page}{-1}: PDF page 3 is page א).
 The thumb is its (white) text within 45pt of a side edge; the page number is the header line's word nearest
-to a side, inside the text block. Exit code 1 when a page has either on the inner edge.
+to a side, inside the text block. Exit code 1 when a page has either on the inner edge, or a thumb closer to
+the paper's top edge than THUMB_TOP (the Rav, rejects1 p9: the tabs belong near the header rule, as in the
+printed dictionary, since in the final print one near the top edge can come too close to it).
 """
 import sys
 
 import pymupdf
+
+THUMB_TOP = 40.0  # pt: the first slot's text is at 46pt (the header rule at 63), Nov 2026; it was at 18pt
 
 argv = sys.argv[1:]
 off = 2
@@ -37,5 +41,9 @@ for n in range(first, last + 1):
         bad += 1
         print(f"PDF page {n} (book page {book}): number {nside} '{num[4] if num else ''}', thumb {tside}, "
               f"should be {want}")
-print(f"{pdf}: {numbered} numbered pages, {bad} with the number or the thumb on the inner edge")
+    elif edge and min(w[1] for w in edge) < THUMB_TOP:
+        bad += 1
+        print(f"PDF page {n} (book page {book}): thumb at {min(w[1] for w in edge):.0f}pt from the paper's top "
+              f"edge, less than {THUMB_TOP:.0f}pt")
+print(f"{pdf}: {numbered} numbered pages, {bad} with the number or the thumb on the inner edge or too high")
 sys.exit(1 if bad else 0)

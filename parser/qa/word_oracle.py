@@ -4,7 +4,10 @@ The Rav's reference is Word ("ראה בוורד"): a word that is 11pt bold in W
 headword in the book, a 9pt word like רצי"ה text, etc. This aligns the two word sequences and
 reports where the PDF rendering departs from the Word formatting.
 
-    .venv/Scripts/python.exe qa/word_oracle.py [--docx NAME] [--pdf tex/milon.pdf] [--percent N]
+    .venv/Scripts/python.exe qa/word_oracle.py [--docx NAME] [--pdf tex/milon.pdf] [--percent N] [--footnotes]
+
+The body's list is for reading (the book departs from Word on purpose in places: qa/rav_notes.py). With
+--footnotes it is pass/fail: exit code 1 on any footnote word whose weight differs from Word's.
 
 Word side: for Hebrew, Word uses the complex-script properties (szCs, bCs, rFonts/@cs), resolved
 run -> character style chain -> paragraph style chain -> document defaults.
@@ -339,4 +342,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    found = main()
+    sys.exit(1 if found and "--footnotes" in sys.argv else 0)

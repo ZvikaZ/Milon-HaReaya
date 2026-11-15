@@ -17,6 +17,11 @@ paragraph starts a new line, and an empty DOCX paragraph becomes the gap between
     headword-inline the headword's size (11pt bold) on a word that does not open its DOCX line: a phrase Word sets
                     11pt bold in mid-paragraph is not a headword, and prints at the text's size, bold. Rav
                     (rejects p10): 'הוא אמור להיות קטן מן הכותרת הראשית, ובגודל של הטקסט, אך מודגש'.
+And in the footnotes (one full-width block under the rule; every note opens a line, and so does every
+paragraph of a note, footer.py):
+    fn-break-missing a note's paragraph starts at a word that the book runs on in the middle of a line. Rav
+                    (rejects3 p31, inside a note): 'אמורה להתחיל כאן שורה חדשה'.
+    fn-break-extra  a footnote line ends short before a word the DOCX runs on
 
     uv run python qa/structure_oracle.py [--docx NAME] [--pdf tex/milon.pdf] [--percent N] [--show N]
 
@@ -102,7 +107,8 @@ class PLine:
 
     @property
     def ended_short(self) -> bool:
-        return self.x0 > COL_X0[self.col] + SHORT
+        # (the footnotes, col "F", span both columns: their lines end at the left column's edge)
+        return self.x0 > COL_X0["L" if self.col == "F" else self.col] + SHORT
 
     @property
     def meuyan(self) -> bool:
@@ -253,6 +259,73 @@ def check(dt: List[DTok], lines: List[PLine], pt: List[PTok]) -> List[Finding]:
     return sorted(out, key=lambda f: (f.page, f.col != "R", f.baseline))
 
 
+# ---------------------------------------------------------------- footnotes
+def footnote_docx_tokens(docx_path: str) -> List[DTok]:
+    """The words of the DOCX footnotes; line_start on the first word of each paragraph of a note (footer.py
+    prints a note's paragraphs on lines of their own) and after a line break inside one. para = the note's
+    index in footnotes_part.notes."""
+    import docx_fork_ludoo
+    out: List[DTok] = []
+    for k, note in enumerate(docx_fork_ludoo.Document(docx_path).footnotes_part.notes):
+        for p in note.paragraphs:
+            text = NIKUD.sub("", "".join(r.text for r in p.runs).replace("־", " "))
+            start = True
+            for n, line in enumerate(text.split("\n")):
+                start = start or n > 0
+                for w in WORD.findall(line):
+                    out.append(DTok(w, k, start))
+                    start = False
+    return out
+
+
+def footnote_pdf_lines(pdf_path: str):
+    """The footnote lines of every page (the spans under the footnote rule, by baseline), and their words."""
+    lines: List[PLine] = []
+    toks: List[PTok] = []
+    for page in pdfmodel.load(pdf_path):
+        rows: dict = {}
+        for s in page.footnote_spans:
+            key = next((b for b in rows if abs(b - s.baseline) < 2), s.baseline)
+            rows.setdefault(key, []).append(s)
+        prev = None
+        for b in sorted(rows):
+            ss = rows[b]
+            ln = pdfmodel.Line("F", ss, b, min(s.bbox[0] for s in ss), max(s.bbox[2] for s in ss))
+            pl = PLine(page.number, "F", 0, b, ln.x0, ln.text, prev=prev, top=prev is None)
+            if prev is not None:
+                pl.gap = b - prev.baseline
+            for w, _ in pdfmodel.line_words(ln, spans=True):
+                pl.toks.append(len(toks))
+                toks.append(PTok(w, pl))
+            lines.append(pl)
+            prev = pl
+    return lines, toks
+
+
+def check_footnotes(dt: List[DTok], lines: List[PLine], pt: List[PTok]) -> List[Finding]:
+    """fn-break-missing / fn-break-extra (see the module's doc). A note continued from the page before has no
+    line above it on its page: nothing to see there."""
+    pairs = align(dt, pt)
+    d_of = {j: i for i, j in pairs}
+    p_of = {i: j for i, j in pairs}
+    out = []
+
+    def find(kind, i, j):
+        ln = pt[j].line
+        out.append(Finding(kind, ln.page, ln.col, ln.baseline, dt[i].para, " ".join(t.word for t in dt[i:i + 6])))
+
+    for i, d in enumerate(dt):
+        if d.line_start and i in p_of and pt[p_of[i]].line.toks[0] != p_of[i]:
+            find("fn-break-missing", i, p_of[i])
+    for ln in lines:
+        if ln.prev is None or not ln.toks or ln.toks[0] not in d_of:
+            continue
+        i = d_of[ln.toks[0]]
+        if ln.prev.ended_short and not dt[i].line_start:
+            find("fn-break-extra", i, ln.toks[0])
+    return sorted(out, key=lambda f: (f.page, f.baseline))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--docx", default="מילון הראיה.docx")
@@ -260,13 +333,18 @@ def main(argv=None):
     ap.add_argument("--percent", type=int, default=100)
     ap.add_argument("--show", type=int, default=60, help="how many findings to list")
     args = ap.parse_args(argv)
-    dt = docx_tokens(os.path.join("input_dict", args.docx), args.percent)
+    docx_path = os.path.join("input_dict", args.docx)
+    dt = docx_tokens(docx_path, args.percent)
     lines, pt = pdf_lines(args.pdf)
-    found = check(dt, lines, pt)
+    fdt = footnote_docx_tokens(docx_path)
+    flines, fpt = footnote_pdf_lines(args.pdf)
+    found = check(dt, lines, pt) + check_footnotes(fdt, flines, fpt)
     kinds = collections.Counter(f.kind for f in found)
     for f in found[:args.show]:
-        print(f"  {f.kind:14s} page {f.page:<4} {f.col} y{f.baseline:5.0f}  docx para {f.para:<6} {f.words}")
-    print(f"{args.pdf}: DOCX words {len(dt)}, PDF words {len(pt)}; {len(found)} findings {dict(kinds)}")
+        where = f"note {f.para:<6}" if f.col == "F" else f"docx para {f.para:<6}"
+        print(f"  {f.kind:16s} page {f.page:<4} {f.col} y{f.baseline:5.0f}  {where} {f.words}")
+    print(f"{args.pdf}: DOCX words {len(dt)}, PDF words {len(pt)}; footnotes: DOCX words {len(fdt)}, PDF words "
+          f"{len(fpt)}; {len(found)} findings {dict(kinds)}")
     return 1 if found else 0
 
 

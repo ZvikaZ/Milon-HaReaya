@@ -4,7 +4,8 @@
 
 For every annotation, report the findings that overlap it (same page, nearby box), from each check:
     rules       qa/rules.py, the layout rules on the PDF alone
-    structure   qa/structure_oracle.py, line breaks and gaps between entries against the DOCX
+    structure   qa/structure_oracle.py, line breaks and gaps between entries against the DOCX (and the line
+                breaks in the footnotes)
     word        qa/word_oracle.py, the look of the words against the DOCX (in the footnotes: their weight)
     header      qa/header_sides.py, the page number on the outer edge
 The reviews were made on older builds of an older DOCX: the checks compare them with today's DOCX, so a note
@@ -31,14 +32,18 @@ def overlaps(a, b, pad=PAD):
     return not (a[2] + pad < b[0] or b[2] + pad < a[0] or a[3] + pad < b[1] or b[3] + pad < a[1])
 
 
-def findings(path, dt, wt, ft):
+def findings(path, dt, wt, ft, fdt):
     """[(check, page, bbox, message)] of every check on one PDF (a finding with several boxes: one entry each).
-    dt, wt, ft: the DOCX tokens of structure_oracle, of word_oracle, of the footnotes (word_oracle)."""
+    dt, wt, ft, fdt: the DOCX tokens of structure_oracle, of word_oracle, of the footnotes (word_oracle), of the
+    footnotes (structure_oracle)."""
     out = [("rules:" + f.rule, f.page, box, f.message) for f in rules.run_all(pdfmodel.load(path))
            for box in (f.bbox,) + f.also]
     lines, pt = structure_oracle.pdf_lines(path)
-    for f in structure_oracle.check(dt, lines, pt):
-        x0, x1 = pdfmodel.COL_X0[f.col], pdfmodel.COL_X1[f.col]
+    flines, fpt = structure_oracle.footnote_pdf_lines(path)
+    for f in structure_oracle.check(dt, lines, pt) + structure_oracle.check_footnotes(fdt, flines, fpt):
+        # (a footnote line spans both columns)
+        x0, x1 = (pdfmodel.COL_X0["L"], pdfmodel.COL_X1["R"]) if f.col == "F" else (pdfmodel.COL_X0[f.col],
+                                                                                    pdfmodel.COL_X1[f.col])
         out.append(("structure:" + f.kind, f.page, (x0, f.baseline - 24, x1, f.baseline + 3), f.words))
     b = word_oracle.pdf_tokens(path)
     for d in word_oracle.deviations(wt, b, word_oracle.align(wt, b)):
@@ -63,10 +68,11 @@ def main(argv):
     dt = structure_oracle.docx_tokens(docx_path, 100)
     wt = word_oracle.word_tokens(docx_path, 100)
     ft = word_oracle.footnote_word_tokens(docx_path)
+    fdt = structure_oracle.footnote_docx_tokens(docx_path)
     caught = total = 0
     by_check = {}
     for path in paths:
-        found = findings(path, dt, wt, ft)
+        found = findings(path, dt, wt, ft, fdt)
         doc = pymupdf.open(path)
         print(f"\n===== {path}: {len(found)} findings")
         for pg in doc:

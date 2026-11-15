@@ -1,10 +1,10 @@
 # TODO my rejects for 30%:
 # TODO empty column before שמוש תלמידי חכמים - need to add patching mechanism: \setcounter{collectmore}{0} ; \interfootnotelinepenalty=0 % and \columnbreak / \clearpage near footnote 80
 
+import csv
 import os
 import shutil
 import subprocess
-import codecs
 import re
 
 
@@ -55,19 +55,18 @@ class LatexProcessor:
         def remove_quotes_and_spaces(s):
             return s.replace('"', "").strip().replace(" ", "")
 
-        def sanitize(s):
-            return s.strip().strip('"').replace('""', '"')
-
         # the "-sig" is required to ignore BOM (=some sort of Unicode white space)
-        csvfile = codecs.open(self.sections_csv_file, encoding="utf-8-sig")
-        for row in csvfile:
-            s = row.strip().split(",")
+        # csv reads quoted cells (Nov 2026): until then each line was split at every comma, so a comma inside a
+        # quoted cell (a section name with a comma) would have shifted the columns. Same values for every row.
+        with open(self.sections_csv_file, encoding="utf-8-sig", newline="") as csvfile:
+            rows = [s for s in csv.reader(csvfile) if s]
+        for s in rows:
             if remove_quotes_and_spaces(s[0]) == remove_quotes_and_spaces(section):
-                self.current_section["section"] = sanitize(s[1])
-                self.current_section["moto"] = self.get_bool_from_csv(s[2])
-                self.current_section["intro"] = self.get_bool_from_csv(s[3])
-                self.current_section["end_of_intro:type"] = sanitize(s[4])
-                self.current_section["end_of_intro:text"] = sanitize(s[5])
+                self.current_section["section"] = s[1].strip()
+                self.current_section["moto"] = self.get_bool_from_csv(s[2].strip())
+                self.current_section["intro"] = self.get_bool_from_csv(s[3].strip())
+                self.current_section["end_of_intro:type"] = s[4].strip()
+                self.current_section["end_of_intro:text"] = s[5].strip()
                 print("CSV found: ", s[1], self.current_section)
                 return reverse_words(self.current_section["section"])
         print("CSV failed search for: ", section)
@@ -274,7 +273,6 @@ class LatexProcessor:
                 data += '\n'
                 clean_text = text.strip().replace("\n", " ")
                 text = text.replace('\n', r'\\ ')
-                # TODO: adjust headings
                 if type == "heading_title":
                     self.get_section_short_name(clean_text)
                     if self.num_of_heading_titles == 0:

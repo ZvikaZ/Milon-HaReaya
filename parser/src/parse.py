@@ -63,10 +63,13 @@ def analyze_and_fix(para, brackets=None, where=""):
     # unite splitted adjacent similar types
     prev_type, prev_text = None, ""
     new_para = []
+    blank_so_far = True  # nothing but whitespace in the paragraph so far
     for raw_type, text_raw in para:
         text = text_raw.replace("@", "")
         if re.fullmatch(r"◊+", text):
-            if prev_text == "":
+            # (a line break or a space before it is still a new paragraph: "\n◊◊◊\n" printed the ◊ at the
+            # column edge until Nov 2026 - 7 places, the Rav's rejects2 p16)
+            if blank_so_far:
                 # new paragraph with meuayn
                 type = "centered_meuyan"
                 # see below, end of function, we're going to fix it...
@@ -75,6 +78,7 @@ def analyze_and_fix(para, brackets=None, where=""):
                 type = "s02Symbol"
         else:
             type = raw_type
+        blank_so_far = blank_so_far and text.strip() == ""
         if prev_type:
             if (
                 (type == prev_type)
@@ -252,7 +256,7 @@ def analyze_and_fix(para, brackets=None, where=""):
     for type, text in para:
         if type == "centered_meuyan":
             found_centered_meuyan = True
-        elif type != "new_line" and found_centered_meuyan:
+        elif type != "new_line" and text.strip() != "" and found_centered_meuyan:
             should_replace_centered_meuayn = True
     if found_centered_meuyan:
         para = new_para
@@ -265,12 +269,20 @@ def analyze_and_fix(para, brackets=None, where=""):
                     new_para.append((type, text))
         else:
             # it's a centered meuyan, and should stay such; but we don't need anything else in it
+            seen_meuyan = False
             for type, text in para:
                 if type == "centered_meuyan":
+                    new_para.append((type, text))
+                    seen_meuyan = True
+                elif type == "new_line" and not seen_meuyan:
+                    # a line break before the ◊ ("\n◊◊◊") is the blank line before it: kept, it merges with
+                    # the previous paragraph's into the gap between entries, as an empty paragraph would
                     new_para.append((type, text))
                 elif type == "new_line":
                     # redundant, and causes troubles...
                     pass
+                elif text.strip() == "":
+                    pass  # a space before or after the ◊ (" ◊")
                 else:
                     print("Unexpected type in centered meuyan")
                     print(type, text)
@@ -530,7 +542,8 @@ def parse(doc_file_name, percent, legacy_styles=False):
                                     "content": footer.analyze_footnote(
                                         word_doc_footnotes.footnotes_part.notes[
                                             note.id + 1
-                                        ]
+                                        ],
+                                        classifier.resolver if classifier is not None else None,
                                     ),
                                 }
 

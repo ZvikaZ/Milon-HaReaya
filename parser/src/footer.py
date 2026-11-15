@@ -1,15 +1,19 @@
-def get_style(run):
-    return 'bolded' if run.bold else 'normal'
+def get_style(run, para=None, resolver=None):
+    # resolver (format_classifier.StyleResolver): bold as Word shows Hebrew text, by bCs through the style chain.
+    # run.bold reads w:b, which Word ignores for Hebrew: until Nov 2026 it printed 53 footnote runs bold that
+    # Word shows regular, and 6 the other way round.
+    bold = resolver.resolve(run, para, "bold") if resolver is not None else run.bold
+    return 'bolded' if bold else 'normal'
 
 
-def analyze_footnote(note):
+def analyze_footnote(note, resolver=None):
     result = []
 
     for i, para in enumerate(note.paragraphs):
         for run in para.runs:
             result.append({
                 'text': run.text,
-                'style': "sub-subject_small" if get_style(run) == 'bolded' else "definition_small"
+                'style': "sub-subject_small" if get_style(run, para, resolver) == 'bolded' else "definition_small"
             })
         if result[-1]['style'] != 'new_line':
             # dont add at the end ; dont add two consecutive new_lines

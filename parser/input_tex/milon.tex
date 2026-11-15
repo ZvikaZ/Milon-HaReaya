@@ -28,14 +28,18 @@
 \pagestyle{fancy}
 \fancyhf{}
 
+% The page number goes on the outer edge, with the thumb: in a Hebrew book page א is a left-hand page, so
+% odd pages carry it on the left and even pages on the right (the Rav, rejects6, Nov 2026: until then the
+% numbers were on the inner edge). Under polyglossia's right-to-left mode fancyhdr's L and R are swapped
+% ([RO] prints at the left), while the thumbs (\fancytab[LEFT]/[RIGHT]) are placed absolutely.
 % Move page numbers outward without extending the header line
 % Use \hspace* with negative values to shift content, not \fancyheadoffset which extends the box
-\newcommand{\fancyheadlo}{\hspace*{-0.4cm}\mynormalsize{\PolythumbWrapperLeft\hspace{-1mm}\thepage}}
-\newcommand{\fancyheadre}{\mynormalsize{\thepage\PolythumbWrapperRight}\hspace*{-0.5cm}}
+\newcommand{\fancyheadlo}{\mynormalsize{\thepage\PolythumbWrapperLeft}\hspace*{-0.5cm}}
+\newcommand{\fancyheadre}{\hspace*{-0.4cm}\mynormalsize{\PolythumbWrapperRight\hspace{-1mm}\thepage}}
 \newcommand{\setfancyheadtitleboth}[1] {\fancyhead[CE,CO]{\mynormalsize\removelinebreaks{#1}}}
 
-\fancyhead[LO]{\fancyheadlo}
-\fancyhead[RE]{\fancyheadre}
+\fancyhead[RO]{\fancyheadlo}
+\fancyhead[LE]{\fancyheadre}
 
 \pagenumbering{alph}			% change page numbers to Hebrew letters
 \setcounter{page}{-1}			% make page 1 first
@@ -44,8 +48,8 @@
 %%%%%%%%%%%        HEADING - `plain' with page number only       %%%%%%%%%%%
 \fancypagestyle{plain}{%
     \fancyhf{}
-    \fancyhead[LO]{\fancyheadlo}
-    \fancyhead[RE]{\fancyheadre}
+    \fancyhead[RO]{\fancyheadlo}
+    \fancyhead[LE]{\fancyheadre}
 }
 
 

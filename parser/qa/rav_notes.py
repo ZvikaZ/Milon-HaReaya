@@ -4,11 +4,12 @@ The book follows Word's look except for a few deliberate rules. The user confirm
 Rav explicitly, so every occurrence is listed and highlighted in a review copy (the clean PDF is what
 the Rav gets):
 
-  yellow  "fake headword": an 11pt bold phrase in the middle of a paragraph prints as 10pt bold
-          emphasis (analyze_and_fix fake_subject rule)
-  blue    8pt bold in Word prints 9pt bold (there is no 8pt bold command)
   green   a [...] source left at 10pt in Word inside a normal definition prints 9pt like other sources
   red     any other departure from Word the oracle found: check it (a parser issue, or alignment noise)
+
+(Until Nov 2026 also yellow, an 11pt bold phrase in mid-paragraph printed 10pt bold, and blue, 8pt bold printed
+9pt bold. The Rav answered on 16/11/2026 that both print as in Word, so they no longer occur. qa/word_oracle.py is
+the pass/fail check of the same deviations.)
 
     .venv/Scripts/python.exe qa/rav_notes.py [--pdf tex/milon.pdf] [--percent 20] [--docx NAME]
 
@@ -26,9 +27,6 @@ from word_oracle import align, deviations, pdf_tokens, word_tokens  # noqa: E402
 import pymupdf  # noqa: E402
 
 KINDS = {
-    "fake_headword": ("yellow", (1.0, 0.9, 0.1),
-                      "כותרת מדומה: 11 מודגש באמצע פסקה (בוורד) מודפס 10 מודגש"),
-    "bold8": ("blue", (0.3, 0.7, 1.0), "8 מודגש בוורד מודפס 9 מודגש (אין גופן 8 מודגש)"),
     "source10": ("green", (0.4, 0.9, 0.4), "מקור בגודל 10 בוורד (בתוך הגדרה רגילה) מודפס 9 כשאר המקורות"),
     "other": ("red", (1.0, 0.35, 0.35), "שונה מהוורד - לבדוק"),
 }
@@ -37,10 +35,6 @@ KINDS = {
 def kind_of(d) -> str:
     wf, ws, wb = d.word_key
     pf, ps, pb = d.pdf_key
-    if (wf, ws, wb) == ("Times", 11.0, True) and (ps, pb) == (10.0, True):
-        return "fake_headword"
-    if (ws, wb) == (8.0, True) and (ps, pb) == (9.0, True):
-        return "bold8"
     if (wf, ws, wb) == ("Times", 10.0, False) and (pf, ps, pb) == ("Times", 9.0, False):
         return "source10"  # analyze_and_fix: a [...] left at 10pt inside a normal definition
     return "other"

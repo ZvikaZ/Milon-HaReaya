@@ -390,6 +390,14 @@ class LatexProcessor:
 
                 # all_runs_text = "\\newline\n".join(all_runs_list)     #TODO when do we need newline?
                 all_runs_text = "".join(all_runs_list)  # TODO is it good?
+                # No empty line in a footnote: paragraph breaks at its end (new_line runs) and a space at the end
+                # of the footnote or of one of its paragraphs. Until Nov 2026 the book's footnote 6 of "האבות"
+                # ended with two empty lines, and footnote 28 on page תריח (whose text ends with a space and fills
+                # its line) with one: white the PDF shows, found by qa/pagetest/check.py's line count (the
+                # package reads every footnote's lines, milon.fnl)
+                all_runs_text = re.sub(r"[ \t]+(?=\n\n\\noindent )", "", all_runs_text).rstrip()
+                while all_runs_text.endswith("\\noindent"):
+                    all_runs_text = all_runs_text[:-len("\\noindent")].rstrip()
                 data = self.add_line_to_data(
                     data,
                     f"\\myfootnote{{{footnote['number_relative']}}}{{{all_runs_text}}}",

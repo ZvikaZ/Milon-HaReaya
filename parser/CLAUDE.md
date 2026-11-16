@@ -137,7 +137,7 @@ Columns: `Section Long name, Short name, Moto?, Intro?, End-of-intro: type, End-
 
 - **Moto sections**: the first content item after the heading (any type; in the current DOCX the motto is plain text, not a subject) opens a centered minipage (`adjustbox`) motto page, and the next heading or `\ערך` closes it, closing a pending `\leftline` first. Lines after the first newline inside the moto are wrapped in `\leftline`. A LaTeX error here once truncated the PDF at page 390 of ~760: xelatex exits non-zero but still writes a PDF, so **check the page count**.
 - **Intro sections**: `\myintrochapter` shows "הגדרות מבוא" in the header until the item matching `End-of-intro: type/text` is reached, then `\newpage` + header reset + footnote-counter reset.
-- In section אותיות, each new subject's first letter is prefixed with `\stamletter` (Guttman Stam font).
+- In section אותיות (after its introduction), every headword (`subject_normal`, and `subject_small` = a רצי"ה headword) opens with its first Hebrew letter in `\stamletter` (Guttman Stam, 14pt), with the letter's points (תּ keeps its dagesh); a quote mark before the letter stays in the headword's font (״נו״ן״). Until Nov 2026 the Stam "letter" was the text's first character (a quote; a ת without its dagesh), and רצי"ה headwords and a headword repeating the one before it had none: 16 of 21 headwords got it.
 
 ### Final text substitutions (`close_latex`)
 `"` → `״`, `'` → `׳`, runs of `־` → `\hebrewmakaf`. Circle `°` chars get wrapped as `\mycircle{°}` when a line is added.

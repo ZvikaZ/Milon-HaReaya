@@ -22,7 +22,6 @@ class LatexProcessor:
         self.prev_line = ""
         self.num_of_heading_titles = 0
         self.in_section_intro = False
-        self.letters_section_current_letter = ""
         self.next_define_is_moto = False
         self.next_define_ends_moto = False
         self.moto_line_is_left = False
@@ -346,14 +345,21 @@ class LatexProcessor:
             elif (
                     self.current_section["section"] == "אותיות"
                     and not self.in_section_intro
-                    and type == "subject_normal"
-                    and text.strip() != self.letters_section_current_letter
+                    and type in ("subject_normal", "subject_small")
+                    and re.search("[א-ת]", text)
             ):
-                self.letters_section_current_letter = text.strip()
-                data += "\\stamletter{%s}" % text[0]
-                data = self.add_line_to_data(
-                    data, "\\%s{%s}" % (self.latex_type(type), text[1:])
-                )
+                # every headword of the section opens with its first letter in Stam (\stamletter), the רצי"ה ones
+                # too (subject_small prints as a headword, \צערך). The letter keeps its points (תּי״ו: the dagesh),
+                # and a quote mark before it stays in the headword's font (״נו״ן״). Until Nov 2026 the Stam letter
+                # was text[0] (the quote; a ת without its dagesh), only for subject_normal, and not for a headword
+                # that repeated the one before it (the second אל״ף, בי״ת, יו״ד).
+                before, letter, rest = re.match(
+                    "([^א-ת]*)([א-ת][֑-ׇֽֿׁׂׅׄ]*)(.*)", text, re.S).groups()
+                command = self.latex_type(type)
+                if before:
+                    data = self.add_line_to_data(data, "\\%s{%s}" % (command, before))
+                data += "\\stamletter{%s}" % letter
+                data = self.add_line_to_data(data, "\\%s{%s}" % (command, rest))
 
             elif type == "footnote":
                 id = int(text)

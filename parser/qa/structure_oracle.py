@@ -14,6 +14,12 @@ paragraph starts a new line, and an empty DOCX paragraph becomes the gap between
     widow           the last line of a DOCX line (a paragraph's, or the one before a line break in it) alone at the
                     top of a column, its other lines in the column before. Rav (rejects1 p8): 'עדיף לו זנבות קצרים
                     שכאלה - לא יעברו מעמוד לעמוד'. milonpage.sty keeps the widow rule (nowidow): none is expected.
+    club            the first line of a DOCX line (each is a TeX paragraph: texer's new_line is \\par) alone at the
+                    foot of the left column of a left-hand page (odd \\c@page, from milon.lay), its other lines on
+                    the next page. The Rav's answer to question 5 (16/11/2026): 'אסור רק בתחתית עמוד שמאלי, שבו
+                    הקורא צריך להפוך דף... אבל בתחתית עמוד ימני או טור ימני - מותר'. Where milon.lay says it could
+                    not be helped (club = 1: the column holds nothing else) it is accepted and counted apart.
+                    Needs milon.lay next to the PDF (the page's side); skipped without it.
 (Until Nov 2026 also "headword-inline": 11pt bold on a word that doesn't open its DOCX line. The Rav decided on
 16/11/2026 that such phrases print 11pt bold as in Word; the size of every word against Word is qa/word_oracle.py.)
 And in the footnotes (one full-width block under the rule; every note opens a line, and so does every
@@ -33,6 +39,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 
 sys.path.insert(0, "src")
@@ -42,7 +49,7 @@ import docx  # noqa: E402
 
 import pdfmodel  # noqa: E402
 from pdfmodel import COL_X0  # noqa: E402
-from rules import MEUYAN_SPACE  # noqa: E402
+from rules import MEUYAN_SPACE, read_lay  # noqa: E402
 from word_oracle import NIKUD, WORD, align  # noqa: E402
 
 ENTRY_GAP = 16.0      # baseline distance: lines 14pt (+0.74pt stretch at most), entries 18.47pt (-0.4 shrink)
@@ -180,7 +187,33 @@ class Finding:
     words: str
 
 
-def check(dt: List[DTok], lines: List[PLine], pt: List[PTok]) -> List[Finding]:
+def club_lines(dt: List[DTok], lines: List[PLine], d_of: dict, lay: dict):
+    """(line, dt index, accepted) for every DOCX line's first line that ends the left column of a left-hand page
+    while the DOCX line goes on, on a later page. lay: rules.read_lay (pageno = \\c@page, club)."""
+    last: dict = {}
+    for n, ln in enumerate(lines):
+        last[(ln.page, ln.col)] = n     # reading order: the last part of the page comes last
+    out = []
+    for (page, col), n in last.items():
+        rows = lay.get(page)
+        if col != "L" or not rows or rows[-1]["pageno"] % 2 == 0:
+            continue
+        ln = lines[n]
+        if not ln.toks or ln.toks[0] not in d_of or ln.toks[-1] not in d_of or ln.meuyan:
+            continue
+        if n + 1 >= len(lines) or lines[n + 1].page == page:
+            continue     # the column's foot is not the page's (a later part of the page follows)
+        i, k = d_of[ln.toks[0]], d_of[ln.toks[-1]]
+        if not dt[i].line_start or k + 1 >= len(dt) or dt[k + 1].line_start:
+            continue     # not a DOCX line's first line, or the line ends here
+        out.append((ln, i, rows[-1]["club"]))
+    return out
+
+
+def check(dt: List[DTok], lines: List[PLine], pt: List[PTok], lay: Optional[dict] = None,
+          clubs_ok: Optional[list] = None) -> List[Finding]:
+    """The findings; lay (rules.read_lay of the PDF's milon.lay) adds the club check (None: skipped), and the
+    clubs milon.lay accepts go to clubs_ok (their lines)."""
     pairs = align(dt, pt)
     d_of = {j: i for i, j in pairs}
     p_of = {i: j for i, j in pairs}
@@ -234,6 +267,13 @@ def check(dt: List[DTok], lines: List[PLine], pt: List[PTok]) -> List[Finding]:
                 not nxt.toks or d_of.get(nxt.toks[0]) != k + 1):
             continue
         find("widow", i, ln.toks[0])
+    # clubs at the foot of a left-hand page (the Rav's question 5); those the package could not avoid aside
+    if lay is not None:
+        for ln, i, ok in club_lines(dt, lines, d_of, lay):
+            if not ok:
+                find("club", i, ln.toks[0])
+            elif clubs_ok is not None:
+                clubs_ok.append(ln)
     return sorted(out, key=lambda f: (f.page, f.col != "R", f.baseline))
 
 
@@ -316,8 +356,16 @@ def main(argv=None):
     lines, pt = pdf_lines(args.pdf)
     fdt = footnote_docx_tokens(docx_path)
     flines, fpt = footnote_pdf_lines(args.pdf)
-    found = check(dt, lines, pt) + check_footnotes(fdt, flines, fpt)
+    lay_path = Path(args.pdf).with_suffix(".lay")
+    lay = read_lay(lay_path) if lay_path.exists() else None
+    ok: list = []
+    found = check(dt, lines, pt, lay, ok) + check_footnotes(fdt, flines, fpt)
     kinds = collections.Counter(f.kind for f in found)
+    if lay is None:
+        print(f"(no {lay_path}: the club check of the Rav's question 5 is skipped)")
+    elif ok:
+        print(f"  club accepted (milon.lay club = 1: the left column holds nothing else): "
+              f"{len(ok)}, pages {sorted({ln.page for ln in ok})}")
     for f in found[:args.show]:
         where = f"note {f.para:<6}" if f.col == "F" else f"docx para {f.para:<6}"
         print(f"  {f.kind:16s} page {f.page:<4} {f.col} y{f.baseline:5.0f}  {where} {f.words}")

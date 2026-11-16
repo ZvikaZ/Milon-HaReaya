@@ -20,7 +20,8 @@
 % footnotes, then to the glue of the columns: the template gives every line and every gap between entries
 % a little stretch, so a missing line becomes a fraction of a point per line. Where that is not enough
 % (a long footnote that does not fit leaves half a page) the page is "short": the columns stay at their
-% natural height, balanced with the right column the longer, and the footnotes stay at the page bottom.
+% natural height, balanced with the right column the longer, and the footnotes stay at the page bottom -
+% or, where that white is more than two lines, the long footnote goes on to the next page (C).
 %
 % Kinds of page (\jobname.lay, see \milon@report):
 %   N  normal: both columns end on the last line of the page, footnotes (if any) at the bottom
@@ -28,12 +29,16 @@
 %   F  ends at \newpage: like S
 %   E  the end of the environment: balanced columns, and the page goes on (LaTeX finishes it)
 %   X  nothing more fits on this page (e.g. under a heading near the page bottom): it is made as it is
-%   G  a footnote taller than the room of a page: it is split, its rest opens the next page's footnotes
-%   C  (\ifmilonsplitlong) instead of S or X: full columns, the last footnote goes on to the next page
+%   G  a footnote taller than the room of a page: it is split under the line of its mark, its rest opens the
+%      next page's footnotes
+%   C  instead of S or X where they would leave more than \milonsplitgap of white (\ifmilonsplitlong): full
+%      columns, the last footnote goes on to the next page
+%   D  like C where full columns would stretch too far: the columns at their natural height, balanced with
+%      the right one the longer (as S), the footnotes below them to the page bottom
 %
 % Every page is reported in \jobname.lay for the checks in qa/pagetest.
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{milonpage}[2026/11/13 v0.2 Milon HaRe'aya: two columns with exact footnotes]
+\ProvidesPackage{milonpage}[2026/11/16 v0.3 Milon HaRe'aya: two columns with exact footnotes]
 \RequirePackage{multicol}
 
 % ---------------------------------------------------------------- parameters
@@ -47,15 +52,31 @@
 % 0.1): 100 = r 1, 800 = r 2, 1500 = r 2.47: +0.49pt per line, +3.70pt per gap between entries. Beyond it
 % the page is short (S).
 \newcount\milonmaxbadness  \milonmaxbadness=1500
+% The four switches below carry the Rav's answers of 16/11/2026 to the layout questions (questions 2-5;
+% review/2026-11-16-rav-answers/answers.md).
 % Where no cut can make the right column the longer one (its next lines are a paragraph that cannot be
-% parted and does not fit the room; milon.lay gbal = 1): false leaves the left column the longer one, true
-% stretches the right column to end with the left one.
-\newif\ifmilonevenright  \milonevenrightfalse
-% Where the columns would be short (S) or end before their next lines (X) because of a long footnote: false
-% keeps every footnote whole on the page of its mark; true lets the last footnote of the page go on to the
-% next page (kind C), at least \milonsplitmin of it on each page, and the columns are full.
-\newif\ifmilonsplitlong  \milonsplitlongfalse
+% parted and does not fit the room): true stretches the right column to end with the left one (question 4:
+% B), as far as \milonmaxbadness allows (milon.lay gbal = 1); beyond it, or with false, the left column stays
+% the longer one (gbal = 2).
+\newif\ifmilonevenright  \milonevenrighttrue
+% Where the columns would be short (S) or end before their next lines (X) because of a long footnote: true
+% lets the last footnote of the page go on to the next page (kind C, D), at least two of its lines on each
+% page, and the columns are full (C) or balanced (D) - when keeping it whole would leave more than \milonsplitgap of white
+% beyond the band's usual \milonbandnom (question 2: C, "up to two lines as A, more as B"). False keeps
+% every footnote whole on the page of its mark.
+\newif\ifmilonsplitlong  \milonsplitlongtrue
+% (at least two lines of a footnote on each page, counted line by line: \milon@fnlinesof. This height only
+% where they cannot be counted)
 \newdimen\milonsplitmin  \milonsplitmin=24pt    % two lines of a footnote
+\newdimen\milonsplitgap  \milonsplitgap=35pt    % two lines and a half: up to two lines of white keep it whole
+% No first line of a paragraph alone at the foot of the left column of a left-hand (odd) page, where the
+% reader turns the leaf; at the foot of a right column, and of a right-hand page, it may stand (question 5).
+% Where the left column holds nothing but that line, it stays (milon.lay club = 1).
+\newif\ifmilonnoclub  \milonnoclubtrue
+% A footnote longer than the room of a page: every page it runs over opens with text, at least this many
+% lines in each column where the content allows (question 3: B, and his note on page 682: no column of a
+% single line). Counted by height (\topskip and a \baselineskip a line): right for a few lines.
+\newcount\milongiantlines  \milongiantlines=2
 
 % ---------------------------------------------------------------- registers
 \newmarks\milon@fnmarks
@@ -96,16 +117,32 @@
 \newif\ifmilon@forced   % the galley ends at \newpage
 \newif\ifmilon@Emode    % the search uses LaTeX's own measure of the page (E: LaTeX finishes the page)
 \newif\ifmilon@go
-\newif\ifmilon@Smode    % the search counts only \milonsplitmin of the last footnote (\milon@trysplit)
+\newif\ifmilon@Smode    % the search counts only the first two lines of the last footnote (\milon@trysplit)
 \newif\ifmilon@splitok
 \newbox\milon@sR  \newbox\milon@sL  \newbox\milon@srest
 \newcount\milon@sj  \newdimen\milon@shs
+\newif\ifmilon@leftpage % the club rule applies: \ifmilonnoclub and a left-hand page
+\newif\ifmilon@club     % the last \vsplit cut right after the first line of a paragraph that goes on
+\newbox\milon@restL  \newbox\milon@restC  \newbox\milon@Lclub  \newbox\milon@Ltry
+\newdimen\milon@clubh
+\def\milon@clubcut{0}           % the last trial's left column ends with such a line (it could not be helped)
+\def\milon@clubkept{0}          % ... the kept cut's
+\newdimen\milon@gap             % S, X, C, D: the white beyond \milonbandnom if the footnote stays whole
+\def\milon@nosplit{0}           % >0: that white is more than \milonsplitgap, and no split was possible (why: lay)
+\newcount\milon@jlimit          % G: the last footnote the lines atop the page may hold
+\newif\ifmilon@under            % \milon@splitunder: the columns must take the mark of footnote \milon@jlimit
+\newif\ifmilon@takeit
+\newdimen\milon@hmin
+\newbox\milon@tR  \newbox\milon@tL  \newbox\milon@trest  \newdimen\milon@ths
+\newdimen\milon@gHL             % round B: the left column's natural height (gbal 1: the right one ends there)
 \mathchardef\milon@penR=10011   % round B: end of the first column
 \mathchardef\milon@penL=10012   % round B: end of the page
 \def\milon@kind{N}
 \def\milon@gkind{N}
+\def\milon@gextra{0pt 0 0}
 \def\milon@gL{0}
-\def\milon@gclose{1}            % round B: 1 = the environment goes on after this page
+\def\milon@gclose{1}            % round B: 1 = the environment goes on after this page, 0 = it ends with this
+                                % page, 2 = after the pages of the rest of the footnote split on this page
 \newwrite\milon@lay
 \immediate\openout\milon@lay=\jobname.lay
 
@@ -121,10 +158,80 @@
   \expandafter\xdef\csname milon@fn@\the\milon@fnid\endcsname
       {\the\dimexpr\ht\milon@fnbox+\dp\milon@fnbox\relax}%
   \expandafter\xdef\csname milon@fd@\the\milon@fnid\endcsname{\the\dp\milon@fnbox}%
+  \milon@fnlinesof
   \global\milon@fnmaxdepth\dp\strutbox
   \milon@insert\footins{\splittopskip\footnotesep \splitmaxdepth\dp\strutbox
                         \floatingpenalty\@MM \unvbox\milon@fnbox}%
   \marks\milon@fnmarks{\the\milon@fnid}}
+
+% A footnote goes on to the next page only with at least two of its lines on each page. Where it may be cut
+% is read off its lines when it is made: \milon@fa@<id> = the room its first two lines take (from its top to
+% their second baseline, as \vsplit measures them), \milon@fb@<id> = the room from which less than its last
+% two lines would go on (to the baseline of its line before last). It is cut in a room r only where
+% fa <= r < fb; a footnote of fewer than four lines never (fa = \maxdimen). Until Nov 2026 the test was
+% \milonsplitmin (24pt) against its whole height, which refused cuts that leave exactly two lines (a page left
+% short against question 2). The lines are taken off a copy from the bottom up with \lastbox; where an item
+% cannot be taken off between them (a whatsit, say) the old test stays (fa = \milonsplitmin, fb its height
+% less \milonsplitmin; counted in \milon@fnguess, a warning at the end). \jobname.fnl lists every footnote:
+% id, lines (0 not counted), fa, fb - qa/pagetest checks them against the printed lines.
+\newcount\milon@ln  \newdimen\milon@lr  \newdimen\milon@la  \newdimen\milon@lb  \newdimen\milon@lnb
+\newdimen\milon@lh  \newif\ifmilon@lpast  \newif\ifmilon@lcounted  \newcount\milon@fnguess
+\newdimen\milon@ftwo
+\newwrite\milon@fnl
+\immediate\openout\milon@fnl=\jobname.fnl
+\def\milon@fnlinesof{%
+  \setbox\z@\vbox{\unvcopy\milon@fnbox
+    \milon@ln\z@ \milon@lr\z@ \milon@la\z@ \milon@lb\z@ \milon@lnb\z@ \milon@lh\z@ \milon@lpastfalse
+    \milon@fnlines@
+    % all of it taken off: the top line's baseline is its own height below the top of the footnote
+    \milon@lcountedfalse
+    \dimen@\ht\milon@fnbox \advance\dimen@-\milon@la \advance\dimen@-\milon@lh
+    \ifnum\milon@ln>\z@ \ifdim\dimen@<.01pt \ifdim\dimen@>-.01pt \milon@lcountedtrue \fi\fi\fi
+    \ifmilon@lcounted
+      \ifnum\milon@ln<4
+        \milon@setfab{\the\maxdimen}{0pt}%
+      \else
+        \milon@setfab{\the\dimexpr\ht\milon@fnbox-\milon@lb\relax}{\the\dimexpr\ht\milon@fnbox-\milon@lnb\relax}%
+      \fi
+    \else
+      \global\advance\milon@fnguess\@ne \milon@ln\z@
+      \milon@setfab{\the\milonsplitmin}{\the\dimexpr\ht\milon@fnbox+\dp\milon@fnbox-\milonsplitmin+.01pt\relax}%
+    \fi
+    \immediate\write\milon@fnl{\the\milon@fnid\space\the\milon@ln\space
+      \csname milon@fa@\the\milon@fnid\endcsname\space\csname milon@fb@\the\milon@fnid\endcsname}}}
+\def\milon@setfab#1#2{%
+  \expandafter\xdef\csname milon@fa@\the\milon@fnid\endcsname{#1}%
+  \expandafter\xdef\csname milon@fb@\the\milon@fnid\endcsname{#2}}
+% one item off the bottom: glue, kern, penalty, or a line (a recursion: no \loop)
+\def\milon@fnlines@{%
+  \milon@gotrue
+  \ifnum\lastnodetype=11 \advance\milon@lr\lastskip \unskip \milon@lpasttrue
+  \else\ifnum\lastnodetype=12 \advance\milon@lr\lastkern \unkern \milon@lpasttrue
+  \else\ifnum\lastnodetype=13 \unpenalty
+  \else\ifnum\lastnodetype=\@ne \milon@fnline
+  \else\ifnum\lastnodetype=\tw@ \milon@fnline
+  \else \milon@gofalse \fi\fi\fi\fi\fi
+  \ifmilon@go \expandafter\milon@fnlines@ \fi}
+% a line: its baseline lies \milon@lr above the last one (and its depth, but for the last line when nothing
+% follows it: that depth hangs below the footnote's baseline). \milon@la, \milon@lb: the last two lines taken
+% (at the end the first and second), \milon@lnb: the line before last.
+\def\milon@fnline{%
+  \setbox\tw@\lastbox
+  \advance\milon@ln\@ne
+  \ifmilon@lpast \advance\milon@lr\dp\tw@ \fi
+  \ifnum\milon@ln=\tw@ \milon@lnb\milon@lr \fi
+  \milon@lb\milon@la \milon@la\milon@lr \milon@lh\ht\tw@
+  \advance\milon@lr\ht\tw@
+  \milon@lpasttrue}
+% the part of footnote #1 that stays on its mark's page when it goes on: its first two lines (all of it when
+% it cannot be cut) -> \milon@ftwo
+\def\milon@twolines#1{%
+  \milon@ftwo\csname milon@fa@\the\numexpr#1\relax\endcsname\relax
+  \ifdim\milon@ftwo>\csname milon@fn@\the\numexpr#1\relax\endcsname\relax
+    \milon@ftwo\csname milon@fn@\the\numexpr#1\relax\endcsname\relax
+  \fi}
+\AtEndDocument{\ifnum\milon@fnguess>\z@ \PackageWarningNoLine{milonpage}{\the\milon@fnguess\space footnotes
+  could not be read line by line: cut by their height (\string\milonsplitmin)}\fi}
 
 % The footnote block of a page holding footnotes placed+1 .. #1 (after what is already there): TeX stacks
 % the footnotes with nothing between them, so the block is as high as their heights and depths together,
@@ -194,12 +301,16 @@
   \setbox\milon@R\vsplit\milon@rest to#1\relax
   \edef\milon@markR{\splitbotmarks\milon@fnmarks}%
   \setbox\milon@R\vbox{\unvbox\milon@R}%
+  \def\milon@clubcut{0}%
   \ifvoid\milon@rest
     \setbox\milon@L\box\voidb@x \let\milon@markL\@empty
   \else
+    \ifmilon@leftpage \setbox\milon@restL\copy\milon@rest \fi
     \setbox\milon@L\vsplit\milon@rest to#1\relax
+    \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
     \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
     \setbox\milon@L\vbox{\unvbox\milon@L}%
+    \ifmilon@club \milon@noclub \fi
   \fi
   \milon@jact\milon@fnplaced
   \ifx\milon@markL\@empty
@@ -212,19 +323,69 @@
     \setbox\z@\vbox to#1{\unvcopy\milon@L}\ifnum\badness>\@M \milon@fitfalse \fi
   \fi}
 
+% The club rule (\ifmilonnoclub). After a \vsplit: was the cut right after the first line of a paragraph
+% that goes on? Then TeX's \clubpenalty stood at the cut (150, or 250 with \brokenpenalty; the template
+% has no other penalty from 150 to 9999 between lines: \interlinepenalty is 0, a widow costs 10000), and
+% \vsplit discarded it (\savingvdiscards, set in round A, keeps what it discards). -> \ifmilon@club
+\def\milon@clubtest{%
+  \global\milon@clubfalse
+  \setbox\z@\vbox{\splitdiscards \milon@scan}}
+\def\milon@scan{%
+  \loop
+    \milon@gotrue
+    \ifnum\lastnodetype=11 \unskip
+    \else\ifnum\lastnodetype=12 \unkern
+    \else\ifnum\lastnodetype=13
+      \ifnum\lastpenalty<\@M \ifnum\lastpenalty<\@clubpenalty\else \global\milon@clubtrue \fi\fi
+      \unpenalty
+    \else \milon@gofalse \fi\fi\fi
+  \ifmilon@go \repeat}
+% The left column ends with such a line: it is cut lower, so that the line goes to the next page with its
+% paragraph (\milon@restL: the galley after the right column). Where nothing is left above the line (the
+% column is that line) it stays: \milon@clubcut 1.
+% (No \loop here: \milon@split runs inside the \loop of its callers, and LaTeX's \loop does not nest - the
+% inner one leaves \iterate = \relax, and the outer one stops after its first round.)
+\def\milon@noclub{%
+  \setbox\milon@Lclub\box\milon@L \setbox\milon@restC\box\milon@rest
+  \let\milon@markC\milon@markL
+  \milon@clubh\ht\milon@Lclub
+  \milon@noclub@
+  \ifdim\milon@clubh>\z@
+    \setbox\milon@L\vbox{\unvbox\milon@Ltry}%
+  \else
+    \setbox\milon@L\box\milon@Lclub \setbox\milon@rest\box\milon@restC
+    \let\milon@markL\milon@markC
+    \def\milon@clubcut{1}%
+  \fi}
+\def\milon@noclub@{%
+  \advance\milon@clubh-2\p@
+  \ifdim\milon@clubh>\z@
+    \advance\milon@iter\@ne
+    \setbox\milon@rest\copy\milon@restL
+    \setbox\milon@Ltry\vsplit\milon@rest to\milon@clubh
+    \milon@clubtest
+    \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
+  \else
+    \milon@clubfalse \milon@clubh\z@
+  \fi
+  \ifmilon@club \expandafter\milon@noclub@ \fi}
+
 % Do columns of height #1 leave room for their own footnotes? (#1: a register, not \dimen@)
 % Emode: LaTeX will finish the page and counts the footnotes' depth and its own band; else round B
 % makes the page, with the band at least \milonbandmin.
 \def\milon@test#1{%
   \milon@split{#1}%
+  \milon@testfn{#1}%
+  \ifmilon@fit\else \milon@feasiblefalse \fi}
+% do the footnotes up to \milon@jact leave room for columns cut at #1? -> \ifmilon@feasible
+\def\milon@testfn#1{%
   \milon@sumfn\milon@jact
   \ifmilon@Smode
-    % the last footnote may go on to the next page: only \milonsplitmin of it counts here
+    % the last footnote may go on to the next page: only its first two lines count here
     \ifnum\milon@jact>\milon@fnplaced
       \milon@sumfn{\numexpr\milon@jact-\@ne\relax}%
-      \dimen@\csname milon@fn@\the\milon@jact\endcsname\relax
-      \ifdim\dimen@>\milonsplitmin \dimen@\milonsplitmin \fi
-      \advance\milon@Fhd\dimen@ \milon@F\milon@Fhd
+      \milon@twolines\milon@jact
+      \advance\milon@Fhd\milon@ftwo \milon@F\milon@Fhd
     \fi
   \fi
   \dimen@#1\relax
@@ -234,12 +395,12 @@
   \fi
   \advance\dimen@-\milon@C
   \milon@feasibletrue
-  \ifdim\dimen@>.01pt \milon@feasiblefalse \fi
-  \ifmilon@fit\else \milon@feasiblefalse \fi}
+  \ifdim\dimen@>.01pt \milon@feasiblefalse \fi}
 
 \def\milon@keep{%
   \setbox\milon@Rgood\box\milon@R \setbox\milon@Lgood\box\milon@L
-  \setbox\milon@restgood\box\milon@rest \milon@jgood\milon@jact}
+  \setbox\milon@restgood\box\milon@rest \milon@jgood\milon@jact
+  \let\milon@clubkept\milon@clubcut}
 % is the rest of the last trial the same as the kept one (so the same lines are on the page)?
 \def\milon@same{%
   \milon@gofalse
@@ -302,6 +463,58 @@
   \fi
   \milon@keep}
 
+% One more line on a short page. The search cuts both columns at one height, so where the lines are even
+% the columns take as many lines each, and the page grows by two lines at a time: where the next two do not
+% fit (the left column's brings a footnote that does not), the page stays short although the right
+% column's line would fit. The kept cut and the next piece of the galley (a line, or the lines that cannot
+% be parted) are set with the right column the longer (\milon@rightlonger@), the left one ending with that
+% piece; kept when the footnotes fit under it (\milon@testfn: plain, or a split's two lines in
+% \ifmilon@Smode) and, on a left-hand page, the piece does not leave a paragraph's first line alone at the
+% foot of the left column (the club rule). Then the next piece, while one fits. Only for a page that is
+% short anyway: a full page's columns end together. (Until Nov 2026 the page stayed short: qa/pagetest
+% splitlines, 38 lines a column and four lines of white, where the 39th line's footnote fitted whole.)
+\newbox\milon@oR \newbox\milon@oL \newbox\milon@orest \newbox\milon@ochunk
+\newcount\milon@oj \newdimen\milon@ohs \newdimen\milon@obase
+\def\milon@oddcut{%
+  \milon@obase\ht\milon@Rgood
+  \milon@oddcut@}
+\def\milon@oddcut@{%
+  \milon@gofalse
+  \ifvoid\milon@restgood\else \ifvoid\milon@Lgood\else
+    \setbox\milon@ochunk\copy\milon@restgood
+    \setbox\z@\vsplit\milon@ochunk to\z@
+    \edef\milon@markX{\splitbotmarks\milon@fnmarks}%
+    \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
+    \ifmilon@club\else \milon@gotrue \fi
+  \fi\fi
+  \ifmilon@go
+    \setbox\milon@oR\copy\milon@Rgood \setbox\milon@oL\copy\milon@Lgood
+    \setbox\milon@orest\copy\milon@restgood
+    \milon@oj\milon@jgood \milon@ohs\milon@hs
+    % the lines up to the end of the piece, the right column from its height in the search's cut on
+    \setbox\milon@restgood\box\milon@ochunk
+    \ifx\milon@markX\@empty\else \milon@jgood\milon@markX\relax \fi
+    \milon@heights \milon@HR\milon@obase
+    \milon@max\milon@C
+    \setbox\milon@Rgood\box\voidb@x
+    \milon@rightlonger@
+    \milon@gofalse
+    \ifvoid\milon@Rgood\else
+      \milon@jact\milon@jgood
+      \milon@testfn\milon@hs
+      \ifmilon@feasible \milon@gotrue \fi
+    \fi
+    \ifmilon@go
+      \def\milon@clubkept{0}%
+    \else
+      \setbox\milon@Rgood\box\milon@oR \setbox\milon@Lgood\box\milon@oL
+      \setbox\milon@restgood\box\milon@orest
+      \milon@jgood\milon@oj \milon@hs\milon@ohs
+      \milon@feasibletrue
+    \fi
+  \fi
+  \ifmilon@go \expandafter\milon@oddcut@ \fi}
+
 % ---------------------------------------------------------------- round A
 \def\milon@roundA{%
   \ifvoid\milon@galley
@@ -316,6 +529,11 @@
   \milon@iter\z@
   \global\milon@splitto\z@
   \gdef\milon@gbal{0}%
+  \milon@gap\z@ \def\milon@nosplit{0}\def\milon@clubkept{0}\def\milon@rid{0}\def\milon@rroom{0pt}%
+  % the club rule: on a left-hand page (odd \c@page: page 1, alef, is a left-hand page in a Hebrew book),
+  % with what \vsplit discards kept to read the penalty at the cut
+  \milon@leftpagefalse
+  \ifmilonnoclub \ifodd\c@page \milon@leftpagetrue \savingvdiscards\@ne \fi\fi
   % footnotes on the page before any line: an earlier multicols on this page (in \footins), and the rest of
   % a footnote split on the previous page (an insert at the top of the galley)
   \milon@Fprev\milon@carry \milon@Fprevdp\milon@carrydp
@@ -363,8 +581,21 @@
     \fi
     \ifmilon@go \milon@giant
     \else
+      % the page ends here, its white beyond the band (no columns): when more than \milonsplitgap, the
+      % footnote goes on to the next page if it can (C)
       \milon@splitokfalse
-      \ifmilonsplitlong \milon@hs-\maxdimen \milon@trysplit \fi
+      \milon@sumfn\milon@fnplaced
+      \milon@gap\milon@C \advance\milon@gap-\milon@F
+      \ifdim\milon@F>\z@ \advance\milon@gap-\milonbandnom \fi
+      \ifdim\milon@gap>\milonsplitgap
+        \milon@hs-\maxdimen \milon@trysplit
+        % no split: because of the first lines' footnotes? (milon.lay nosplit 1 or 5, \milon@nosplitwhy,
+        % unless the split said why)
+        \ifmilon@splitok\else
+          \milon@split\milon@hfirst
+          \ifnum\milon@jact>\milon@fnplaced \if0\milon@nosplit \milon@nosplitwhy\milon@fnplaced \fi\fi
+        \fi
+      \fi
       \ifmilon@splitok \milon@decided \else \milon@nothingfits \fi
     \fi
   \fi}
@@ -407,9 +638,38 @@
       \ifnum\badness>\milonmaxbadness \def\milon@kind{S}\fi
     \fi
   \fi
-  % a short page: or the last footnote goes on to the next page, and the columns are full
-  \if S\milon@kind \ifmilonsplitlong \milon@trysplit \fi\fi
+  % a short page: first the lines that fit with the right column the longer (\milon@oddcut); then the white
+  % it leaves beyond the band; when more than \milonsplitgap, the last footnote goes on to the next page if it
+  % can (C, D)
+  \if S\milon@kind
+    \milon@oddcut
+    \milon@sgap
+    \ifdim\milon@gap>\milonsplitgap
+      % a next footnote taller than the room of a page is split under the line of its mark (G) first: the
+      % lines after its mark are for the pages of its rest, which open with text (question 3). C or D would
+      % fill this page's columns with them (until Nov 2026: the book's page 679, then a page all footnote)
+      \milon@splitokfalse
+      \def\milon@undertried{0}%
+      \milon@giantnext
+      \ifmilon@go \def\milon@undertried{1}\milon@splitunder \fi
+      \if G\milon@kind\else
+        \milon@trysplit
+        % no split: is the page short because of a footnote? The cut that would fill the white holds more
+        % footnotes than the page (milon.lay nosplit 1 or 5, \milon@nosplitwhy: listed for the Rav; unless the
+        % split said why)
+        \ifmilon@splitok\else
+          \dimen@\milon@hs \advance\dimen@\milon@gap
+          \milon@split\dimen@
+          \ifnum\milon@jact>\milon@jgood \if0\milon@nosplit \milon@nosplitwhy\milon@jgood \fi\fi
+          % because of a footnote: it is split under the line of its mark, if it can (G)
+          \if0\milon@nosplit\else \if0\milon@undertried \milon@splitunder \fi\fi
+        \fi
+      \fi
+    \fi
+  \fi
+  \if G\milon@kind\else
   \if C\milon@kind\else
+  \if D\milon@kind\else
   \if N\milon@kind\else
     % E, F, S: the columns at their natural height, as low as they can be, the right one the longer.
     % A column may be a little higher than the cut (its lines shrink a little to fit): never set it higher
@@ -424,57 +684,149 @@
     \fi
   \fi
   \fi
+  \fi
+  \fi
   \milon@decided}
 
-% \ifmilonsplitlong: the page would be short (S), or not even the first lines fit with their footnotes (X):
-% the tallest cut at which the footnotes before the last one fit whole and at least \milonsplitmin of the
-% last one fits. Taken when it holds more lines than the plain cut, at least \milonsplitmin of the last
-% footnote is left for the next page, and the columns need no more stretch than a normal page: kind C, and
-% round B splits the footnote block at \milon@splitto. Else the plain cut is restored.
+% S: the white the short page shows beyond the band (\milon@gap), at its columns as they will be printed
+% (balanced, the right one the longer); the kept cut is left as it was.
+\def\milon@sgap{%
+  \setbox\milon@tR\copy\milon@Rgood \setbox\milon@tL\copy\milon@Lgood
+  \setbox\milon@trest\copy\milon@restgood \milon@ths\milon@hs
+  \milon@balance
+  \milon@heights \ifdim\milon@h>\milon@hs \milon@h\milon@hs \fi
+  % gbal 1: the right column ends where the left one ends, at its natural height
+  \if1\milon@gbal \ifdim\milon@HL>\milon@h \milon@h\milon@HL \fi\fi
+  \milon@sumfn\milon@jgood
+  \milon@gap\milon@C \advance\milon@gap-\milon@F \advance\milon@gap-\milon@h
+  \ifdim\milon@F>\z@ \advance\milon@gap-\milonbandnom \fi
+  \setbox\milon@Rgood\box\milon@tR \setbox\milon@Lgood\box\milon@tL
+  \setbox\milon@restgood\box\milon@trest \milon@hs\milon@ths
+  \gdef\milon@gbal{0}}
+
+% The page would be short (S), or not even the first lines fit with their footnotes (X), and that leaves
+% more than \milonsplitgap of white: the tallest cut at which the footnotes before the last one fit whole
+% and the first two lines of the last one fit. Taken (\ifmilonsplitlong) when it holds more lines than the
+% plain cut and at least the last two lines of the last footnote are left for the next page: kind C when the
+% columns need no more stretch than a normal page, else D (the columns balanced at their natural height);
+% round B splits the footnote block at \milon@splitto. When not, the same with one more piece of the galley
+% (\milon@oddcut: the right column a line longer, as on a short page; not first, where a split of full
+% columns would do). Else the plain cut is restored (nosplit > 0 when the cut held more lines: the footnote
+% kept the page short; 1 no room, 2 the stretch, 3 \milonsplitlongfalse, 4 the section ends; see
+% \milon@report).
 \def\milon@trysplit{%
+  \def\milon@rid{0}%
   \setbox\milon@sR\copy\milon@Rgood \setbox\milon@sL\copy\milon@Lgood
   \setbox\milon@srest\copy\milon@restgood
-  \milon@sj\milon@jgood \milon@shs\milon@hs
-  \milon@Smodetrue \milon@search \milon@Smodefalse
+  \milon@sj\milon@jgood \milon@shs\milon@hs \let\milon@sclub\milon@clubkept
+  \milon@trysplit@0%
+  \ifmilon@splitok\else \milon@trysplit@1\fi}
+\newif\ifmilon@more
+\newdimen\milon@osize
+\def\milon@trysplit@#1{%
+  \milon@Smodetrue \milon@search
   \milon@splitokfalse
+  \milon@gotrue
+  \if1#1%
+    % (only when there is one more piece that fits)
+    \milon@gofalse
+    \ifmilon@feasible
+      \milon@restsize \milon@osize\dimen@
+      \milon@oddcut
+      \milon@restsize \ifdim\dimen@<\milon@osize \milon@gotrue \fi
+    \fi
+  \fi
+  \milon@Smodefalse
+  \milon@morelines
   % only where lines are left for the next page: a cut that takes the last lines of the environment would
-  % put them all in the right column, and the section ends on this page anyway
-  \ifmilon@feasible \ifnum\milon@jgood>\milon@fnplaced \ifdim\milon@hs>\milon@shs \ifvoid\milon@restgood\else
+  % end the section on this page, and what follows it would put its footnotes before the rest of this one
+  % (nosplit 4)
+  \ifmilon@go \ifmilon@feasible \ifnum\milon@jgood>\milon@fnplaced \ifmilon@more
+  \ifvoid\milon@restgood \def\milon@nosplit{4}\else
+    % a split would put more lines on this page: the page is short because of the footnote. Kept whole
+    % unless the split below is possible (milon.lay nosplit = 1)
+    \def\milon@nosplit{1}%
     % the columns as high as the taller one (never above the cut); the footnote block takes the page below
     % them and the least band, and the last footnote is cut there
     \milon@heights
     \ifdim\milon@h>\milon@hs \milon@h\milon@hs \fi
-    \milon@sumfn{\numexpr\milon@jgood-\@ne\relax}%
-    \dimen@\milon@C \advance\dimen@-\milon@h \advance\dimen@-\milonbandmin
-    \advance\dimen@-\milon@Fhd                                   % what is left for the last footnote
-    \dimen@ii\csname milon@fn@\the\milon@jgood\endcsname\relax
-    \advance\dimen@ii-\dimen@                                    % its rest, for the next page
-    \ifdim\dimen@<\milonsplitmin\else \ifdim\dimen@ii<\milonsplitmin\else
-      \milon@splitoktrue
+    \milon@splitroom
+    \ifmilon@splitok
       \setbox\z@\vbox to\milon@h{\unvcopy\milon@Rgood}%
       \ifnum\badness>\milonmaxbadness \milon@splitokfalse \fi
       \ifvoid\milon@Lgood\else
         \setbox\z@\vbox to\milon@h{\unvcopy\milon@Lgood}%
         \ifnum\badness>\milonmaxbadness \milon@splitokfalse \fi
       \fi
-    \fi\fi
-  \fi\fi\fi\fi
+      \ifmilon@splitok \def\milon@kind{C}\else
+        % full columns would stretch too far (a column a line shorter than the other, few lines): the columns
+        % at their natural height, balanced with the right one the longer as on a short page, and the
+        % footnote block below them to the page bottom (kind D)
+        \milon@Smodetrue \milon@balance \milon@Smodefalse
+        \milon@heights
+        \ifdim\milon@h>\milon@hs \milon@h\milon@hs \fi
+        \milon@splitroom
+        \ifmilon@splitok \def\milon@kind{D}\else \def\milon@nosplit{2}\fi   % (2: the stretch, 1: the room)
+      \fi
+    \fi
+  \fi\fi\fi\fi\fi
+  \ifmilonsplitlong\else \ifmilon@splitok \def\milon@nosplit{3}\fi \milon@splitokfalse \fi
   \ifmilon@splitok
-    \def\milon@kind{C}%
+    \def\milon@nosplit{0}%
     \milon@band\milonbandmin
     \milon@F\milon@C \advance\milon@F-\milon@h \advance\milon@F-\milon@band
     \global\milon@splitto\milon@F
   \else
-    \setbox\milon@Rgood\box\milon@sR \setbox\milon@Lgood\box\milon@sL
-    \setbox\milon@restgood\box\milon@srest
-    \milon@jgood\milon@sj \milon@hs\milon@shs
+    \setbox\milon@Rgood\copy\milon@sR \setbox\milon@Lgood\copy\milon@sL
+    \setbox\milon@restgood\copy\milon@srest
+    \milon@jgood\milon@sj \milon@hs\milon@shs \let\milon@clubkept\milon@sclub
+    \gdef\milon@gbal{0}%               % (what a balance tried for kind D said)
   \fi}
+% the height of what is left after the kept cut -> \dimen@ (-1pt: nothing)
+\def\milon@restsize{%
+  \ifvoid\milon@restgood \dimen@-\p@
+  \else \dimen@\ht\milon@restgood \advance\dimen@\dp\milon@restgood \fi}
+% does the kept cut hold more lines than the one saved in \milon@srest (less is left after it)? A cut with
+% the same lines may be higher (\milon@oddcut: the cut is the right column's), so the heights cannot tell.
+% (\milon@shs = -\maxdimen: there were no lines.) -> \ifmilon@more
+\def\milon@morelines{%
+  \milon@morefalse
+  \ifdim\milon@shs=-\maxdimen \milon@moretrue
+  \else\ifvoid\milon@srest\else
+    \milon@restsize
+    \advance\dimen@-\ht\milon@srest \advance\dimen@-\dp\milon@srest
+    \ifdim\dimen@<-.01pt \milon@moretrue \fi
+  \fi\fi}
+% The split found no cut that takes more lines, and the lines that would fill the page (the last trial) hold
+% footnotes after #1: nosplit 1 when one (no room for its first lines under the columns), 5 when more (the
+% ones before the last would have to fit whole).
+\def\milon@nosplitwhy#1{%
+  \ifnum\milon@jact>\numexpr#1+\@ne\relax \def\milon@nosplit{5}\else \def\milon@nosplit{1}\fi}
+% Under columns \milon@h high: is there room for the first two lines of the last footnote, after the ones
+% before it and the least band, and do at least its last two lines go on to the next page? (\milon@fa@,
+% \milon@fb@) -> \ifmilon@splitok; when not, the footnote and that room for milon.lay (\milon@rid,
+% \milon@rroom: qa/pagetest checks them against the footnote's lines in the PDF)
+\def\milon@splitroom{%
+  \milon@splitokfalse
+  \milon@sumfn{\numexpr\milon@jgood-\@ne\relax}%
+  \dimen@\milon@C \advance\dimen@-\milon@h \advance\dimen@-\milonbandmin
+  \advance\dimen@-\milon@Fhd                                     % what is left for the last footnote
+  \ifdim\dimen@<\csname milon@fa@\the\milon@jgood\endcsname\relax\else
+    \ifdim\dimen@<\csname milon@fb@\the\milon@jgood\endcsname\relax \milon@splitoktrue \fi
+  \fi
+  \ifmilon@splitok \def\milon@rid{0}\else \edef\milon@rid{\the\milon@jgood}\edef\milon@rroom{\the\dimen@}\fi}
 
 % E/F/S: the lowest columns that hold the same lines; then the right column must not be the shorter one:
 % it is given more until it is not.
 \def\milon@balance{%
-  % no column higher than the room the page's footnotes leave (E: as LaTeX counts it)
+  % no column higher than the room the page's footnotes leave (E: as LaTeX counts it; a split, \ifmilon@Smode:
+  % the footnotes before the last one and its first two lines)
   \milon@sumfn\milon@jgood
+  \ifmilon@Smode
+    \milon@sumfn{\numexpr\milon@jgood-\@ne\relax}%
+    \milon@twolines\milon@jgood
+    \advance\milon@Fhd\milon@ftwo \milon@F\milon@Fhd
+  \fi
   \milon@max\milon@C
   \ifdim\milon@Fhd>\z@
     \if E\milon@kind \advance\milon@max-\milon@Fhd \advance\milon@max-\milonbandnom
@@ -508,21 +860,32 @@
       \milon@rightlonger@
       \milon@heights
       \dimen@\milon@HL \advance\dimen@-\milon@HR
-      \ifdim\dimen@>.5pt \gdef\milon@gbal{1}\fi
+      \ifdim\dimen@>.5pt
+        % no such cut: the right column is stretched to end with the left one (\ifmilonevenright) when that
+        % is within \milonmaxbadness (gbal 1), else the left column stays the longer one (gbal 2)
+        \gdef\milon@gbal{2}%
+        \ifmilonevenright
+          \setbox\z@\vbox to\milon@HL{\unvcopy\milon@Rgood}%
+          \ifnum\badness>\milonmaxbadness\else \gdef\milon@gbal{1}\fi
+        \fi
+      \fi
     \fi
   \fi}
+% (A recursion, not a \loop: \milon@nextR and \milon@findL run a \loop of their own, and LaTeX's \loop does
+% not nest. Until Nov 2026 this was a \loop, which stopped after its first round: one height tried.)
 \def\milon@rightlonger@{%
   \milon@hR\milon@HR                % the right column has grown when it is higher than this
   % no need to look higher than both columns together (+ a line): the right column then holds them all
   \milon@hRmax\milon@HR \advance\milon@hRmax\milon@HL \advance\milon@hRmax 2\baselineskip
   \ifdim\milon@hRmax>\milon@max \milon@hRmax\milon@max \fi
   \milon@gotrue
-  \loop
-    \milon@nextR
-    \ifnum\milon@iter>1000 \milon@gofalse \fi
+  \milon@rlstep}
+\def\milon@rlstep{%
+  \milon@nextR
+  \ifnum\milon@iter>1000 \milon@gofalse \fi
   \ifmilon@go
     \milon@findL
-    \ifmilon@found
+    \ifmilon@Lfound
       \dimen@\z@ \ifvoid\milon@L\else \dimen@\ht\milon@L \fi
       \advance\dimen@-\ht\milon@R
       \ifdim\dimen@>.5pt\else
@@ -532,7 +895,8 @@
         \milon@gofalse
       \fi
     \fi
-  \repeat}
+  \fi
+  \ifmilon@go \expandafter\milon@rlstep \fi}
 % the lowest height (to 0.25pt) at which the right column takes more than \milon@hR: \milon@hRtry, the
 % column in \milon@R, the remainder in \milon@restA, \milon@hR its height; \ifmilon@go false when none up to
 % \milon@hRmax. The column grows with the height (\vsplit takes the last break that fits).
@@ -560,26 +924,29 @@
   \setbox\milon@R\vsplit\milon@restA to#1\relax
   \setbox\milon@R\vbox{\unvbox\milon@R}}
 % the left column from \milon@restA, ending where the kept cut's left column ends (the rest is the kept
-% rest): \ifmilon@found, \milon@L, \milon@hLcut = its cut height
+% rest): \ifmilon@Lfound, \milon@L, \milon@hLcut = its cut height. (A flag of its own: until Nov 2026 it was
+% \ifmilon@found, which \milon@giantcols reads after calling \milon@rightlonger - a cut it had rejected went
+% out as found, with no footnote counted: qa/pagetest longend, "footnotes differ from the plan")
+\newif\ifmilon@Lfound
 \def\milon@findL{%
-  \milon@foundfalse
+  \milon@Lfoundfalse
   \milon@hLcut\z@
   \ifvoid\milon@restA
     % the right column holds all the lines: right when they are all the page holds (the end of the galley)
-    \ifvoid\milon@restgood \milon@foundtrue \setbox\milon@L\box\voidb@x \fi
+    \ifvoid\milon@restgood \milon@Lfoundtrue \setbox\milon@L\box\voidb@x \fi
   \else
     \ifvoid\milon@restgood
       % the last lines of the environment: the left column takes all that is left, if it fits the room
       \setbox\milon@L\vbox{\unvcopy\milon@restA}%
-      \ifdim\ht\milon@L>\milon@max\else \milon@foundtrue \milon@hLcut\ht\milon@L \fi
+      \ifdim\ht\milon@L>\milon@max\else \milon@Lfoundtrue \milon@hLcut\ht\milon@L \fi
     \else
       % the right column holds all the page's lines (the left one empty): the rest is the kept rest
       \dimen@\ht\milon@restA \advance\dimen@\dp\milon@restA
       \advance\dimen@-\ht\milon@restgood \advance\dimen@-\dp\milon@restgood
-      \ifdim\dimen@<.01pt \ifdim\dimen@>-.01pt \milon@foundtrue \setbox\milon@L\box\voidb@x \fi\fi
+      \ifdim\dimen@<.01pt \ifdim\dimen@>-.01pt \milon@Lfoundtrue \setbox\milon@L\box\voidb@x \fi\fi
       % else the height at which the left column ends where it ended: the rest is as high as the kept rest
       \milon@lo\z@ \milon@hi\milon@max
-      \ifmilon@found \milon@hi\z@ \fi
+      \ifmilon@Lfound \milon@hi\z@ \fi
       \loop
         \milon@mid\milon@hi \advance\milon@mid-\milon@lo
       \ifdim\milon@mid>.25pt
@@ -594,7 +961,7 @@
         \else\ifdim\dimen@<-.01pt
           \milon@hi\milon@mid            % too late
         \else
-          \milon@foundtrue \milon@hLcut\milon@mid \milon@lo\milon@hi
+          \milon@Lfoundtrue \milon@hLcut\milon@mid \milon@lo\milon@hi
           \setbox\milon@L\vbox{\unvbox\milon@L}%
         \fi\fi
       \repeat
@@ -614,20 +981,29 @@
 \def\milon@decided{%
   \milon@gh\milon@h
   \global\milon@gh\milon@gh \global\milon@gband\milon@band \global\milon@gF\milon@F
-  \global\milon@gC\milon@C
+  \global\milon@gC\milon@C \global\milon@gHL\milon@HL
   \xdef\milon@gkind{\milon@kind}%
   \milon@setreport
   \global\milon@fnplaced\milon@jgood
   \global\milon@carry\z@ \global\milon@carrydp\z@   % a footnote rest at the top of the galley is on this page
   % does the environment go on after this page? (not when the last of it is on a page round B makes)
   \gdef\milon@gclose{1}%
-  \ifmilon@end \ifvoid\milon@restgood \if E\milon@kind\else \gdef\milon@gclose{0}\fi\fi\fi
+  \ifmilon@end \ifvoid\milon@restgood \if E\milon@kind\else
+    \gdef\milon@gclose{0}%
+    % a footnote split on this page: the environment ends after the pages of its rest, which round A makes
+    % too when it is taller than a page (2, see round B). Until Nov 2026 every rest went on after the
+    % environment, to LaTeX: a rest taller than a page overflowed the next page (qa/pagetest longend).
+    \ifdim\milon@splitto>\z@ \gdef\milon@gclose{2}\fi
+  \fi\fi\fi
   \milon@giveback}
 \def\milon@setreport{%
   \xdef\milon@greport{\the\milon@C\space \the\milon@F\space \the\milon@gh\space \the\milon@band\space
      \the\milon@HR\space \the\milon@HL\space \the\numexpr\milon@fnplaced+1\relax\space
      \the\milon@jgood\space \the\milon@iter}%
-  \xdef\milon@ggbal{\milon@gbal}}
+  \xdef\milon@ggbal{\milon@gbal}%
+  \xdef\milon@gextra{\the\milon@gap\space \milon@clubkept\space \milon@nosplit\space
+     \ifnum\milon@nosplit>\z@ \ifnum\milon@nosplit<\thr@@ \milon@rid\space \milon@rroom
+     \else 0 0pt\fi \else 0 0pt\fi}}
 % back to TeX: the same lines again, this time with their footnotes taken out
 \def\milon@giveback{%
   \global\holdinginserts\z@
@@ -674,6 +1050,7 @@
     \advance\milon@C\ht\partial@page \advance\milon@C-\ht\milon@first
     \setbox\@cclv\box\milon@first
   \fi
+  \milon@raggedpage
   \ifvoid\footins\else
     \skip\footins\milon@C \advance\skip\footins-\ht\footins   % the footnotes at the bottom of the page
   \fi
@@ -722,12 +1099,33 @@
 
 % A footnote taller than the room of an empty page: the columns take the first lines (with the mark), the
 % footnote block takes the rest of the page, and round B splits it there; its rest opens the next page's
-% footnotes. When the rest of an earlier split is itself too tall, this page holds that footnote alone.
+% footnotes. A page that carries the rest of an earlier split that is itself too tall opens with text lines
+% too (the Rav's answer to question 3), as long as they hold no footnote mark: a footnote of theirs would come
+% after that rest, on the next page. Where the first line holds one, the page holds the footnote alone.
+\def\milon@giantwarn{\PackageWarningNoLine{milonpage}{Page \the\numexpr\ReadonlyShipoutCounter+1\relax: a
+  footnote longer than the room of the page is split}}
 \def\milon@giant{%
-  \PackageWarningNoLine{milonpage}{Page \the\numexpr\ReadonlyShipoutCounter+1\relax: a footnote longer
-    than the room of the page is split}%
+  \milon@giantwarn
   \def\milon@kind{G}%
-  \ifdim\milon@carry>\z@
+  % the footnotes the lines may hold: on the page of the long footnote's mark up to the long one (one after
+  % it would go on to the next page with its rest): the first that does not fit with those before it under
+  % the first lines; on a page that carries a rest none
+  \ifdim\milon@carry>\z@ \milon@jlimit\milon@fnplaced
+  \else
+    \milon@split\milon@hfirst \milon@jlimit\milon@jact
+    \milon@jtry\milon@fnplaced
+    \loop
+    \ifnum\milon@jtry<\milon@jlimit
+      \advance\milon@jtry\@ne
+      \milon@sumfn\milon@jtry
+      \dimen@\milon@C \advance\dimen@-\milonbandmin \advance\dimen@-\milon@hfirst
+      \ifdim\milon@Fhd>\dimen@ \milon@jlimit\milon@jtry \fi
+    \repeat
+  \fi
+  \milon@giantcols
+  \ifmilon@found
+    \milon@rightlonger
+  \else
     % only the insert that carries the rest: it opens the galley, and \vsplit to 0pt stops right after it
     \setbox\milon@rest\copy\milon@galley
     \setbox\milon@R\vsplit\milon@rest to\z@
@@ -736,23 +1134,202 @@
     \setbox\milon@R\vbox{\unvbox\milon@R \hrule\@height\z@\@width\z@}%
     \setbox\milon@L\box\voidb@x
     \milon@jact\milon@fnplaced
+    \def\milon@clubcut{0}%
     \milon@keep
-  \else
-    % the lowest columns that take their first lines; the right one the longer, within a third of the page
-    \milon@split\milon@hfirst
-    \milon@keep
-    \milon@hs\milon@hfirst
-    \milon@max\milon@C \divide\milon@max\thr@@
-    \ifdim\milon@max<\milon@hfirst \milon@max\milon@hfirst \fi
-    \milon@rightlonger
   \fi
+  \milon@giantend
+  \milon@decided}
+% the footnote block takes the page below the columns, and round B splits it there
+\def\milon@giantend{%
   \milon@heights
   \milon@minrow\milon@h
   \milon@sumfn\milon@jgood
   \milon@band\milonbandmin
   \global\milon@splitto\milon@C
-  \global\advance\milon@splitto-\milon@h \global\advance\milon@splitto-\milon@band
-  \milon@decided}
+  \global\advance\milon@splitto-\milon@h \global\advance\milon@splitto-\milon@band}
+% S, more than \milonsplitgap of white, and the next footnote cannot go on to the next page with full or
+% balanced columns (C, D): it is split on this page under the line of its mark, as on a page that its mark
+% opens (G): the columns take the page's lines and the line with the mark (and \milongiantlines lines in each
+% column at least), the footnote block takes the rest of the page, at least two of its lines on each page;
+% the lines after them go on with its rest (when none do, the end of the environment, round A makes the pages
+% of its rest: \milon@gclose 2). Until Nov 2026 the page stayed short and the mark's line opened the next
+% page: in the book (page 197 of the build of 16/11/2026, a footnote of 48 lines before the end of a section,
+% nosplit 4) two lines a column and 596pt of white. Else (no such cut: the mark too far down for two lines
+% of it under it) the page stays as it was; nosplit 1 when the cut that ends with the mark's line leaves no
+% room for its first two lines or less than its last two for the next page (\milon@underroom: the footnote
+% and that room in milon.lay), 6 when the club rule stands in the way
+% (that line opens a paragraph that would end a left-hand page's left column alone): the Rav's rules 2 and 5
+% against each other, listed for him.
+% is the footnote after the kept cut (read already) taller than the room of a page? -> \ifmilon@go
+\def\milon@giantnext{%
+  \milon@gofalse
+  \ifnum\milon@jgood<\milon@fnid
+    \dimen@\milon@C \advance\dimen@-\milonbandmin
+    \ifdim\csname milon@fn@\the\numexpr\milon@jgood+\@ne\relax\endcsname>\dimen@ \milon@gotrue \fi
+  \fi}
+\def\milon@splitunder{%
+  \def\milon@underwhy{0}%
+  \milon@jlimit\milon@jgood \advance\milon@jlimit\@ne
+  % (its footnote has been read, and has at least four lines: \milon@fa@)
+  \ifnum\milon@jlimit>\milon@fnid\else \ifdim\csname milon@fa@\the\milon@jlimit\endcsname<\maxdimen
+    \setbox\milon@sR\copy\milon@Rgood \setbox\milon@sL\copy\milon@Lgood
+    \setbox\milon@srest\copy\milon@restgood
+    \milon@sj\milon@jgood \milon@shs\milon@hs \let\milon@sclub\milon@clubkept
+    \milon@undertrue \milon@giantcols \milon@underfalse
+    \ifmilon@found
+      \milon@giantwarn
+      \def\milon@kind{G}\def\milon@nosplit{0}%
+      \milon@rightlonger
+      \milon@giantend
+    \else
+      \setbox\milon@Rgood\box\milon@sR \setbox\milon@Lgood\box\milon@sL
+      \setbox\milon@restgood\box\milon@srest
+      \milon@jgood\milon@sj \milon@hs\milon@shs \let\milon@clubkept\milon@sclub
+      % (why, when it got as far as the line of the mark: 1 the room for its lines, 6 the club rule)
+      \if0\milon@underwhy\else \edef\milon@nosplit{\milon@underwhy}\fi
+    \fi
+  \fi\fi}
+% The columns atop a page of a long footnote: the lowest that hold \milongiantlines lines in each column, as
+% far as the lines up to footnote \milon@jlimit go, within a third of the page -> kept boxes, \milon@hs;
+% \ifmilon@found false when not even the first lines can be taken. \ifmilon@under (\milon@splitunder): the
+% columns must take the mark of footnote \milon@jlimit, from the short page's cut on, and are left as they were
+% when they cannot. The columns are taken with the right one the longer (\milon@rightlonger), and the lines
+% are counted after that: until Nov 2026 they were counted before, and evening the columns out could leave a
+% single line in the left one.
+\newdimen\milon@gcmid  \newdimen\milon@gclo
+\def\milon@giantcols{%
+  \milon@max\milon@C \divide\milon@max\thr@@
+  \ifdim\milon@max<\milon@hfirst \milon@max\milon@hfirst \fi
+  % a column of n lines is at least \topskip + (n-1) \baselineskip high (less the shrink of its glue)
+  \milon@gclo\milongiantlines\baselineskip \advance\milon@gclo-\baselineskip \advance\milon@gclo\topskip
+  \advance\milon@gclo-\p@
+  \milon@foundfalse
+  % a galley without lines (the rest of a footnote split on the page that ended the environment): nothing
+  \ifdim\milon@hfirst>\z@ \milon@giantcols@ \fi}
+\def\milon@giantcols@{%
+  \milon@gcmid\milon@hfirst
+  \ifmilon@under
+    % (\milon@splitunder: from the short page's cut on, as long as the first two lines of the footnote fit
+    % under the columns after the footnotes before it - \milon@max - and at least its last two lines go on
+    % to the next page - \milon@hmin; as \milon@splitroom)
+    \milon@gcmid\milon@hs
+    \milon@sumfn{\numexpr\milon@jlimit-\@ne\relax}%
+    \milon@max\milon@C \advance\milon@max-\milonbandmin \advance\milon@max-\milon@Fhd
+    \milon@hmin\milon@max
+    \advance\milon@max-\csname milon@fa@\the\milon@jlimit\endcsname\relax
+    \advance\milon@hmin-\csname milon@fb@\the\milon@jlimit\endcsname\relax \advance\milon@hmin.01pt
+  \fi
+  \milon@gcstep
+  \ifmilon@under \ifmilon@found\else \milon@underlast \fi\fi
+  \ifmilon@under\else \ifmilon@found\else
+    % the left column's first lines hold a footnote it may not: the right column alone. If even its first
+    % lines hold one: on the page of the long footnote's mark the first lines as they are (nothing better),
+    % on a page that carries a rest none (\ifmilon@found false)
+    \setbox\milon@rest\copy\milon@galley
+    \setbox\milon@R\vsplit\milon@rest to\milon@hfirst
+    \edef\milon@markR{\splitbotmarks\milon@fnmarks}%
+    \setbox\milon@R\vbox{\unvbox\milon@R}%
+    \setbox\milon@L\box\voidb@x
+    \milon@jact\milon@fnplaced \ifx\milon@markR\@empty\else \milon@jact\milon@markR\relax \fi
+    \def\milon@clubcut{0}%
+    \ifdim\milon@carry=\z@
+      % (and it must hold the long footnote's mark)
+      \ifnum\milon@jact=\milon@jlimit\else \milon@split\milon@hfirst \fi
+      \milon@foundtrue
+    \else
+      \ifnum\milon@jact>\milon@jlimit\else \milon@foundtrue \fi
+    \fi
+    \ifmilon@found \milon@keep \milon@hs\milon@hfirst \fi
+  \fi\fi}
+% \milon@splitunder's last try, where columns of one height never end with the line of the footnote's mark:
+% one more line in each column brings the marks of two footnotes (every line holds one: qa/pagetest
+% giant-dense, page 1, 382pt of white until Nov 2026). The page's lines are those up to that line, the right
+% column the longer (\milon@rightlonger@, from half their height in one column), within the same limits.
+\def\milon@underlast{%
+  % those lines in one column: the lowest height whose last mark is the footnote's
+  \milon@lo\z@ \milon@hi\milon@max \multiply\milon@hi\tw@
+  \milon@underone\milon@hi
+  \ifnum\milon@jact<\milon@jlimit\else
+    \loop
+      \milon@mid\milon@hi \advance\milon@mid-\milon@lo
+    \ifdim\milon@mid>.25pt
+      \milon@mid.5\milon@mid \advance\milon@mid\milon@lo
+      \milon@underone\milon@mid
+      \ifnum\milon@jact<\milon@jlimit \milon@lo\milon@mid \else \milon@hi\milon@mid \fi
+    \repeat
+    \milon@underone\milon@hi
+    % (the mark's line and the next one's cannot be parted, or that line opens a paragraph at the foot of a
+    % left-hand page: no such cut)
+    \ifnum\milon@jact=\milon@jlimit \ifmilon@club \def\milon@underwhy{6}\else
+      \setbox\milon@Lgood\vbox{\unvbox\milon@L}%
+      \setbox\milon@restgood\box\milon@restA
+      \dimen@.5\ht\milon@Lgood \advance\dimen@-2\baselineskip \ifdim\dimen@<\z@ \dimen@\z@ \fi
+      \setbox\milon@Rgood\vbox to\dimen@{}%
+      \milon@rightlonger@
+      \milon@heights
+      \dimen@\milon@HL \advance\dimen@-\milon@HR
+      \ifdim\dimen@>.5pt\else
+        % (no room for its first two lines, or less than its last two would go on)
+        \dimen@\milon@h
+        \ifdim\milon@h>\milon@max \def\milon@underwhy{1}\milon@underroom
+        \else\ifdim\milon@h<\milon@hmin \def\milon@underwhy{1}\milon@underroom
+        \else
+          \milon@foundtrue \milon@jgood\milon@jlimit \def\milon@clubkept{0}%
+        \fi\fi
+      \fi
+    \fi\fi
+  \fi}
+% a cut with columns \dimen@ high refused for footnote \milon@jlimit: it and its room, for milon.lay (as
+% \milon@splitroom)
+\def\milon@underroom{%
+  \edef\milon@rid{\the\milon@jlimit}%
+  \edef\milon@rroom{\the\dimexpr\milon@max+\csname milon@fa@\the\milon@jlimit\endcsname-\dimen@\relax}}
+% the galley in one column at height #1: \milon@L, the remainder in \milon@restA, \milon@jact its last mark
+\def\milon@underone#1{%
+  \advance\milon@iter\@ne
+  \setbox\milon@restA\copy\milon@galley
+  \setbox\milon@L\vsplit\milon@restA to#1\relax
+  \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
+  \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
+  \milon@jact\milon@fnplaced \ifx\milon@markL\@empty\else \milon@jact\milon@markL\relax \fi}
+% one height of \milon@giantcols (a recursion, not a \loop: \milon@rightlonger runs \loop's of its own)
+\def\milon@gcstep{%
+  \milon@split\milon@gcmid
+  \milon@gofalse
+  \ifnum\milon@jact>\milon@jlimit\else
+    \ifnum\milon@jact<\milon@jlimit
+      \milon@gotrue                      % (\milon@splitunder: the footnote's mark is not on the page yet)
+    \else
+      \milon@takeittrue
+      \ifmilon@under
+        \milon@trialh
+        \ifdim\dimen@<\milon@hmin
+          \milon@takeitfalse \milon@gotrue     % (less than its last two lines would go on: higher columns)
+          \def\milon@underwhy{1}\milon@underroom
+        \else\ifdim\dimen@>\milon@max
+          % no room for its first two lines: the cut it starts from (the short page's) is too high already
+          % (until Nov 2026 such a column was taken, and the page held one line of the footnote: qa/pagetest
+          % splitlines)
+          \milon@takeitfalse
+          \def\milon@underwhy{1}\milon@underroom
+        \fi\fi
+      \fi
+      \ifmilon@takeit
+        \milon@foundtrue \milon@keep \milon@hs\milon@gcmid
+        \gdef\milon@gbal{0}\milon@rightlonger
+        % enough lines: each column is that high, unless the galley ends in it (an empty left column only
+        % then: the right one holds all that is left)
+        \milon@heights
+        \ifdim\milon@HR<\milon@gclo \milon@gotrue \fi
+        \ifvoid\milon@restgood\else
+          \ifvoid\milon@Lgood \milon@gotrue \else \ifdim\milon@HL<\milon@gclo \milon@gotrue \fi\fi
+        \fi
+      \fi
+    \fi
+    \advance\milon@gcmid2\p@
+    \ifdim\milon@gcmid>\milon@max \milon@gofalse \fi
+  \fi
+  \ifmilon@go \expandafter\milon@gcstep \fi}
 
 % ---------------------------------------------------------------- round B
 \def\milon@roundBfirst{\global\setbox\milon@colR\vbox{\unvbox\@cclv}}
@@ -786,14 +1363,26 @@
   \fi
   \boxmaxdepth\@maxdepth \vbadness\@M \vfuzz\maxdimen
   % columns at natural height end with \vfilmaxdepth; the right one, where it could not be the longer one
-  % and \ifmilonevenright, is stretched to the height of the left one instead
-  \def\milon@Rfil{\vfilmaxdepth}%
-  \ifmilonevenright \if1\milon@ggbal \let\milon@Rfil\relax \fi\fi
+  % (gbal 1), is stretched to end where the left one ends: at the left one's natural height, or at the column
+  % height when the left one is taller (it then shrinks to it, its last line on the column's foot)
+  \setbox\milon@Ltry\box\voidb@x
+  \ifmilonevenright \if1\milon@ggbal
+    \dimen@\milon@gHL \ifdim\dimen@>\milon@gh \dimen@\milon@gh \fi
+    \edef\milon@gRto{\the\dimen@}%
+    \setbox\milon@Ltry\vbox to\dimen@{\unvbox\milon@colR}%
+    \xdef\milon@gRbad{\the\badness}%
+  \fi\fi
+  \def\milon@Rcol{%
+    \ifvoid\milon@Ltry \unvbox\milon@colR \vfilmaxdepth
+    \else \box\milon@Ltry \vskip\dimexpr\milon@gh-\milon@gRto\relax \fi}%
+  \def\milon@Lcol{%
+    \unvbox\milon@L
+    \ifvoid\milon@Ltry \vfilmaxdepth \else \ifdim\milon@gHL<\milon@gh \vfilmaxdepth \fi\fi}%
   \if E\milon@gkind
     % the end of the environment: columns as they are, and the page goes on
-    \setbox\mult@firstbox\vbox to\milon@gh{\unvbox\milon@colR \milon@Rfil}%
     \ifvoid\milon@L \setbox\mult@rightbox\box\voidb@x
-    \else \setbox\mult@rightbox\vbox to\milon@gh{\unvbox\milon@L \vfilmaxdepth}\fi
+    \else \setbox\mult@rightbox\vbox to\milon@gh{\milon@Lcol}\fi
+    \setbox\mult@firstbox\vbox to\milon@gh{\milon@Rcol}%
     \milon@report{0}{0}%
     \boxmaxdepth\maxdimen
     \global\vsize\@colroom \global\advance\vsize\ht\partial@page
@@ -813,12 +1402,12 @@
       \ifvoid\milon@L \setbox\mult@rightbox\box\voidb@x \@tempcnta\z@
       \else \setbox\mult@rightbox\vbox to\milon@gh{\unvbox\milon@L}\@tempcnta\badness \fi
     \else
-      % S, F, X, G: the columns at their natural height, the white space above the footnotes
-      \setbox\mult@firstbox\vbox to\milon@gh{\unvbox\milon@colR \milon@Rfil}%
-      \count@\z@ \if1\milon@ggbal \count@\badness \fi
+      % S, F, X, G, D: the columns at their natural height, the white space above the footnotes
+      \count@\z@ \ifvoid\milon@Ltry\else \count@\milon@gRbad\relax \fi
       \@tempcnta\z@
       \ifvoid\milon@L \setbox\mult@rightbox\box\voidb@x
-      \else \setbox\mult@rightbox\vbox to\milon@gh{\unvbox\milon@L \vfilmaxdepth}\fi
+      \else \setbox\mult@rightbox\vbox to\milon@gh{\milon@Lcol}\fi
+      \setbox\mult@firstbox\vbox to\milon@gh{\milon@Rcol}%
     \fi
     \milon@report{\the\count@}{\the\@tempcnta}%
     % the band: what is left of the page, so that the last footnote line is the last line of the page
@@ -828,6 +1417,7 @@
     \fi
     \boxmaxdepth\maxdimen
     \setbox\@cclv\vbox{\unvbox\partial@page \page@sofar}%
+    \milon@raggedpage
     \@makecol\@outputpage
     \milon@afterpage
     \ifdim\milon@splitto>\z@
@@ -837,14 +1427,28 @@
       \milon@insert\footins{\splittopskip\footnotesep \splitmaxdepth\milon@fnmaxdepth
                             \floatingpenalty\@MM \unvbox\milon@fnrest}%
     \fi
-    \if1\milon@gclose
-      \global\holdinginserts\@ne
-      \set@mult@vsize\global
-    \else
+    % 2, the environment ends with a footnote split on this page: a rest that fits the room of a page goes on
+    % after the environment, to LaTeX, which puts it on the next page before that page's footnotes (as 0); a
+    % taller one is the package's: the end of the environment again, with that rest alone (round A,
+    % \milon@end), after an invisible rule - TeX discards a penalty that opens a page holding only inserts
+    \if2\milon@gclose
+      \dimen@\milon@gC \advance\dimen@-\milonbandmin
+      \ifdim\milon@carry>\dimen@\else \gdef\milon@gclose{0}\fi
+    \fi
+    \if0\milon@gclose
       \global\holdinginserts\z@     % the environment ends with this page
       \global\vsize\@colroom
+    \else
+      \global\holdinginserts\@ne
+      \set@mult@vsize\global
+      \if2\milon@gclose \hrule\@height\z@\@width\z@ \penalty-\@Mvi \fi
     \fi
   \fi}
+% A page the package makes without footnotes: what white it has goes below its columns, as with \raggedbottom.
+% Such a page has no band to take its white, and the template's \flushbottom stretched the glue above a
+% heading instead: until Nov 2026 the heading of a short page came down to the middle of it. (With footnotes
+% the template's \flushbottom stays: they stand at the page bottom, whatever glue takes the rest.)
+\def\milon@raggedpage{\ifvoid\footins \def\@textbottom{\vskip\z@\@plus 1fil}\fi}
 \def\milon@afterpage{%
   \global\@colroom\@colht
   \global\@mparbottom\z@ \global\@textfloatsheight\z@
@@ -852,13 +1456,25 @@
   \@whilesw\if@fcolmade\fi{\@outputpage \global\@colroom\@colht \process@deferreds}}
 
 % One line per page in \jobname.lay:
-%   page kind C F h band HR HL firstfn lastfn trials badR badL gbal
+%   page kind C F h band HR HL firstfn lastfn trials badR badL gbal pageno gap club nosplit rid room
 % page = physical page; kind: see the head of this file; C room for columns+band+footnotes, F footnotes,
 % h column height, band, HR/HL natural heights of the columns (h-HR is what was stretched into the first
 % column), footnote serial numbers, trials = cuts tried, badR/badL = TeX's badness of the two columns
-% (0 perfect; 100 = all the stretch used; 1000000 too full), gbal = 1 when no cut gave the right column
-% the longer one (columns at natural height).
+% (0 perfect; 100 = all the stretch used; 1000000 too full), gbal = when no cut gave the right column the
+% longer one (columns at natural height): 1 the right column stretched to end with the left one
+% (\ifmilonevenright), 2 the left column the longer one; pageno = \c@page (odd: a left-hand page); gap = S,
+% X, C, D: the white beyond the band that keeping the footnote whole leaves (C, D: would have left); club = 1 when
+% the left column of a left-hand page ends with the first line of a paragraph that goes on, because the
+% column holds nothing else; nosplit = when the gap is more than \milonsplitgap because of a footnote that
+% could not go on to the next page: 1 no room for its first two lines on this page, or less than its last two
+% lines would go on to the next (\milon@splitroom; \milonsplitmin for a footnote not read line by line), 2 the columns would stretch beyond \milonmaxbadness (full, and balanced ones leave no room), 3
+% \milonsplitlongfalse, 4 the section ends with its lines (what follows would put its footnotes before the
+% rest), 5 the lines that would fill the page bring more footnotes than one split can hold, 6 it could be
+% split under the line of its mark (G) but for the club rule: that line opens a paragraph that would end
+% the left column of a left-hand page alone (\milon@splitunder); rid room = with nosplit 1 or 2, when the
+% room was the reason (\milon@splitroom): the footnote that was not split and the room it had under the
+% columns, too little for its first two lines or enough for all but its last line (else 0 0pt).
 \def\milon@report#1#2{%
   \immediate\write\milon@lay{\the\numexpr\ReadonlyShipoutCounter+1\relax\space \milon@gkind\space
-     \milon@greport\space #1 #2 \milon@ggbal}}
+     \milon@greport\space #1 #2 \milon@ggbal\space \the\c@page\space \milon@gextra}}
 \endinput

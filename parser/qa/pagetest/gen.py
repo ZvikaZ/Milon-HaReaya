@@ -250,6 +250,160 @@ def make_sweep(full, size):
     return sc
 
 
+def sc_club(d):
+    d.notes.append("the club rule (the Rav, question 5): one-line entries adding up to v lines (v = 68..86, no "
+                   "gaps), then a 5-line entry - its first line walks through the foot of the left column - and "
+                   "more entries; each variant on a fresh letter page; the 5-line entry carries a 2-line footnote "
+                   "on its first line in every other variant; the whole sweep twice, the second shifted by one "
+                   "page, so that every position comes on a left-hand (odd) and a right-hand page")
+    for shift in (0, 1):
+        if shift:
+            d.title()  # one page more: the second sweep's pages have the other parity
+            d.entry(lines=2, label="shift")
+        for v in range(68, 87):
+            d.title()
+            for _ in range(v):
+                d.entry(lines=1, gap=False, label=f"s{shift}v{v}")
+            d.entry(lines=5, gap=False, fns={0: [2]} if v % 2 else None, label=f"s{shift}v{v}-probe")
+            for n in TRAIL[:6]:
+                d.entry(lines=n, gap=False, label=f"s{shift}v{v}")
+    d.notes.append("then sections of v one-line entries (v = 0..11) and 50 three-line entries (every 4th with "
+                   "a footnote on its first line, with and without gaps): an entry starts at the foot of a "
+                   "column on about every third page, both columns, both kinds of page")
+    for v in range(12):
+        d.title()
+        for _ in range(v):
+            d.entry(lines=1, gap=False, label=f"three-v{v}")
+        for i in range(50):
+            d.entry(lines=3, gap=v % 3 == 0, fns={0: [1]} if i % 4 == 3 else None, label=f"three-v{v}")
+
+
+def make_gap(sizes):
+    def sc(d):
+        d.notes.append(f"the gap rule (the Rav, question 2): on a full page, entries adding up to v lines "
+                       f"(v = 60..92), then an entry whose 1st-line token carries a footnote of {sizes} lines: "
+                       f"near the page foot it does not fit, and the white it would leave grows and shrinks "
+                       f"with v - up to two lines keep it whole (S), more split it (C)")
+        for size in sizes:
+            for v in range(60, 93):
+                d.title()
+                d.entry(lines=2, label=f"f{size}v{v}")
+                d.newpage()
+                d.run_of_entries(v, label=f"f{size}v{v}")
+                d.entry(lines=4, fns={1: [size]}, label=f"f{size}v{v}-probe")
+                for n in TRAIL:
+                    d.entry(lines=n, label=f"f{size}v{v}")
+    return sc
+
+
+def sc_gapfine(d):
+    d.notes.append("the gap rule's threshold (the Rav, question 2): a split needs the mark line, two footnote "
+                   "lines and the least band (7pt less than the usual one), so on a page that has footnotes "
+                   "already only a white of about 31..35pt beyond the band can go either way. On a full page: v "
+                   "one-line entries, the first with a footnote of m lines (12pt a line: -2pt modulo a body "
+                   "line), k of them with the gap between entries (4.47pt) and the rest without, so the white "
+                   "moves by about 2pt; then a one-line entry with an 8-line footnote")
+    for m in (1, 2, 3):
+        for v in range(76, 87):
+            for k in range(4):
+                lab = f"m{m}v{v}k{k}"
+                d.title()
+                d.entry(lines=2, label=lab)
+                d.newpage()
+                for i in range(v):
+                    d.entry(lines=1, gap=i < k, fns={0: [m]} if i == 0 else None, label=lab)
+                d.entry(lines=1, fns={0: [8]}, gap=False, label=f"{lab}-probe")
+                for n in TRAIL:
+                    d.entry(lines=n, label=lab)
+
+
+def sc_splitlines(d):
+    d.notes.append("the split's lines (the Rav, question 2, with at least two lines of the footnote on each page): "
+                   "on a full page, v one-line entries (k of them with the gap between entries, 4.47pt, so the "
+                   "room moves by a few points), then a one-line entry with a footnote of m = 4, 5, 6 lines and "
+                   "right after it one with a one-line footnote: no cut can take more lines than the first mark's "
+                   "(the second would have to fit whole after it), so the room under the columns for the first "
+                   "footnote walks through each of its lines: from two lines and while two or more go on, it is "
+                   "split; else kept whole. Until Nov 2026 the package compared 24pt with the whole height: it "
+                   "never split a 4-line footnote")
+    for m in (4, 5, 6):
+        for v in range(70, 92):
+            for k in range(3):
+                lab = f"m{m}v{v}k{k}"
+                d.title()
+                d.entry(lines=2, label=lab)
+                d.newpage()
+                for i in range(v):
+                    d.entry(lines=1, gap=i < k, label=lab)
+                d.entry(lines=1, fns={0: [m]}, gap=False, label=f"{lab}-probe")
+                d.entry(lines=1, fns={0: [1]}, gap=False, label=f"{lab}-next")
+                for n in TRAIL[:6]:
+                    d.entry(lines=n, label=lab)
+
+
+def sc_longend(d):
+    d.notes.append("a long footnote (44, 55 and 120 lines: under, about and over a page) whose mark comes k = 0, 2, "
+                   "5, 9 lines into a fresh page, in a 2-line entry, and t = 0, 1, 3, 8, 30 lines before the section "
+                   "ends (\\mylettertitle): the page cannot hold it whole, a split with full columns would end the "
+                   "section on it (nosplit 4), so it is split under the line of its mark (G) - the book's page 197 "
+                   "of 16/11/2026 (k 4, t 22, 48 lines) kept two lines a column and 596pt of white")
+    for f in (44, 55, 120):
+        for k in (0, 2, 5, 9):
+            for t in (0, 1, 3, 8, 30):
+                lab = f"f{f}k{k}t{t}"
+                d.title()
+                d.entry(lines=2, label=lab)
+                d.newpage()
+                for i in range(k):
+                    d.entry(lines=1, label=lab)
+                d.entry(lines=2, fns={0: [f]}, label=f"{lab}-mark")
+                d.run_of_entries(t, label=lab, maxlen=3)
+    # the mark on a one-line entry, and on every line after it, to the section's end: one more line in each
+    # column brings two marks, so the cut that ends with the mark's line has the right column one line longer
+    # (\milon@underlast)
+    for f in (44, 120):
+        for k in (2, 3, 5, 8):
+            for t in (1, 3):
+                lab = f"dense-f{f}k{k}t{t}"
+                d.title()
+                d.entry(lines=2, label=lab)
+                d.newpage()
+                for i in range(k):
+                    d.entry(lines=1, label=lab)
+                d.entry(lines=1, fns={0: [f]}, label=f"{lab}-mark")
+                d.run_of_entries(t, label=lab, fn_every=1, fnsize=1, maxlen=1)
+    d.title()
+    d.entry(lines=3)
+
+
+def sc_giant_dense(d):
+    d.notes.append("the giant rule (the Rav, question 3): footnotes of 70 and 120 lines with marks close after "
+                   "them: on the long one's own line, on the next lines, and on the first lines after it - the "
+                   "lines atop a page it runs over may hold no footnote of their own")
+    for s in (70, 120):
+        d.title()
+        d.run_of_entries(20, label=f"before{s}")
+        d.entry(lines=4, fns={1: [s], 2: [1]}, label=f"giant{s}-then-mark-next-line")
+        d.entry(lines=2, fns={0: [2]}, label=f"giant{s}-mark-first-line-after")
+        d.run_of_entries(40, label=f"after{s}", fn_every=2, fnsize=1)
+        d.title()
+        d.run_of_entries(20, label=f"before{s}b")
+        d.entry(lines=6, fns={1: [s]}, label=f"giant{s}-plain")
+        d.run_of_entries(12, label=f"gap{s}b", maxlen=3)
+        d.entry(lines=3, fns={1: [2]}, label=f"giant{s}-later-mark")
+        d.run_of_entries(40, label=f"after{s}b")
+    # a footnote taller than two pages whose mark comes in mid-page, a few lines before the next mark: split
+    # under the line of its mark (G), and those lines open the next page, all of its rest; a split that fills
+    # the columns (C, D) would take them (the book's page 679 of 16/11/2026: then its next page all footnote)
+    for s in (100, 140):
+        d.title()
+        d.run_of_entries(20, label=f"mid{s}")
+        d.entry(lines=2, fns={0: [s]}, label=f"giant{s}-mid")
+        d.run_of_entries(8, label=f"mid{s}-after", maxlen=2)
+        d.entry(lines=1, fns={0: [1]}, label=f"mid{s}-next-mark")
+        d.run_of_entries(30, label=f"mid{s}-tail")
+
+
 def sc_sizes(d):
     d.notes.append("א: footnotes of 1..40 lines in order; ב: mixed sizes; ג: 3 marks on one line; "
                    "ד: a mark on each of 10 consecutive lines; ה: ~30 one-line footnotes over a page; "
@@ -462,6 +616,13 @@ SCENARIOS.update({
     "forced": (sc_forced, 61),
     "blocks": (sc_blocks, 71),
     "empty": (sc_empty, 81),
+    # the Rav's answers of 16/11/2026 (questions 2, 3, 5)
+    "club": (sc_club, 91),
+    "gap": (make_gap([6, 14, 26]), 92),
+    "giant-dense": (sc_giant_dense, 93),
+    "gapfine": (sc_gapfine, 94),
+    "longend": (sc_longend, 95),
+    "splitlines": (sc_splitlines, 96),
 })
 for s in range(1, 6):
     SCENARIOS[f"random{s}"] = (make_random(s), 1000 + s)

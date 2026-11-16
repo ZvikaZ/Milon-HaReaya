@@ -239,14 +239,21 @@ def run_all(pages: List[Page]) -> List[Finding]:
 
 # ---------------------------------------------------------------- what milonpage.sty reports itself
 def read_lay(path: Path) -> Dict[int, List[dict]]:
-    """milon.lay: page kind C F h band HR HL firstfn lastfn trials badR badL gbal. One row for each multicols
-    part of a body page that holds lines, in order (a heading in mid-page closes one and opens the next)."""
+    """milon.lay: page kind C F h band HR HL firstfn lastfn trials badR badL gbal pageno gap club nosplit rid room. One
+    row for each multicols part of a body page that holds lines, in order (a heading in mid-page closes one
+    and opens the next). gbal: no cut makes the right column the longer one - 1 it is stretched to end with
+    the left one (the Rav's answer to question 4), 2 the left one stays the longer. pageno: \\c@page (odd = a
+    left-hand page; rows before Nov 2026: the physical page - 2). club: the left column of a left-hand page
+    ends with a paragraph's first line that could not be helped (question 5)."""
     out: Dict[int, List[dict]] = collections.defaultdict(list)
     if path.exists():
         for ln in path.read_text().splitlines():
             f = ln.split()
             if f and f[0].isdigit():
-                out[int(f[0])].append(dict(kind=f[1], gbal=f[-1] == "1"))
+                new = len(f) >= 18
+                out[int(f[0])].append(dict(kind=f[1], gbal=len(f) > 13 and f[13] != "0",
+                                           pageno=int(f[14]) if new else int(f[0]) - 2,
+                                           club=new and f[16] != "0"))
     return dict(out)
 
 
@@ -254,10 +261,12 @@ KIND_REASON = {"S": "a short page (the stretch limit, or a footnote that must st
                     "questions on stretching and long footnotes)",
                "E": "the end of a section", "F": "a forced page break",
                "X": "nothing more fits (a heading kept with its footnotes)",
-               "G": "a footnote longer than a page"}
+               "G": "a footnote longer than a page",
+               "D": "a long footnote goes on to the next page (the Rav's answer to question 2), and full columns "
+                    "would stretch too much"}
 # parts set at their natural height (milonpage.sty's \milon@balance): the columns as even as a cut between
 # lines allows, the right one the longer; the widow rule can make it longer by a few lines
-NATURAL = ("E", "S", "F", "G")
+NATURAL = ("E", "S", "F", "G", "D")
 
 
 def lay_row(f: Finding, rows: List[dict], n_parts: Optional[int]) -> Optional[dict]:
@@ -277,7 +286,8 @@ def accepted(f: Finding, lay: Dict[int, List[dict]], parts: Dict[int, int] = Non
     row = lay_row(f, rows, (parts or {}).get(f.page))
     if f.rule in ("column-balance", "white-hole"):
         if row["gbal"]:
-            return "no cut makes the right column the longer one (the Rav's question)"
+            # (gbal 1: the right column stretched to end with the left one, 2: beyond \milonmaxbadness)
+            return "no cut makes the right column the longer one (the Rav's answer to question 4)"
         if row["kind"] == "G":
             return KIND_REASON["G"]
         if f.rule == "white-hole" and row["kind"] in NATURAL:

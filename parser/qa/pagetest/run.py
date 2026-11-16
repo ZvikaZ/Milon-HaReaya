@@ -2,8 +2,11 @@
 
     uv run python qa/pagetest/run.py [--lab input_tex] [--out lab/pagetest] [--only a,b] [--keep-going]
                                      [--no-ref] [--ref-template DIR] [--ref-from DIR] [--once]
-                                     [--mutate a|b|c|relax|widow] [--jobs 4] [--timeout 300] [--check-only]
-                                     [--set "\\milonsplitlongtrue" ...]
+                                     [--mutate a|b|c|relax|widow|club|clubside|gap0|gapinf|giant|evenright|
+                                               giantcols|under|underlast|giantfirst|lfound|endrest|
+                                               lines|rest1|first3|oddcut]
+                                     [--jobs 4] [--timeout 300] [--check-only]
+                                     [--set "\\milonsplitlongfalse" ...]
 
 Run from parser/. The lab (--lab: milon.tex, milonpage.sty, polythumbs.sty; default the committed ones,
 input_tex/) is first frozen to <out>_lab/, with every --set line after \\usepackage{milonpage}.
@@ -19,6 +22,9 @@ skips P8, --ref-from takes the reference builds of an earlier run: DIR/<name>/re
   c      swap the two columns in the re-contribution of round A
   relax  the template's \\milonleading without its final \\relax (the space-eating bug)
   widow  the template without \\setnowidow (proves that P7 can fail)
+  the Rav's answers of 16/11/2026: club (no club rule: P9), clubside (the rule on right-hand pages: P9),
+  gap0 / gapinf (\\milonsplitgap 0pt / 1000pt: P10), giant (no text atop a page that carries a long
+  footnote's rest: P11), evenright (the right column not stretched where gbal = 1: P3)
 Exit code 1 if any property fails. Without --keep-going it stops after the first scenario that fails.
 """
 import hashlib
@@ -59,7 +65,7 @@ def xelatex(d, runs, timeout):
 
 def clean(d):
     for f in d.glob("*"):
-        if f.is_file() and f.suffix in (".aux", ".log", ".pdf", ".lay", ".out", ".run1", ".toc", ".json") \
+        if f.is_file() and f.suffix in (".aux", ".log", ".pdf", ".lay", ".fnl", ".out", ".run1", ".toc", ".json") \
                 and f.name != "manifest.json":
             f.unlink()
 
@@ -124,6 +130,45 @@ def mutate(lab, kind, m):
         tex = swap(tex, "minus 0.1pt\\relax}", "minus 0.1pt}")
     elif kind == "widow":
         tex = swap(tex, "\n\\setnowidow\n", "\n% \\setnowidow\n")
+    # the Rav's answers of 16/11/2026
+    elif kind == "club":  # question 5: no club rule
+        sty = swap(sty, "\\ifodd\\c@page \\milon@leftpagetrue", "\\iffalse \\milon@leftpagetrue")
+    elif kind == "clubside":  # question 5 on the wrong pages (right-hand ones)
+        sty = swap(sty, "\\ifodd\\c@page \\milon@leftpagetrue", "\\ifodd\\numexpr\\c@page+1\\relax \\milon@leftpagetrue")
+    elif kind == "gap0":  # question 2: split whatever the gap
+        sty = swap(sty, "\\milonsplitgap=35pt", "\\milonsplitgap=0pt")
+    elif kind == "gapinf":  # question 2: never split
+        sty = swap(sty, "\\milonsplitgap=35pt", "\\milonsplitgap=1000pt")
+    elif kind == "giant":  # question 3: no text on a page that carries a long footnote's rest
+        sty = swap(sty, "\\ifdim\\milon@carry>\\z@ \\milon@jlimit\\milon@fnplaced", "\\ifdim\\milon@carry>\\z@ \\milon@jlimit\\m@ne")
+    elif kind == "evenright":  # question 4: the right column not stretched where gbal = 1
+        sty = swap(sty, "\\ifmilonevenright \\if1\\milon@ggbal", "\\ifmilonevenright \\iffalse")
+    elif kind == "giantcols":  # the columns atop a long footnote never have enough lines: up to a third of the page
+        sty = swap(sty, "\\ifdim\\milon@HR<\\milon@gclo \\milon@gotrue \\fi", "\\milon@gotrue")
+    elif kind == "under":  # a short page never splits its next footnote under the line of its mark
+        sty = swap(sty, "\\if0\\milon@nosplit\\else \\milon@splitunder \\fi", "\\relax")
+    elif kind == "underlast":  # ... nor with the right column one line longer, where equal ones never end there
+        sty = swap(sty, "\\ifmilon@under \\ifmilon@found\\else \\milon@underlast \\fi\\fi", "\\relax")
+    elif kind == "giantfirst":  # a footnote taller than a page split by C/D (filling the columns) before G
+        sty = swap(sty, "\\ifmilon@go \\def\\milon@undertried{1}\\milon@splitunder \\fi", "\\relax")
+    elif kind == "lines":  # the footnotes' lines never read: cut by their height (the test before Nov 2026)
+        sty = swap(sty, "\\milon@lcountedtrue \\fi\\fi\\fi", "\\fi\\fi\\fi")
+    elif kind == "rest1":  # a footnote cut where less than its last two lines go on. NOT caught, and need not
+        # be: TeX's no-widow rule in the footnote cuts it a line earlier itself, the extra white goes into the
+        # band. Whether such a split (vs a short page) is wanted is a question for the Rav (Nov 2026)
+        sty = swap(sty, "\\ifdim\\dimen@<\\csname milon@fb@\\the\\milon@jgood\\endcsname\\relax \\milon@splitoktrue",
+                   "\\ifdim\\dimen@<\\csname milon@fn@\\the\\milon@jgood\\endcsname\\relax \\milon@splitoktrue")
+    elif kind == "first3":  # a footnote cut only where three of its lines fit: refuses the two-line parts
+        sty = swap(sty, "\\ifdim\\dimen@<\\csname milon@fa@\\the\\milon@jgood\\endcsname\\relax\\else",
+                   "\\ifdim\\dimen@<\\dimexpr\\csname milon@fa@\\the\\milon@jgood\\endcsname+12pt\\relax\\else")
+    elif kind == "oddcut":  # a short page grows by a line in each column only (before Nov 2026)
+        sty = swap(sty, "  \\if S\\milon@kind\n    \\milon@oddcut\n", "  \\if S\\milon@kind\n")
+    elif kind == "lfound":  # \milon@findL's flag shared with \milon@giantcols' again (the state before Nov 2026)
+        sty = swap(sty, "\\ifmilon@Lfound \\milon@hi\\z@ \\fi", "\\ifmilon@Lfound \\milon@hi\\z@ \\milon@foundtrue \\fi")
+        sty = sty.replace("\\milon@Lfoundtrue \\milon@hLcut\\milon@mid", "\\milon@Lfoundtrue \\milon@foundtrue "
+                                                                       "\\milon@hLcut\\milon@mid")
+    elif kind == "endrest":  # a footnote rest at the end of an environment always left to LaTeX
+        sty = swap(sty, "\\ifdim\\milon@splitto>\\z@ \\gdef\\milon@gclose{2}\\fi", "\\relax")
     else:
         raise SystemExit(f"unknown mutation {kind}")
     for name, text in (("milonpage.sty", sty), ("milon.tex", tex)):

@@ -1,4 +1,4 @@
-"""Check a milonpage build against the package's promises (properties P1..P8, see README.md).
+"""Check a milonpage build against the package's promises (properties P1..P11, see README.md).
 
     uv run python qa/pagetest/check.py <build dir> [--ref <dir of the reference build>] [--max N] [--json out]
 
@@ -6,13 +6,16 @@ The build dir holds milon.pdf, milon.log, milon.lay; optional: manifest.json (wr
 content with ids - then P1/P2/P7 are exact), build.json (written by run.py: exit code, timeout),
 milon.lay.run1 (the lay file of an earlier identical run, for P6), and a reference build of the same
 content with the committed template (default <dir>/ref) for P8.
-Without a manifest (real book content) P1 is checked by footnote numbers (marks and labels) and P2/P7 are
-skipped. Exit code 1 if any property fails.
+Without a manifest (real book content) P1 is checked by footnote numbers (marks and labels) and P2/P7/P9 are
+skipped (qa/structure_oracle.py checks the Rav's Q5 rule on the book). Exit code 1 if any property fails.
+Places where the package could not keep one of the Rav's rules and says so in milon.lay are listed apart,
+"for the Rav's decision": they are not failures.
 """
 import collections
 import difflib
 import json
 import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -28,13 +31,16 @@ LEADING = 14.0
 STRETCH_MAX = 1.0  # pt per line: the package promises "a fraction of a point per line"
 E_STRETCH_MAX = 0.3  # a page set at natural height (NATURAL kinds): its lines are not stretched
 # milon.lay kinds whose columns are set at their natural height, balanced with the right column the longer:
-# E end of a section, S short page (filling it would stretch too much), F \newpage, G a split long footnote
-NATURAL = ("E", "S", "F", "G")
+# E end of a section, S short page (filling it would stretch too much), F \newpage, G a split long footnote,
+# D the last footnote going on to the next page where full columns would stretch too much
+NATURAL = ("E", "S", "F", "G", "D")
 # kinds whose columns are stretched to one height, both ending on the page's last line (C: \milonsplitlong,
 # like N with the last footnote going on to the next page)
 FULL = ("N", "C")
 # kinds that split a footnote: its rest opens the next page's footnotes
-SPLITS = ("G", "C")
+SPLITS = ("G", "C", "D")
+# kinds that split the page's last footnote because keeping it whole would leave too much white (Rav Q2)
+SPLITLAST = ("C", "D")
 PARAGRAPHS = 4.47  # \paragraphs: 4.47pt plus 1.2pt minus 0.4pt, between entries
 # \milonmaxbadness: a normal page whose columns would stretch more than this is made short (S). TeX's badness
 # is about 100 r^3 (r = stretch used / stretch available), so the package allows r up to (B/100)^(1/3).
@@ -43,11 +49,35 @@ R_MAX = (MAXBADNESS / 100) ** (1 / 3)
 # between two entries the stretchable glue is \baselineskip's 0.2 + \paragraphs' 1.2 + \parskip's 0.1
 GAP_STRETCH_MAX = 1.5 * R_MAX + 0.1  # (3.8pt at 1500) at most this much above nominal ...
 GAP_SHRINK_MAX = 0.6  # ... and below it (the shrink allows 0.4 + 0.1)
-PROPS = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]
+# The Rav's answers of 16/11/2026 (review/2026-11-16-rav-answers/answers.md), as milonpage.sty sets them:
+SPLITGAP = 35.0  # question 2: \milonsplitgap - up to two lines of white keep a long footnote whole, more split it
+GAP_TOL = 5.0  # the white measured in the PDF vs the package's own figure
+GIANT_LINES = 2  # question 3: \milongiantlines - text lines in each column atop a page of a long footnote
+GIANT_MAX_AFTER = 2 * GIANT_LINES + 3  # ... and at most this many after its mark (lines that cannot be parted)
+UNDER_ROOM = 80.0  # white on a short page that holds a footnote's line and two of its lines (P10)
+FOOT_BASELINE = 11.955  # the footnotes' line distance (\myfootnotesize 9/12, as the PDF shows it)
+SPLIT_LINES = 2  # a footnote that goes on to the next page: at least this many of its lines on each page
+FOOT_STRUT = 8.4  # the height of a footnote's first line, at least (\myfootnotesize's strut: .7 of 12pt)
+FOOT_DP = 3.6  # ... and the depth of its last line (.3 of 12pt)
+ROOM_TOL = 0.5  # pt: a short page's white that would still hold its next line (P10, check_room)
+PT = 72.27 / 72  # TeX points in a PDF point
+# milon.lay nosplit: why a footnote that left more than two lines of white could not go on to the next page
+NOSPLIT_WHY = {1: "no room for the footnote's first two lines under the columns, or less than its last two lines "
+                  "would go on",
+               2: "the columns would stretch beyond \\milonmaxbadness (full, and balanced ones leave no room)",
+               3: "\\milonsplitlongfalse",
+               4: "the section ends with its lines (what follows would put its footnotes before the rest)",
+               5: "the lines that would fill the page bring more footnotes than one split can hold",
+               6: "it could be split under the line of its mark, but that line opens a paragraph and would stand "
+                  "alone at the foot of this left-hand page (the rule of question 5)"}
+PROPS = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11"]
 NAMES = {"P1": "footnote on its mark's page, once, in order", "P2": "no body line lost/duplicated/reordered",
          "P3": "columns end together; fixed page bottom; no overfull", "P4": "small adjustment; band 27..41pt",
          "P5": "no errors, no plan warnings, terminates", "P6": "deterministic milon.lay",
-         "P7": "no widow at a column top", "P8": "line identity with the committed template"}
+         "P7": "no widow at a column top", "P8": "line identity with the committed template",
+         "P9": "no paragraph's first line alone at the foot of a left-hand page (Rav Q5)",
+         "P10": "a long footnote splits only where keeping it whole leaves > 2 lines (Rav Q2)",
+         "P11": "text atop every page of a footnote longer than a page (Rav Q3)"}
 
 
 class Result:
@@ -75,20 +105,30 @@ class Result:
 
 
 def read_lay(path):
+    """The rows of milon.lay: page kind C F h band HR HL firstfn lastfn trials badR badL gbal pageno gap club
+    nosplit rid room (until Nov 2026 the first 13, 14 or 18 fields only: then pageno = page - 2, the rest 0)."""
     rows = []
     if not path.exists():
         return rows
     for line in path.read_text(encoding="utf-8").splitlines():
         f = line.split()
-        if len(f) not in (13, 14):
+        if len(f) not in (13, 14, 18, 20):
             rows.append(dict(odd=line))
             continue
         pt = lambda s: float(s[:-2])  # noqa: E731
+        new = len(f) >= 18
         rows.append(dict(page=int(f[0]), kind=f[1], C=pt(f[2]), F=pt(f[3]), h=pt(f[4]), band=pt(f[5]),
                          HR=pt(f[6]), HL=pt(f[7]), first=int(f[8]), last=int(f[9]), trials=int(f[10]),
                          badR=int(f[11]), badL=int(f[12]),
-                         # 1: the package could not make the right column the longer one (and says so)
-                         gbal=int(f[13]) if len(f) == 14 else 0))
+                         # no cut makes the right column the longer one: 1 it is stretched to end with the
+                         # left one, 2 the left one stays the longer (the package says so)
+                         gbal=int(f[13]) if len(f) >= 14 else 0,
+                         # \c@page: odd = a left-hand page (the template: page 1 is PDF page 3)
+                         pageno=int(f[14]) if new else int(f[0]) - 2,
+                         gap=pt(f[15]) if new else None, club=int(f[16]) if new else 0,
+                         nosplit=int(f[17]) if new else 0,
+                         # nosplit 1/2 because of the room: the footnote kept whole and the room it had
+                         rid=int(f[18]) if len(f) == 20 else 0, room=pt(f[19]) if len(f) == 20 else None))
     return rows
 
 
@@ -191,7 +231,9 @@ def check_p1_p2_p7(R, pages, man, limit, lay=()):
                 pages_of[x["page"]] += 1
                 if x["area"] != "F":
                     problems.append(f"token {t} not in the footnote area (page {x['page']})")
-        if set(pages_of) != {mpage}:
+        if not pages_of:
+            problems.append("its text is not printed")
+        elif set(pages_of) != {mpage}:
             # a footnote longer than a page's room is split (the package reports the page as G): its parts on
             # consecutive pages from the mark's page on, each continuation opening its page's footnotes
             ps = sorted(pages_of)
@@ -341,6 +383,7 @@ def check_p1_marks(R, pages, limit, content=None, lay=()):
                  "without footnote; the same number twice near a page break can hide a misplacement")
 
 
+HEADING_TOP_MAX = 180.0  # a letter title that opens a page: \vspace*{0.5cm} + \subsubsection put it at ~173.6
 FN_DEPTH = 3.5  # the most a footnote block's last line goes below its baseline (\milon@fnmaxdepth)
 BAND_NOM = 34.0  # \milonbandnom: the band where LaTeX finishes the page (E)
 
@@ -402,7 +445,10 @@ def check_p3_p4(R, pages, lay, log, man):
                         if prev[0] == pid:  # two lines of one paragraph
                             if abs(g - LEADING) > STRETCH_MAX:
                                 adj.append((p.number, col, g))
-                            if kind in NATURAL and abs(g - LEADING) > E_STRETCH_MAX:
+                            # (gbal 1: the right column is stretched to end with the left one, the Rav's
+                            # answer to question 4; P4's limits apply)
+                            stretched = col == "R" and seg_row.get(ln.seg, {}).get("gbal") == 1
+                            if kind in NATURAL and abs(g - LEADING) > E_STRETCH_MAX and not stretched:
                                 e_adj.append((p.number, col, g, kind))
                         elif pid == prev[0] + 1:  # the last line of one entry, the first of the next
                             nominal = LEADING + PARAGRAPHS if man["paras"][pid].get("gap", True) else LEADING
@@ -415,17 +461,23 @@ def check_p3_p4(R, pages, lay, log, man):
             if kind not in NATURAL:
                 continue
             ends = {c: max((b.base for b in body if b.col == c and b.seg == s), default=None) for c in "RL"}
-            if ends["R"] is not None and ends["L"] is not None and ends["L"] > ends["R"] + LEADING / 2:
+            row = seg_row[s]
+            if row["gbal"] == 1 and ends["R"] is not None and ends["L"] is not None \
+                    and abs(ends["L"] - ends["R"]) > BASE_TOL:
+                # no cut makes the right column the longer one: it is stretched to end with the left one (the
+                # Rav's answer to question 4)
+                R.fail("P3", f"page {p.number} ({kind}): gbal 1, but the right column does not end with the "
+                             f"left one (R {ends['R']:.2f}, L {ends['L']:.2f})")
+            elif ends["R"] is not None and ends["L"] is not None and ends["L"] > ends["R"] + LEADING / 2:
                 msg = (f"page {p.number} ({kind}): the left column ends {ends['L'] - ends['R']:.1f}pt "
                        f"below the right one (R {ends['R']:.2f}, L {ends['L']:.2f})")
-                row = seg_row[s]
                 if row["gbal"] and could_hold_all(row):
                     R.fail("P3", msg + " - reported as having no such cut, but the right column could hold "
                                        "all the lines")
-                elif row["gbal"]:
-                    # the package found no cut with the right column the longer (the right column's next
-                    # lines cannot be parted and do not fit): reported, for the Rav
-                    R.decide("P3", msg + " - no such cut, reported by the package")
+                elif row["gbal"] == 2:
+                    # no cut with the right column the longer (its next lines cannot be parted and do not
+                    # fit), and stretching it to the left one's end is beyond \milonmaxbadness: for the Rav
+                    R.decide("P3", msg + " - no such cut, and the right column cannot stretch that far")
                 else:
                     R.fail("P3", msg)
             if ends["R"] is None and ends["L"] is not None:
@@ -452,6 +504,14 @@ def check_p3_p4(R, pages, lay, log, man):
                 and any(ln.area == "B" and ln.seg == 0 for ln in nxt.lines)):
             R.fail("P3", f"page {p.number}: the heading {p.headings[-1].visual[:20]!r} is alone at the bottom of "
                          f"the page (its lines begin on the next page)")
+        # a heading that opens a page without footnotes stands at the page's top: the white of a short page goes
+        # below its columns. (Synthetic content only: there every heading that opens a page is a letter title;
+        # until Nov 2026 such a page stretched the glue above it, and the heading came down to mid-page. With
+        # footnotes \flushbottom takes a few points of the heading's glue to bring them down: as ever.)
+        if man and p.headings and p.rule_y is None and not any(ln.area == "B" and ln.seg == 0 for ln in p.lines) \
+                and p.headings[0].base > HEADING_TOP_MAX:
+            R.fail("P3", f"page {p.number} ({last['kind']}): the heading that opens the page stands at "
+                         f"{p.headings[0].base:.1f}, not at the top (at most {HEADING_TOP_MAX})")
         if last["kind"] == "E":
             continue  # LaTeX finishes the page: what follows the section decides its bottom
         seg = max((b.seg for b in body), default=0)
@@ -517,6 +577,408 @@ def check_p3_p4(R, pages, lay, log, man):
         R.note("P4", "line and entry spacing not checked (needs a manifest)")
     elif "gap" not in man["paras"][0]:
         R.note("P4", "manifest without 'gap': every entry assumed to follow \\paragraphs (regenerate with gen.py)")
+
+
+def first_lines(byn, page, n=3):
+    """The first n body lines after page `page`: the right column of the next page that holds lines, in its
+    first part (None: there are none, or a heading comes first - what came before it ended there)."""
+    q = page + 1
+    while q in byn and not any(ln.area == "B" for ln in byn[q].lines) and not byn[q].headings:
+        q += 1  # a page of footnotes only
+    p = byn.get(q)
+    if p is None:
+        return None
+    body = [ln for ln in p.lines if ln.area == "B"]
+    if not body or (p.headings and min(b.seg for b in body) > 0):
+        return None
+    seg = min(b.seg for b in body)
+    return sorted([b for b in body if b.seg == seg and b.col == "R"], key=lambda b: b.base)[:n]
+
+
+def page_white(p):
+    """The white above the footnote rule: from the last body line of the page's last part to the rule."""
+    body = [ln for ln in p.lines if ln.area == "B"]
+    if p.rule_y is None or not body:
+        return None
+    seg = max(b.seg for b in body)
+    return p.rule_y - max(b.base for b in body if b.seg == seg)
+
+
+def check_p9(R, pages, man, lay):
+    """The Rav's answer to question 5: no paragraph's first line alone at the foot of the left column of a
+    left-hand (odd-numbered) page, where the reader turns the leaf; at the foot of a right column or of a
+    right-hand page it may stand. Where the package says the left column holds nothing else (milon.lay club 1)
+    the page is listed for the Rav."""
+    found, _ = token_positions(pages)
+    occ = collections.defaultdict(list)
+    for f in found:
+        occ[f["tok"]].append(f)
+    rows = page_rows(lay)
+    ends = {}  # (page, seg, col) -> the column's last baseline
+    for f in found:
+        if f["area"] == "B":
+            k = (f["page"], f["seg"], f["col"])
+            ends[k] = max(ends.get(k, -1e9), f["base"])
+    counts = collections.Counter()
+    for para in man["paras"]:
+        a, b = occ.get(para["tokens"][0]), occ.get(para["tokens"][-1])
+        if not a or not b or len(a) != 1 or len(b) != 1:
+            continue
+        a, b = a[0], b[0]
+        here = (a["page"], a["seg"], a["col"])
+        if a["area"] != "B" or here == (b["page"], b["seg"], b["col"]) or abs(a["base"] - ends[here]) > 1.0:
+            continue  # the paragraph is within one column, or its first line is not the column's last
+        if a["col"] == "R":
+            counts["right column"] += 1
+            continue
+        rs = rows.get(a["page"], [])
+        pageno = rs[-1]["pageno"] if rs else a["page"] - 2
+        if pageno % 2 == 0:
+            counts["left column, right-hand page"] += 1
+            continue
+        counts["left column, left-hand page"] += 1
+        msg = (f"page {a['page']} (number {pageno}, a left-hand page): the first line of paragraph "
+               f"{para['tokens'][0]} ({para['label']}) alone at the foot of the left column")
+        if rs and rs[-1]["club"]:
+            R.decide("P9", msg + " - the column holds nothing else, says the package")
+        else:
+            R.fail("P9", msg)
+    R.note("P9", f"first lines alone at a column foot: {dict(counts) or 'none'}")
+
+
+def check_p10(R, pages, lay):
+    """The Rav's answer to question 2: a long footnote that does not fit stays whole (the page short) when the
+    white this leaves beyond the usual band is up to two lines (SPLITGAP: two and a half), and goes on to the
+    next page (C, D) when it is more. C/D pages: by the package's figure (what keeping it whole would have left).
+    S pages: by the white measured in the PDF (the rule's distance from the last line, less the constant that
+    an N page shows between it and its band), which must also agree with the package's figure. A big gap that
+    is not split: listed for the Rav when the package says no split was possible (nosplit, NOSPLIT_WHY); a
+    failure when the next page opens with a footnote mark (the line that went on with its footnote), and also
+    despite a nosplit when that page splits the footnote anyway (G) and this page has room for the mark's line
+    and two lines of it (UNDER_ROOM): the split belongs here, under the line of its mark - unless only the club
+    rule forbids it (nosplit 6)."""
+    rows = page_rows(lay)
+    byn = {p.number: p for p in pages}
+    offs = []
+    for p in pages:
+        rs = rows.get(p.number, [])
+        w = page_white(p)
+        if len(rs) == 1 and rs[0]["kind"] == "N" and rs[0]["F"] > 0 and w is not None:
+            offs.append(w - rs[0]["band"])
+    k = statistics.median(offs) if offs else None
+    if k is not None:
+        R.note("P10", f"the rule stands {k:.2f}pt off the band on N pages (median of {len(offs)}, spread "
+                      f"{max(offs) - min(offs):.2f}pt)")
+    n_c = n_s = 0
+    for p in pages:
+        rs = rows.get(p.number)
+        if not rs:
+            continue
+        r = rs[-1]
+        if r["kind"] in SPLITLAST:
+            n_c += 1
+            if r["gap"] is None:
+                R.fail("P10", f"page {p.number} ({r['kind']}): milon.lay has no gap (the package before Nov 2026)")
+            elif r["gap"] <= SPLITGAP:
+                R.fail("P10", f"page {p.number} ({r['kind']}): the footnote goes on to the next page, but keeping "
+                              f"it whole would leave only {r['gap']:.1f}pt of white (whole up to {SPLITGAP}pt)")
+            continue
+        if r["kind"] not in ("S", "X"):
+            continue
+        n_s += 1
+        gap, how = r["gap"], "the package's figure"
+        body = [ln for ln in p.lines if ln.area == "B"]
+        if r["kind"] == "S" and body:
+            last = max(b.base for b in body if b.seg == max(x.seg for x in body))
+            if r["F"] > 0 and k is not None and page_white(p) is not None:
+                gap, how = page_white(p) - k - BAND_NOM, "measured"
+            elif r["F"] == 0 and not p.foot():
+                # no footnotes (the long one went on with its line): the white down to the page bottom
+                gap, how = TEXT_BOTTOM - last, "measured"
+            if how == "measured" and r["gap"] is not None and abs(gap - r["gap"]) > GAP_TOL:
+                R.fail("P10", f"page {p.number} (S): {gap:.1f}pt of white beyond the band in the PDF, the package "
+                              f"says {r['gap']:.1f}pt")
+        if gap is None or gap <= SPLITGAP + (GAP_TOL if how == "measured" else 0):
+            continue
+        first = first_lines(byn, p.number)
+        cause = bool(first) and any(ln.marks for ln in first)
+        msg = f"page {p.number} ({r['kind']}): {gap:.1f}pt of white beyond the band ({how})"
+        if cause and gap > UNDER_ROOM and r["nosplit"] != 6 and \
+                any(x["kind"] == "G" for x in rows.get(p.number + 1, [])):
+            # the next page splits the footnote of its first lines anyway: the split belongs here, under the line
+            # of its mark (\milon@splitunder; nosplit 6: but for the club rule, for the Rav). Until Nov 2026: the
+            # book's page 197, two lines a column and 596pt
+            R.fail("P10", msg + ", and the next page opens with the footnote's mark and splits it (G): it should "
+                                "be split here, under that line")
+            continue
+        if r["nosplit"]:
+            why = NOSPLIT_WHY.get(r["nosplit"], f"nosplit {r['nosplit']}")
+            R.decide("P10", msg + f" - the footnote could not go on to the next page: {why}, says the package")
+        elif cause:
+            R.fail("P10", msg + ", more than two lines, and the next page opens with a footnote mark: the "
+                                "footnote should have gone on to the next page")
+        else:
+            R.note("P10", f"p{p.number}: " + msg + ", not because of a footnote")
+    R.note("P10", f"{n_c} pages with a footnote going on to the next (C/D), {n_s} short (S/X)")
+
+
+def check_room(R, pages, lay, man):
+    """Part of P10: a short page (S) holds every line that fits. The white it leaves beyond the band (the
+    package's figure, which P10 checks against the PDF) must be less than what its next line takes: a line in
+    the right column (the columns even: the right one a line longer, as \\milon@oddcut sets it; the right one
+    a line longer already: none), its footnotes and the least band. Not where that line may not end the page:
+    the last but one of its paragraph (its last would open the next page alone, a widow), or a paragraph's first
+    line on a left-hand page (the club rule, question 5); nor where an entry's gap (\\paragraphs) moves with the
+    lines (not modelled: counted). Until Nov 2026 the package grew a page by a line in each column only, and a
+    page stayed short with room for the next line: qa/pagetest splitlines, four lines of white."""
+    if not man:
+        return
+    rows = page_rows(lay)
+    byn = {p.number: p for p in pages}
+    found, _ = token_positions(pages)
+    where = {}
+    for f in found:
+        if f["area"] == "B":
+            where.setdefault(f["tok"], (f["page"], f["seg"], f["col"], round(f["base"], 1)))
+    para_of, lines_of = {}, {}
+    for i, para in enumerate(man["paras"]):
+        keys = []
+        for t in para["tokens"]:
+            para_of[t] = i
+            k = where.get(t)
+            if k and (not keys or keys[-1] != k):
+                keys.append(k)
+        lines_of[i] = keys
+    fn_at = collections.defaultdict(list)
+    for fn in man["footnotes"]:
+        fn_at[fn["anchor"]].append(fn["lines"])
+
+    def place(ln):
+        """(paragraph, its line number from 0, its lines, the line's tokens) or None"""
+        toks = [t for t, _, _ in ln.tokens()[0]]
+        ps = {para_of[t] for t in toks if t in para_of}
+        key = (ln.page, ln.seg, ln.col, round(ln.base, 1))
+        if len(ps) != 1:
+            return None
+        i = ps.pop()
+        return (i, lines_of[i].index(key), len(lines_of[i]), toks) if key in lines_of[i] else None
+
+    def gapped(pl):
+        return pl[1] == 0 and man["paras"][pl[0]].get("gap", True)
+
+    n_ok = n_skip = 0
+    for p in pages:
+        rs = rows.get(p.number)
+        if not rs or rs[-1]["kind"] != "S" or rs[-1]["gap"] is None:
+            continue
+        r = rs[-1]
+        first = first_lines(byn, p.number, 1)
+        body = [ln for ln in p.lines if ln.area == "B"]
+        if not first or not body:
+            continue
+        seg = max(b.seg for b in body)
+        left = sorted([b for b in body if b.seg == seg and b.col == "L"], key=lambda b: b.base)
+        x = place(first[0])
+        tops = [place(b) for b in left[:2]]
+        if x is None or None in tops or len(tops) < 2:
+            n_skip += 1
+            continue
+        i, k, n, toks = x
+        if (n >= 2 and k == n - 2) or (k == 0 and n >= 2 and r["pageno"] % 2 == 1):
+            continue  # a widow, or the club rule: that line may not end the page
+        sizes = [s for t in toks for s in fn_at.get(t, [])]
+        if gapped(x) or any(gapped(t) for t in tops) or None in sizes:
+            n_skip += 1
+            continue
+        if abs(r["HR"] - r["HL"]) < 1.0:
+            dh = LEADING  # the left column's first line goes to the right one
+        elif abs(r["HR"] - r["HL"] - LEADING) < 1.0:
+            dh = 0.0  # the left column takes it
+        else:
+            n_skip += 1
+            continue
+        fn = sum(sizes) * FOOT_BASELINE * PT
+        if not fn:
+            need = dh
+        elif r["F"] == 0:
+            need = dh + fn - FOOT_DP + BAND_MIN  # (the package's gap has no band then)
+        else:
+            need = dh + fn + BAND_MIN - BAND_NOM
+        n_ok += 1
+        if r["gap"] - need > ROOM_TOL:
+            R.fail("P10", f"page {p.number} (S): {r['gap']:.1f}pt of white beyond the band, and its next line "
+                          f"(page {first[0].page}, line {k + 1} of {n} of entry {man['paras'][i]['label']}"
+                          + (f", footnotes of {sizes} lines" if sizes else "") + f") takes {need:.1f}pt: it fits "
+                          f"(the right column a line longer)")
+    R.note("P10", f"{n_ok} short pages: their next line does not fit" +
+           (f" ({n_skip} not checked: an entry's gap or an odd shape)" if n_skip else ""))
+
+
+def check_fnl(R, pages, lay, d, synthetic=False):
+    """Part of P10: a footnote goes on to the next page only with at least SPLIT_LINES of its lines on each
+    page, and the package reads its lines right. From the PDF: a footnote opens at the line with its number
+    (pdftext.label_of); lines above the first such line continue a footnote from the page before. From
+    milon.fnl (the package, when it makes each footnote): id, lines, fa (the room its first two lines take),
+    fb (the room from which less than its last two lines go on). Every footnote printed whole on one page is
+    compared with it: the same number of lines, and fb - fa = the distance from its second baseline to its
+    line before last (the page's footnotes are matched to the ids of milon.lay's first..last; a page where the
+    count differs is skipped). Until Nov 2026 the package cut by \\milonsplitmin (24pt) against the whole
+    height, which refused cuts that leave exactly two lines."""
+    rows = page_rows(lay)
+    feet = {}
+    for p in pages:
+        foot = sorted(p.foot(), key=lambda ln: ln.base)
+        starts = [i for i, ln in enumerate(foot) if pdftext.label_of(ln) is not None]
+        feet[p.number] = (foot, starts)
+    # at least two lines of a footnote that goes on, on each page
+    for p in pages:
+        foot, starts = feet[p.number]
+        nxt = feet.get(p.number + 1)
+        if not nxt:
+            continue
+        nfoot, nstarts = nxt
+        carried = nstarts[0] if nstarts else len(nfoot)
+        if not carried:
+            continue
+        part = len(foot) - starts[-1] if starts else len(foot)
+        if 0 < part < SPLIT_LINES:
+            R.fail("P10", f"page {p.number}: a footnote goes on to the next page with only {part} line(s) here")
+        if nstarts and carried < SPLIT_LINES:
+            R.fail("P10", f"page {p.number + 1}: only {carried} line(s) of the footnote from page {p.number}")
+    fnl = d / "milon.fnl"
+    if not fnl.exists():
+        R.note("P10", "no milon.fnl (the package before Nov 2026): the footnotes' lines not compared")
+        return
+    got = {}
+    for line in fnl.read_text(encoding="utf-8").splitlines():
+        f = line.split()
+        if len(f) == 4:
+            got[int(f[0])] = (int(f[1]), float(f[2][:-2]), float(f[3][:-2]))
+    guess = sum(1 for v in got.values() if v[0] == 0)
+    if guess:
+        # (a synthetic footnote holds nothing that could stop the reading; the book's may: noted)
+        (R.fail if synthetic else R.note)("P10", f"{guess} footnotes the package could not read line by line "
+                                                 f"(cut by their height)")
+    n_cmp = n_skip = 0
+    whole = {}  # id -> the baselines of a footnote printed whole on one page
+    for p in pages:
+        foot, starts = feet[p.number]
+        ids = [i for r in rows.get(p.number, []) for i in range(r["first"], r["last"] + 1)]
+        if not starts:
+            continue
+        if len(starts) != len(ids):
+            n_skip += 1
+            continue
+        nxt = feet.get(p.number + 1)
+        goes_on = bool(nxt) and bool(nxt[0]) and (not nxt[1] or nxt[1][0] > 0)
+        for k, s in enumerate(starts):
+            e = starts[k + 1] if k + 1 < len(starts) else len(foot)
+            if k + 1 == len(starts) and goes_on:
+                continue  # it goes on to the next page
+            fid, lines = ids[k], foot[s:e]
+            whole[fid] = [ln.base for ln in lines]
+            if fid not in got or got[fid][0] == 0:
+                continue
+            n, fa, fb = got[fid]
+            n_cmp += 1
+            if n != len(lines):
+                R.fail("P10", f"page {p.number}: footnote id {fid} has {len(lines)} lines, the package read {n}")
+            elif n >= 4:
+                printed = (lines[n - 2].base - lines[1].base) * 72.27 / 72
+                if abs((fb - fa) - printed) > 0.1:
+                    R.fail("P10", f"page {p.number}: footnote id {fid}: the package puts its line before last "
+                                  f"{fb - fa:.2f}pt below its second, the PDF {printed:.2f}pt")
+    R.note("P10", f"the lines of {n_cmp} whole footnotes compared with the package's reading"
+                  + (f" ({n_skip} pages skipped: numbers not matched)" if n_skip else ""))
+    # a footnote kept whole for want of room (nosplit 1/2, milon.lay rid room): the room must hold less than its
+    # first SPLIT_LINES lines, or all but less than SPLIT_LINES - by its lines in the PDF (it is printed whole
+    # on a later page), from a first line FOOT_STRUT high (or as the package read it)
+    n_ref = n_unk = 0
+    for p in pages:
+        for r in rows.get(p.number, []):
+            if not r.get("rid") or r["nosplit"] not in (1, 2):
+                continue
+            base = whole.get(r["rid"])
+            if base is None:
+                n_unk += 1
+                continue
+            n_ref += 1
+            n = len(base)
+            if n < 2 * SPLIT_LINES:
+                continue
+            g = got.get(r["rid"])
+            ht1 = g[1] - (base[1] - base[0]) * PT if g and g[0] else FOOT_STRUT
+            lo = ht1 + (base[SPLIT_LINES - 1] - base[0]) * PT
+            hi = ht1 + (base[n - SPLIT_LINES] - base[0]) * PT
+            if lo + 0.05 <= r["room"] < hi - 0.05:
+                R.fail("P10", f"page {p.number}: footnote id {r['rid']} ({n} lines) kept whole (nosplit "
+                              f"{r['nosplit']}), but the room under the columns, {r['room']:.1f}pt, holds its first "
+                              f"{SPLIT_LINES} lines ({lo:.1f}pt) and leaves {SPLIT_LINES} or more for the next page "
+                              f"(less than {hi:.1f}pt): the Rav's rule 2 splits it")
+    if n_ref or n_unk:
+        R.note("P10", f"{n_ref} footnotes kept whole for want of room checked against their lines"
+                      + (f" ({n_unk} not printed whole: not checked)" if n_unk else ""))
+
+
+def check_p11(R, pages, lay):
+    """The Rav's answer to question 3: every page of a footnote longer than a page (G) opens with text lines,
+    at least GIANT_LINES in each column (his note on page 682: no column of a single line). Fewer only where
+    the next line holds a footnote mark of its own (its footnote would come after the long one's rest, on the
+    next page: listed for the Rav) or the section ends."""
+    rows = page_rows(lay)
+    byn = {p.number: p for p in pages}
+    n = 0
+    for p in pages:
+        if not any(r["kind"] == "G" for r in rows.get(p.number, [])):
+            continue
+        n += 1
+        body = [ln for ln in p.lines if ln.area == "B"]
+        seg = max((b.seg for b in body), default=0)
+        cnt = {c: sum(1 for b in body if b.col == c and b.seg == seg) for c in "RL"}
+        # no more text above it than the rule needs: the lines after the long footnote's mark (the page's last
+        # mark: the lines atop may hold none after it), or all of them on a page that carries its rest. Until
+        # Nov 2026 the package took the columns up to a third of the page (the book's page 198: 23 lines)
+        order = [b for c in "RL" for b in body if b.col == c and b.seg == seg]
+        marked = [i for i, b in enumerate(order) if b.marks]
+        after = len(order) - 1 - marked[-1] if marked else len(order)
+        if after > GIANT_MAX_AFTER:
+            where = "after the long footnote's mark" if marked else "atop the rest of the long footnote"
+            R.fail("P11", f"page {p.number} (G): {after} lines {where} (at most {GIANT_MAX_AFTER}: {GIANT_LINES} a "
+                          f"column and what cannot be parted) - the footnote should start higher")
+        if cnt["R"] >= GIANT_LINES and cnt["L"] >= GIANT_LINES:
+            continue
+        first = first_lines(byn, p.number, 1)
+        msg = (f"page {p.number} (G): {cnt['R']} line(s) in the right column and {cnt['L']} in the left above "
+               f"the long footnote (at least {GIANT_LINES} each)")
+        # a page of the rest of a footnote taller than a page's room (no mark): did the page before split it
+        # filling its columns (C, D) with lines after its mark? They were this page's text (until Nov 2026: the
+        # book's page 679, D, 9 lines, and 680 all footnote). Its height: its lines on that page (from the line
+        # with its number) and the rest the package carried (the row's F). A shorter footnote's rest alone on a
+        # page is the case below: the next line's footnote does not fit after it
+        prev = byn.get(p.number - 1)
+        prow = (rows.get(p.number - 1) or [{}])[-1]
+        if not marked and prev is not None and prow.get("kind") in SPLITLAST:
+            pfoot = prev.foot()
+            starts = [i for i, ln in enumerate(pfoot) if pdftext.label_of(ln) is not None]
+            part = len(pfoot) - starts[-1] if starts else 0
+            r0 = rows[p.number][-1]
+            tall = part * FOOT_BASELINE + r0["F"] > r0["C"] - BAND_MIN
+            pb = [ln for ln in prev.lines if ln.area == "B"]
+            pseg = max((b.seg for b in pb), default=0)
+            porder = [b for c in "RL" for b in pb if b.col == c and b.seg == pseg]
+            pm = [i for i, b in enumerate(porder) if b.marks]
+            pafter = len(porder) - 1 - pm[-1] if pm else 0
+            if pafter and tall:
+                R.fail("P11", msg + f" - page {p.number - 1} ({prow['kind']}) split the long footnote filling its "
+                                    f"columns with {pafter} lines after its mark: they belong atop this page (G)")
+                continue
+        if not first:
+            R.note("P11", f"p{p.number}: " + msg + " - the section ends")
+        elif first[0].marks:
+            R.decide("P11", msg + " - the next line holds a footnote mark of its own")
+        else:
+            R.fail("P11", msg)
+    R.note("P11", f"{n} pages of a long footnote")
 
 
 def check_p5(R, d, log):
@@ -606,6 +1068,14 @@ def check(d, ref=None, limit=12):
     check_p3_p4(R, pages, lay, log, man)
     check_p6(R, d)
     check_p8(R, d, ref)
+    if man:
+        check_p9(R, pages, man, lay)
+    else:
+        R.skip("P9", "no manifest (real content)")
+    check_p10(R, pages, lay)
+    check_room(R, pages, lay, man)
+    check_fnl(R, pages, lay, d, synthetic=bool(man))
+    check_p11(R, pages, lay)
     return R
 
 

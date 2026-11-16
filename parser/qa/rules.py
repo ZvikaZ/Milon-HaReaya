@@ -227,8 +227,7 @@ def meuyan_centered(pages: List[Page]) -> List[Finding]:
 # could not tell a sub-entry from a headword and gave hundreds of false findings; removed Nov 2026.)
 ALL_RULES = [xref_not_bold, footnote_same_page, column_balance, white_hole, page_hole, spacing, makaf_runs,
              meuyan_centered]
-# (a headword's size in mid-paragraph is checked by qa/structure_oracle.py: where a paragraph starts can't be
-# seen in the PDF when the line above happens to end full)
+# (11pt bold in mid-paragraph prints as in Word, the Rav's answer of 16/11/2026: qa/word_oracle.py checks it)
 
 
 def run_all(pages: List[Page]) -> List[Finding]:

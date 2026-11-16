@@ -205,6 +205,7 @@
 \newcommand\mynormalsize{\fontsize{10}{14}\selectfont\milonleading}
 \newcommand\mysmall{\fontsize{9}{14}\selectfont\milonleading}
 \newcommand\mytiny{\fontsize{8}{14}\selectfont\milonleading}
+\newcommand\myscriptsize{\fontsize{7}{14}\selectfont\milonleading}         % 7pt: only the [...] passages of תשנז
 \newcommand\myfootnotesize{\fontsize{9}{12}\selectfont}
 
 \usepackage{xstring}
@@ -378,6 +379,12 @@
 \newcommand{\צהגדרהמודגשת}[1]{\textbf{{\mysmall #1}}}
 \newcommand{\צהגדרה}[1]{{\mysmall #1}}
 \newcommand{\צמקור}[1]{{\mytiny #1}}
+
+% as in Word, the Rav's answers of 16/11/2026 (questions 6, 8, 9; until then 10pt bold, 9pt bold, 8pt):
+% 11pt bold that isn't a headword (a phrase in mid-text, or a line of its own like "הגדרות מבוא:"), 8pt bold, 7pt
+\newcommand{\מודגשגדול}[1]{\textbf{{\mylarge #1}}}
+\newcommand{\צצמשנה}[1]{\textbf{{\mytiny #1}}}
+\newcommand{\צצמקור}[1]{{\myscriptsize #1}}
 
 
 \newcommand{\תערך}[1]{\texttt{\ערך{#1}}}

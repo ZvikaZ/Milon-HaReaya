@@ -98,10 +98,13 @@ class LatexProcessor:
                 "fake_sub-subject_normal",
         ):
             return "משנה"
+        elif type == "fake_subject_normal":
+            # 11pt bold in Word that isn't a headword (a phrase in mid-text, or a line of its own like "הגדרות
+            # מבוא:"): 11pt bold as in Word (the Rav's answer, 16/11/2026; until then 10pt bold, \הגדרהמודגשת)
+            return "מודגשגדול"
         elif type in (
                 "fake_subject_small",
                 "fake_subject_small_normal",
-                "fake_subject_normal",
                 "bold_definition_normal"
         ):
             return "הגדרהמודגשת"
@@ -117,6 +120,14 @@ class LatexProcessor:
             return "צהגדרה"
         elif type == "source_small":
             return "צמקור"
+        elif type in ("sub-subject_tiny", "fake_sub-subject_tiny"):
+            return "צצמשנה"  # 8pt bold, as in Word (the Rav's answer, 16/11/2026; was 9pt bold)
+        elif type == "source_tiny":
+            return "צצמקור"  # 7pt, as in Word (the Rav's answer, 16/11/2026; was 8pt)
+        elif type == "stam_letter":
+            # a letter Word sets in Stam on its own, in section אותיות: "(ם)" after מ"ם סתומה. In Stam like a
+            # headword's first letter (until Nov 2026 in Times, by its size and weight)
+            return "stamletter"
         elif type == "subject_light":
             return "תערך"
         elif type == "sub-subject_light":

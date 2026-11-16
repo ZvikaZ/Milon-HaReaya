@@ -18,8 +18,9 @@ The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verif
     page cutting    qa/pagetest/check.py tex: footnotes on their mark's page, even columns, no widows, ... (P2, P6,
                     P7 and P8 are skipped on the book: they need the synthetic scenarios of --pagetest)
     layout rules    qa/rules.py tex: the rules distilled from the Rav's notes
-    line breaks     qa/structure_oracle.py: line breaks, blank lines, widows, headword size, against the DOCX
+    line breaks     qa/structure_oracle.py: line breaks, blank lines, widows (and in the footnotes), against the DOCX
     page numbers    qa/header_sides.py: the page number and the thumb on the outer edge
+    word look       qa/word_oracle.py: every word's font, size and weight against Word
     footnote bold   qa/word_oracle.py --footnotes: the footnotes' weight against Word
 """
 import argparse
@@ -127,6 +128,7 @@ def main(argv=None) -> int:
 
     checks = [  # the longest first
         Step("line breaks", [py, "qa/structure_oracle.py", "--percent", pct], last_line(r"findings")),
+        Step("word look", [py, "qa/word_oracle.py", "--percent", pct], last_line(r"^\d+ deviations")),
         Step("footnote bold", [py, "qa/word_oracle.py", "--footnotes"], last_line(r"footnote phrases")),
         Step("lost text", [py, "qa/check_content.py", DOCX, "debug.json", pct], last_line(r"DOCX paragraphs")),
         Step("page cutting", [py, "qa/pagetest/check.py", "tex"], page_cutting),

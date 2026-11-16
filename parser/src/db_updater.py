@@ -36,8 +36,19 @@ def upload(collection, docs):
     print(result)
 
 
+# types the print has (Nov 2026: 8pt bold and 7pt as in Word, the Rav's answers) and the website doesn't know: the
+# site gets the type it showed them as before
+WEB_TYPE = {"sub-subject_tiny": "sub-subject_small", "fake_sub-subject_tiny": "fake_sub-subject_small",
+            "source_tiny": "source_small", "stam_letter": "fake_sub-subject_normal"}
+
+
+def web_types(page):
+    page["items"] = [(WEB_TYPE.get(t, t), x) for t, x in page["items"]]
+    return page
+
+
 def adapt_and_upload(pages):
-    pages = [sectionize_in_pages(page) for page in pages]
+    pages = [sectionize_in_pages(web_types(page)) for page in pages]
     sections = [section for page in pages for section in page['sections']]
     sections = [prepare_search(section) for section in sections]
 

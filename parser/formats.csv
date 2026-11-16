@@ -11,13 +11,13 @@ sub-subject_normal,*,12,1,0,"as the legacy parser typed it (תלמודה של ח
 subject_normal,*,11,1,0,headword
 sub-subject_normal,*,10,1,0,sub-headword / bold phrase (analyze_and_fix decides real/fake)
 sub-subject_small,*,9,1,0,"רצי""ה sub-headword"
-sub-subject_small,*,8,1,0,
+sub-subject_tiny,*,8,1,0,"8pt bold (נספחות): printed 8pt bold as in Word, the Rav's answer 16/11/2026 (was sub-subject_small, 9B)"
 definition_normal,*,12,0,0,odd sizes in Word are set as body text
 definition_normal,*,11,0,0,
 definition_normal,*,10,0,0,body text
 definition_small,*,9,0,0,"רצי""ה text (and sources: analyze_and_fix splits [...] out)"
 source_small,*,8,0,0,"רצי""ה source"
-source_small,*,7,0,0,
+source_tiny,*,7,0,0,"7pt ([...] passages on page תשנז): printed 7pt as in Word, the Rav's answer 16/11/2026 (was source_small, 8pt)"
 subject_light,Miriam,10,1,0,"headword (only in dict_check.docx)"
 subject_light,Miriam,9,1,0,"תלמידים headword (Miriam)"
 sub-subject_light,Miriam,8,1,0,

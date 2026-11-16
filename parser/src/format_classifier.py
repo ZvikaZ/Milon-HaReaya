@@ -10,6 +10,10 @@ headwords, sources in [...], circles), plus one rule here:
 
   רצי"ה headword: a bold phrase smaller than 11pt at the start of a line, whose following text is
   9pt regular (רצי"ה text), is a headword of רצי"ה material -> subject_small (printed as a headword).
+
+And a letter in a Stam font (section אותיות) is either the first letter of the word after it, a
+headword (דל"ת: "ד" in Stam, "ל"ת" 11pt bold), and takes that word's type, or a letter of its own
+("(ם)") -> stam_letter.
 """
 import csv
 import logging
@@ -26,6 +30,8 @@ OPENERS = re.compile(r"[\[(<]")
 GLUE = re.compile(r"[ \t,\"'°־״׳]*")  # what may sit inside a phrase without splitting it (not a dash)
 FALSE = {"0", "false", "off", "none"}
 FOOTNOTE_REFERENCE_STYLES = {"a3", "FootnoteReference"}
+STAM = "Stam"  # a Stam font (Guttman Stam): the letters of section אותיות
+WORD_GOES_ON = re.compile(r"[\"'״׳]?[א-ת]")  # a run that continues the word before it (ה + "א)
 DEFAULT_SIZE = 10.0  # Word's size when no level of the style hierarchy sets szCs
 
 Format = Tuple[str, float, bool]  # (font, size in pt, bold) as Word shows it for Hebrew text
@@ -157,6 +163,8 @@ class FormatClassifier:
             text = run.text
             if _rstyle(run) in FOOTNOTE_REFERENCE_STYLES:
                 kinds.append("FootnoteReference")
+            elif STAM in fmt[0] and HEB.search(text):
+                kinds.append("stam_letter")  # see _stam()
             elif prev is not None and NIKUD_ONLY.fullmatch(text):
                 kinds.append(kinds[prev])  # a vowel point drawn on the previous run's letter
             elif (in_source and prev is not None and not HEB.search(text) and text.strip()
@@ -172,9 +180,27 @@ class FormatClassifier:
                 prev = k
             if "[" in text or "]" in text:
                 in_source = text.rfind("[") > text.rfind("]")
+        self._stam(runs, kinds)
         self._sandwiched(runs, kinds)
         self._rzia_headword(runs, fmts, kinds)
         return kinds
+
+    @staticmethod
+    def _stam(runs, kinds) -> None:
+        """A Stam letter that opens the word after it is part of that word: in section אותיות the DOCX sets a
+        headword's first letter in Guttman Stam ("ד" 11pt, "ל"ת" 11pt bold), and the letter takes the
+        headword's type, so the headword stays whole and texer gives it its Stam letter (\\stamletter) like
+        every headword of the section. Until Nov 2026 a Stam letter was typed by its size and weight: an 11pt
+        regular one became text, and 24 of the 27 letter headwords (from דל"ת on) printed a plain 10pt letter
+        and the rest of the headword as bold text. A Stam letter on its own ("(ם)") stays stam_letter."""
+        for k in range(len(runs) - 1, -1, -1):  # from the end: a Stam letter before another takes its new type
+            if kinds[k] != "stam_letter":
+                continue
+            nxt = next((j for j in range(k + 1, len(runs)) if runs[j].text), None)
+            last = NIKUD_ONLY.sub("", runs[k].text)[-1:]  # the letter, without its points
+            if (nxt is not None and HEB.search(last) and WORD_GOES_ON.match(runs[nxt].text)
+                    and kinds[nxt] != "FootnoteReference"):
+                kinds[k] = kinds[nxt]
 
     @staticmethod
     def _sandwiched(runs, kinds) -> None:

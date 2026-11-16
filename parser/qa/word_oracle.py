@@ -6,8 +6,10 @@ reports where the PDF rendering departs from the Word formatting.
 
     .venv/Scripts/python.exe qa/word_oracle.py [--docx NAME] [--pdf tex/milon.pdf] [--percent N] [--footnotes]
 
-The body's list is for reading (the book departs from Word on purpose in places: qa/rav_notes.py). With
---footnotes it is pass/fail: exit code 1 on any footnote word whose weight differs from Word's.
+Pass/fail (Nov 2026: the Rav's answers settled the departures, "as in Word" for 11pt bold, 8pt bold and 7pt):
+exit code 1 on any phrase whose look differs from Word's beyond the deliberate rules below (expected(): Miriam a
+step up; רצי"ה headwords 10B -> 11B; Word's odd sizes and other fonts as body text) and ACCEPTED. With
+--footnotes: the footnotes' weight.
 
 Word side: for Hebrew, Word uses the complex-script properties (szCs, bCs, rFonts/@cs), resolved
 run -> character style chain -> paragraph style chain -> document defaults.
@@ -55,22 +57,19 @@ def word_tokens(docx_path: str, percent: int) -> List[Tok]:
     limit = (len(paragraphs) * percent) // 100 + 1
     out = []
     for idx, p in enumerate(paragraphs[:limit + 1]):
-        for run in p.runs:
-            text = NIKUD.sub("", run.text)
-            if not WORD.search(text):
-                continue
-            size = res.format(run, p)[1]
-            bold = bool(res.resolve(run, p, "bold"))
-            font = res.resolve(run, p, "font") or "?"
-            for w in WORD.findall(text):
-                out.append(Tok(w, font, size, bold, idx))
-    _merge_split_words(out, lambda t: t.where)
+        # the paragraph's words across its runs (Word splits "טוב ה|עליון" into two runs; the PDF has one word),
+        # each with the format of the run of its first letter. Vowel points are dropped; a makaf parts two words,
+        # as everything that isn't a letter (pdfmodel.line_words does the same on the PDF side).
+        chars = [(c, run) for run in p.runs for c in run.text if c == "־" or not NIKUD.fullmatch(c)]
+        text = "".join(c for c, _ in chars)
+        fmt = {}
+        for m in WORD.finditer(text):
+            run = chars[m.start()][1]
+            if id(run) not in fmt:
+                fmt[id(run)] = res.format(run, p)
+            font, size, bold = fmt[id(run)]
+            out.append(Tok(m.group(), font, size, bold, idx))
     return out
-
-
-def _merge_split_words(toks: List[Tok], unit) -> None:
-    """Nothing to do for now: a word split across runs stays split on both sides (the PDF splits it into
-    spans the same way), and the aligner tolerates the rare mismatch."""
 
 
 # ---------------------------------------------------------------- PDF side
@@ -82,11 +81,10 @@ def pdf_tokens(pdf_path: str) -> List[Tok]:
             for col in ("R", "L"):
                 for ln in page.column(col):
                     if top < ln.baseline <= bottom:
-                        for s in ln.spans:
-                            if s.is_mark:
-                                continue
-                            for w in WORD.findall(NIKUD.sub("", s.text)):
-                                out.append(Tok(w, s.family, round(s.size, 1), s.bold, (page.number, s.bbox)))
+                        # by the positions of the characters (a span's text order can join characters of
+                        # both sides of another span), across spans; each word with its first letter's span
+                        for w, s in pdfmodel.line_words(ln, spans=True):
+                            out.append(Tok(w, s.family, round(s.size, 1), s.bold, (page.number, s.bbox)))
     return out
 
 
@@ -211,25 +209,71 @@ def expected_size(font, size):
     return MIRIAM_UP.get(size, size + 1) if font == "Miriam" else size
 
 
+# phrases (their words, as listed) checked and accepted although their look differs from Word's -> why
+Q7 = "a source at its text's size in this DOCX; the Rav fixed it in Word (answer 7, 16/11/2026): goes with his new DOCX"
+MIRIAM9 = ("one Miriam 9pt phrase in 8pt תלמידים text, a Word slip, printed like the text around it (formats.csv); "
+           "for the Rav's list of Word fixes")
+T10 = ("Times", 10.0, False)
+ACCEPTED = {  # (the phrase's words, Word's look of them) -> why
+    ("מ ש שיט", T10): Q7, ("פנק ד רכ", T10): Q7, ("ע ר א סו", T10): Q7, ("פנק א תקטז תקיז", T10): Q7,
+    ("דבר ד", ("Miriam", 9.0, False)): MIRIAM9,
+}
+NEAR = 12  # words: how far another occurrence of a word may be for the aligner to have taken it instead
+
+
+def accepted(d: "Deviation") -> Optional[str]:
+    """Why the deviation is accepted: Word's look of it is the entry's and its words are the entry's phrase, or
+    two words or more of it in their order (a word of the phrase can be set right where the same word stands
+    nearby, and drop out of the deviation: "ע ר א סו" -> "ע א סו")."""
+    words = d.words
+    for (phrase, look), why in ACCEPTED.items():
+        rest = iter(phrase.split())
+        if look == d.word_key and (len(words) >= 2 or words == phrase.split()) and all(w in rest for w in words):
+            return why
+    return None
+
 # Word sizes the book deliberately normalizes (headings/odd sizes in Word set as body text)
 IGNORE_WORD_SIZES = {11.0: {False}, 12.0: {False, True}}  # 11/12pt non-bold (and 12 bold) -> body text
+
+
+def word_key(w: Tok) -> Tuple[str, float, bool]:
+    return ("Miriam" if w.font == "Miriam" else "Times"), w.size, w.bold
+
+
+def departs(w: Tok, p: Tok) -> bool:
+    """Whether the PDF word p departs from how the Word word w should print."""
+    if "Stam" in w.font:
+        # a letter Word sets in Stam (section אותיות) prints in Stam, at \stamletter's size whatever Word's
+        return "Stam" not in p.font
+    if w.font not in ("Miriam",) and w.size in IGNORE_WORD_SIZES and w.bold in IGNORE_WORD_SIZES[w.size]:
+        return False
+    if w.font not in ("Times New Roman", "Miriam", "?"):
+        return False  # other Word fonts (Hadassah, QFrank...) are deliberately set in Times
+    if w.size >= 13:
+        # a heading's size: the PDF's headings aren't body words (a heading's word in Word aligns at most with
+        # the same word in an entry nearby), and 14pt bold outside a heading prints as a headword (formats.csv)
+        return False
+    if "Stam" in p.font:
+        return False  # the first letter of a headword in section אותיות is set in Stam (\stamletter)
+    if p.key == expected(w):
+        return False
+    if word_key(w) == ("Times", 10.0, True) and p.key == ("Times", 11.0, True):
+        return False  # a רצי"ה headword (10B opening a line, 9pt text) prints as a headword (the Rav, 2/11/2025)
+    return True
 
 
 def deviations(a: List[Tok], b: List[Tok], pairs) -> List[Deviation]:
     out: List[Deviation] = []
     for i, j in pairs:
         w, p = a[i], b[j]
-        wk = (("Miriam" if w.font == "Miriam" else "Times"), w.size, w.bold)
-        if w.font not in ("Miriam",) and w.size in IGNORE_WORD_SIZES and w.bold in IGNORE_WORD_SIZES[w.size]:
+        if not departs(w, p):
             continue
-        if w.font not in ("Times New Roman", "Miriam", "?"):
-            continue  # other Word fonts (Hadassah, QFrank...) are deliberately set in Times
-        if "Stam" in p.font:
-            continue  # the first letter of a headword in section אותיות is set in Stam (\stamletter)
-        if p.key == expected(w):
+        if any(a[k].word == p.word and a[k].where == w.where and not departs(a[k], p)
+               for k in range(max(0, i - NEAR), min(len(a), i + NEAR + 1))):
+            # the same word a few words away is set the way the PDF shows it: the aligner paired the PDF word
+            # with the other occurrence ("וזרוע נטויה", bold, and "ועוד ידו נטויה" a few words on)
             continue
-        if wk == ("Times", 10.0, True) and p.key == ("Times", 11.0, True):
-            continue  # a רצי"ה headword (10B opening a line, 9pt text) prints as a headword (the Rav, 2/11/2025)
+        wk = word_key(w)
         page, bbox = p.where
         last = out[-1] if out else None
         if last and last.page == page and last.word_key == wk and last.pdf_key == p.key and last.docx_para == w.where:
@@ -334,13 +378,16 @@ def main():
         print(f"  {wk[0]:>12} {wk[1]:>4g}{' B' if wk[2] else '  '}  ({total:6d})  ->  {cells}")
 
     devs = deviations(a, b, pairs)
-    kinds = collections.Counter(d.kind for d in devs)
-    print(f"\n{len(devs)} deviations (phrases whose PDF look differs from Word): {dict(kinds)}")
-    for d in devs[:args.show]:
+    ok = [d for d in devs if accepted(d)]
+    bad = [d for d in devs if not accepted(d)]
+    kinds = collections.Counter(d.kind for d in bad)
+    for d in ok:
+        print("   accepted", d.describe(), "-", accepted(d))
+    print(f"\n{len(bad)} deviations (phrases whose PDF look differs from Word): {dict(kinds)}; {len(ok)} accepted")
+    for d in bad[:args.show]:
         print("  ", d.kind.ljust(18), d.describe())
-    return devs
+    return bad
 
 
 if __name__ == "__main__":
-    found = main()
-    sys.exit(1 if found and "--footnotes" in sys.argv else 0)
+    sys.exit(1 if main() else 0)

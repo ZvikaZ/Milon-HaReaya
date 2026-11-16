@@ -14,9 +14,8 @@ paragraph starts a new line, and an empty DOCX paragraph becomes the gap between
     widow           the last line of a DOCX line (a paragraph's, or the one before a line break in it) alone at the
                     top of a column, its other lines in the column before. Rav (rejects1 p8): 'עדיף לו זנבות קצרים
                     שכאלה - לא יעברו מעמוד לעמוד'. milonpage.sty keeps the widow rule (nowidow): none is expected.
-    headword-inline the headword's size (11pt bold) on a word that does not open its DOCX line: a phrase Word sets
-                    11pt bold in mid-paragraph is not a headword, and prints at the text's size, bold. Rav
-                    (rejects p10): 'הוא אמור להיות קטן מן הכותרת הראשית, ובגודל של הטקסט, אך מודגש'.
+(Until Nov 2026 also "headword-inline": 11pt bold on a word that doesn't open its DOCX line. The Rav decided on
+16/11/2026 that such phrases print 11pt bold as in Word; the size of every word against Word is qa/word_oracle.py.)
 And in the footnotes (one full-width block under the rule; every note opens a line, and so does every
 paragraph of a note, footer.py):
     fn-break-missing a note's paragraph starts at a word that the book runs on in the middle of a line. Rav
@@ -120,7 +119,6 @@ class PLine:
 class PTok:
     word: str
     line: PLine
-    big: bool = False   # printed at the headword's size: 11pt bold (Times \ערך, Miriam \תערך)
 
 
 def in_column(h, col: str) -> bool:
@@ -150,11 +148,9 @@ def pdf_lines(pdf_path: str):
                     first = False
                     if prev is not None:
                         pl.gap = ln.baseline - prev.baseline
-                    for w, s in ([("◊", None)] if pl.meuyan else pdfmodel.line_words(ln, spans=True)):
+                    for w in (["◊"] if pl.meuyan else pdfmodel.line_words(ln)):
                         pl.toks.append(len(toks))
-                        # (a Stam letter opens a headword in section אותיות: of the headword)
-                        toks.append(PTok(w, pl, s is not None and (s.bold and 10.6 < s.size < 11.5
-                                                                   or "Stam" in s.font)))
+                        toks.append(PTok(w, pl))
                     lines.append(pl)
                     prev = pl
     return lines, toks
@@ -238,24 +234,6 @@ def check(dt: List[DTok], lines: List[PLine], pt: List[PTok]) -> List[Finding]:
                 not nxt.toks or d_of.get(nxt.toks[0]) != k + 1):
             continue
         find("widow", i, ln.toks[0])
-    # the headword's size only opens a DOCX line (with the words after it at that size)
-    inline = set()
-    for j, t in enumerate(pt):
-        if not t.big or j not in d_of:
-            continue
-        i = k = d_of[j]
-        while not dt[k].line_start:
-            pj = p_of.get(k - 1)
-            if pj is None or not pt[pj].big:
-                break
-            k -= 1
-        else:
-            continue
-        if p_of.get(k - 1) is None:
-            continue   # the word before is not aligned (a Stam first letter in section אותיות): can't tell
-        if i - 1 not in inline:   # one finding for a phrase
-            find("headword-inline", i, j)
-        inline.add(i)
     return sorted(out, key=lambda f: (f.page, f.col != "R", f.baseline))
 
 

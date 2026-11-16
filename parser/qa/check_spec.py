@@ -23,7 +23,8 @@ import texer  # noqa: E402
 # what each TeX command looks like (input_tex/milon.tex): font, pt, bold
 LOOK = {"ערך": "T11B", "צערך": "T11B", "משנה": "T10B", "הגדרהמודגשת": "T10B", "הגדרה": "T10", "מקור": "T9",
         "צמשנה": "T9B", "צהגדרהמודגשת": "T9B", "צהגדרה": "T9", "צמקור": "T8", "תערך": "M11B",
-        "תמשנה": "M9B", "תהגדרהמודגשת": "M9B", "תהגדרה": "M9", "תמקור": "M8", "מעוין": "T10"}
+        "תמשנה": "M9B", "תהגדרהמודגשת": "M9B", "תהגדרה": "M9", "תמקור": "M8", "מעוין": "T10",
+        "מודגשגדול": "T11B", "צצמשנה": "T8B", "צצמקור": "T7", "stamletter": "Stam"}
 
 # printed differences checked and accepted: spec paragraph -> (the start of its text, the fingerprint of what it
 # prints now, why). A paragraph that prints anything else than what was accepted fails again.

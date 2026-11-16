@@ -95,8 +95,11 @@ class Page:
     def segments(self) -> List[tuple]:
         """(top, bottom) of the parts of the page between full-width headings (a chapter or a letter title
         across both columns): each part is read right column first, then left. A heading inside one column
-        (a big letter in section אותיות) does not cut the page."""
-        cuts = sorted(h.bbox[1] for h in self.headings if h.bbox[0] < MIDDLE_X - 2 < MIDDLE_X + 2 < h.bbox[2])
+        (a big letter in section אותיות) does not cut the page. A heading cuts it when it reaches into the gutter
+        between the columns: a centered letter title can be narrower than the gutter (ו, 4pt wide at 291.4-295.4;
+        until Nov 2026 it had to reach 2pt past the middle on both sides, missed it, and the checks read the
+        columns of such a page whole, the text below the title before the left column's text above it)."""
+        cuts = sorted(h.bbox[1] for h in self.headings if h.bbox[0] < COL_X0["R"] - 1 and h.bbox[2] > COL_X1["L"] + 1)
         bounds = [-1.0] + cuts + [1e9]
         return list(zip(bounds, bounds[1:]))
 

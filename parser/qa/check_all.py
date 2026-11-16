@@ -24,6 +24,7 @@ The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verif
     page numbers    qa/header_sides.py: the page number and the thumb on the outer edge
     word look       qa/word_oracle.py: every word's font, size and weight against Word
     footnote bold   qa/word_oracle.py --footnotes: the footnotes' weight against Word
+    note refs       qa/footnote_refs.py: every footnote cross reference prints its note's number in the book
 """
 import argparse
 import os
@@ -133,6 +134,7 @@ def main(argv=None) -> int:
         Step("word look", [py, "qa/word_oracle.py", "--percent", pct], last_line(r"^\d+ deviations")),
         Step("footnote bold", [py, "qa/word_oracle.py", "--footnotes"], last_line(r"footnote phrases")),
         Step("lost text", [py, "qa/check_content.py", DOCX, "debug.json", pct], last_line(r"DOCX paragraphs")),
+        Step("note refs", [py, "qa/footnote_refs.py", "--percent", pct], last_line(r"footnote cross references")),
         Step("page cutting", [py, "qa/pagetest/check.py", "tex"], page_cutting),
         Step("layout rules", [py, "qa/rules.py", "tex"], layout_rules),
         Step("page numbers", [py, "qa/header_sides.py"], last_line(r"numbered pages")),

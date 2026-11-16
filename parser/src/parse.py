@@ -11,6 +11,7 @@ sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
 import docx  # from aforementioned path
 from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
 from brackets import Brackets  # noqa: E402
+from noterefs import NoteRefs  # noqa: E402
 
 import docx_fork_ludoo
 import re
@@ -475,6 +476,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     classifier = None if legacy_styles else FormatClassifier(word_doc)
     styles_table = StylesTable() if legacy_styles else None
     brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
+    noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
 
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:
         limit = (len(word_doc.paragraphs) * percent) // 100 + 1
@@ -511,8 +513,13 @@ def parse(doc_file_name, percent, legacy_styles=False):
                     # it is a recurrence, therefore it has no id.
                     if is_footnote_recurrence(run, type):
                         type = "footnote_recurrence"
+                    # (Nov 2026: its number does need a fix: it is Word's, the book numbers the notes otherwise.
+                    # The item names its note until resolve() below, noterefs.py)
+                    text = run.text
+                    if type in ("footnote_recurrence", "FootnoteReference") and text.strip().isdigit():
+                        text = noterefs.marker(run)
 
-                    para.append((type, run.text))
+                    para.append((type, text))
 
                     if type == "unknown" and run.text.strip():
                         if run_style_id(run) not in unknown_list:
@@ -573,6 +580,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     # the page being built is only appended when the next heading opens a new one -
     # without this, everything after the document's last heading is lost
     pages.append(cur_page)
+    noterefs.resolve(pages)  # every page holds its notes now: the cross references get the book's numbers
 
     brackets.save()
     if styles_table:

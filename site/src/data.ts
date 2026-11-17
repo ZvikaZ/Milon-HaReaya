@@ -16,11 +16,22 @@ export let sections: Section[] = [];
 export let chunks: ChunkInfo[] = [];          // book order
 export const byNum = new Map<number, ChunkInfo>();
 export let totalEntries = 1;
+export let built = '';   // the build's stamp (toc.json): every other data file is fetched with ?v=<built>
+
+// Fetch a data file of this build of the book. The stamp makes its URL unique to the build, so the service worker
+// (public/sw.js) and the browser can keep it, and an old chunk never meets a new index.
+export async function dataFetch(path: string): Promise<Response> {
+  await loadToc();
+  const r = await fetch(DATA + path + '?v=' + encodeURIComponent(built));
+  if (!r.ok) throw new Error(path + ': ' + r.status);
+  return r;
+}
 
 let tocP: Promise<void> | null = null;
 export function loadToc(): Promise<void> {
   if (!tocP) {
-    tocP = fetch(DATA + 'toc.json').then((r) => r.json()).then((t: { sections: Section[] }) => {
+    tocP = fetch(DATA + 'toc.json', { cache: 'no-cache' }).then((r) => r.json()).then((t: { built: string; sections: Section[] }) => {
+      built = String(t.built || '');
       sections = t.sections;
       chunks = [];
       for (const s of sections) for (const c of s.chunks) {
@@ -42,7 +53,7 @@ const rowById = new Map<string, number>();
 let indexP: Promise<EntryRow[]> | null = null;
 export function loadIndex(): Promise<EntryRow[]> {
   if (!indexP) {
-    indexP = fetch(DATA + 'index/entries.json').then((r) => r.json()).then((r: EntryRow[]) => {
+    indexP = dataFetch('index/entries.json').then((r) => r.json()).then((r: EntryRow[]) => {
       rows = r;
       r.forEach((row, i) => rowById.set(row[0], i));
       return r;
@@ -61,10 +72,7 @@ export function chunkHtml(n: number): Promise<string> {
   let p = chunkText.get(n);
   if (!p) {
     const c = byNum.get(n);
-    p = fetch(DATA + (c ? c.file : 'chunks/' + String(n).padStart(3, '0') + '.html')).then((r) => {
-      if (!r.ok) throw new Error('chunk ' + n);
-      return r.text();
-    });
+    p = dataFetch(c ? c.file : 'chunks/' + String(n).padStart(3, '0') + '.html').then((r) => r.text());
     p.catch(() => chunkText.delete(n));
     chunkText.set(n, p);
   }

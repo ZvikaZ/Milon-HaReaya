@@ -1,0 +1,249 @@
+// The search engine: headword suggestions (a binary search in search/heads.json) and full text (shards by the first
+// two letters of a term, snippets from snip/). The formats are webber.py's (its docstring, normalize, variants,
+// skeleton, hex2): a query is normalized exactly as the book's text was.
+import { dataFetch, entryRow, loadIndex, loadToc, sections } from './data';
+
+const PREF1 = 'והבלמשכ';
+const PREF2 = ['וה', 'וב', 'ול', 'ומ', 'וש', 'שה', 'שב', 'של', 'מה', 'בה', 'לה', 'כש', 'וכ'];
+const PREFIXES = PREF2.concat(PREF1.split(''));
+const FINAL: { [k: string]: string } = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+const DROP = '"\'׳״’‘“”⁦⁧⁨⁩‎‏';
+const FW = [10, 1, 0.5, 0.3];            // field weights: head, body, footnote, source
+const SNIP_ENTRIES = 25;
+
+// webber.normalize: final letters folded, points and cantillation dropped (maqaf and the like = a space), quotes
+// dropped, other letters lower-cased, everything else a space.
+export function normalize(text: string): string[] {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i], c = text.charCodeAt(i);
+    if (c >= 0x5d0 && c <= 0x5ea) out += FINAL[ch] || ch;
+    else if (c >= 0x591 && c <= 0x5c7) out += (c === 0x5be || c === 0x5c0 || c === 0x5c3 || c === 0x5c6) ? ' ' : '';
+    else if (DROP.indexOf(ch) >= 0) continue;
+    else if ((c >= 0x5f0 && c <= 0x5f2) || (c >= 0xfb1d && c <= 0xfb4f)) out += ch;
+    else if (ch.toLowerCase() !== ch.toUpperCase()) out += ch.toLowerCase();
+    else out += ' ';
+  }
+  return out.split(/\s+/).filter(Boolean);
+}
+
+export function variants(tok: string): string[] {
+  const res: string[] = [];
+  if (tok.length < 3) return res;
+  for (const p of PREFIXES) {
+    if (tok.indexOf(p) === 0 && tok.length - p.length >= 2) {
+      const r = tok.slice(p.length);
+      if (res.indexOf(r) < 0) res.push(r);
+    }
+  }
+  return res;
+}
+
+// The spelling skeleton: without ו and י (full and defective spelling meet).
+export function skeleton(tok: string): string | null {
+  const sk = tok.replace(/[וי]/g, '');
+  return sk !== tok && sk.length >= 2 ? sk : null;
+}
+
+function hex2(term: string): string {
+  let o = '';
+  for (let i = 0; i < 2; i++) o += ('0000' + term.charCodeAt(i).toString(16)).slice(-4);
+  return o;
+}
+
+async function getJson<T>(url: string, dflt: T): Promise<T> {
+  try {
+    return (await (await dataFetch(url)).json()) as T;
+  } catch { return dflt; }
+}
+
+// ---- headwords ----
+type HeadRow = [string, string, number, number];   // key, display, idx, flag (1 = key is a prefix-stripped variant)
+let heads: HeadRow[] | null = null;
+let headsP: Promise<void> | null = null;
+export function loadHeads(): Promise<void> {
+  if (!headsP) headsP = getJson<HeadRow[]>('search/heads.json', []).then((h) => { heads = h; });
+  return headsP;
+}
+export const headsReady = () => heads !== null;
+
+function lower(arr: HeadRow[], key: string): number {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (arr[m][0] < key) lo = m + 1; else hi = m;
+  }
+  return lo;
+}
+
+export type Sugg = { idx: number; hw: string; sec: string; id: string };
+
+// Headword suggestions for the query as typed: the exact headword first, then headwords it begins, then the same
+// through a prefix letter (the query's or the headword's); at most `max`.
+export function suggest(q: string, max = 8): Sugg[] {
+  const toks = normalize(q);
+  if (!heads || !toks.length) return [];
+  const cands = [{ k: toks.join(' '), qv: 0 }];
+  for (const v of variants(toks[0])) cands.push({ k: [v].concat(toks.slice(1)).join(' '), qv: 1 });
+  const seen = new Map<number, { rank: number; len: number; idx: number }>();
+  for (const c of cands) {
+    let i = lower(heads, c.k), n = 0;
+    for (; i < heads.length && heads[i][0].indexOf(c.k) === 0 && n < 300; i++, n++) {
+      const r = heads[i];
+      const alt = c.qv || r[3];
+      const rank = r[0] === c.k ? (alt ? 2 : 0) : (alt ? 3 : 1);
+      const prev = seen.get(r[2]);
+      if (!prev || prev.rank > rank) seen.set(r[2], { rank, len: r[0].length, idx: r[2] });
+    }
+  }
+  const found: { rank: number; len: number; idx: number }[] = [];
+  seen.forEach((o) => found.push(o));
+  found.sort((a, b) => a.rank - b.rank || a.len - b.len || a.idx - b.idx);
+  const out: Sugg[] = [];
+  for (const f of found.slice(0, max)) {
+    const row = entryRow(f.idx);
+    if (!row) continue;
+    out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]) });
+  }
+  return out;
+}
+
+const secName = (i: number) => (sections[i] ? sections[i].short : '');
+
+// ---- full text ----
+type Shard = { obj: { [term: string]: number[][] }; keys: string[] };
+const shards = new Map<string, Promise<Shard>>();
+function shard(code: string): Promise<Shard> {
+  let p = shards.get(code);
+  if (!p) {
+    p = getJson<Shard['obj']>('search/' + code + '.json', {}).then((obj) => ({ obj, keys: Object.keys(obj) }));
+    shards.set(code, p);
+  }
+  return p;
+}
+let stopP: Promise<Set<string>> | null = null;
+function loadStop(): Promise<Set<string>> {
+  if (!stopP) stopP = getJson<string[]>('search/stop.json', []).then((a) => new Set(a));
+  return stopP;
+}
+
+const snips = new Map<number, Promise<string[]>>();
+function snipFile(n: number): Promise<string[]> {
+  let p = snips.get(n);
+  if (!p) { p = getJson<string[]>('snip/' + ('00' + n).slice(-3) + '.json', []); snips.set(n, p); }
+  return p;
+}
+
+type Cand = { term: string; v: number; prefix: boolean };
+
+export type Hit = { idx: number; id: string; hw: string; sec: string; snip: string; score: number };
+export type Result = { hits: Hit[]; total: number; match: (word: string) => boolean };
+
+// What a word of a snippet must be to count as matched: one of the terms (or a prefix of it, for the last,
+// unfinished token), the same behind a prefix letter, or the same spelling skeleton.
+function makeMatcher(exact: Set<string>, prefixes: string[], skels: Set<string>) {
+  return (word: string) => {
+    for (const n of normalize(word)) {
+      if (exact.has(n)) return true;
+      for (const p of prefixes) if (n.indexOf(p) === 0) return true;
+      for (const v of variants(n)) {
+        if (exact.has(v)) return true;
+        for (const p of prefixes) if (v.indexOf(p) === 0) return true;
+      }
+      const sk = skeleton(n) || n;
+      if (skels.has(sk)) return true;
+    }
+    return false;
+  };
+}
+
+const MAXKEYS = 400;
+
+// Level 1 of the inexact search: exact terms, prefix variants, the ו/י-free skeleton, and (for the last token,
+// which the user may not have finished) every term that begins with it. An entry must match every token.
+export async function searchText(q: string, limit = 50): Promise<Result> {
+  const stop = await loadStop();
+  await Promise.all([loadToc(), loadIndex()]);
+  let toks = normalize(q).filter((t) => t.length >= 2);
+  const none: Result = { hits: [], total: 0, match: () => false };
+  if (!toks.length) return none;
+  const real = toks.filter((t) => !stop.has(t));
+  if (toks.length > 1 && real.length) toks = real;
+  const last = toks.length - 1;
+
+  const exact = new Set<string>(), prefixes: string[] = [], skels = new Set<string>();
+  const perTok: Cand[][] = toks.map((t, i) => {
+    const pre = i === last && t.length >= 3;
+    const cs: Cand[] = [{ term: t, v: 1, prefix: pre }];
+    exact.add(t);
+    if (pre) prefixes.push(t);
+    for (const v of variants(t)) { cs.push({ term: v, v: 0.5, prefix: pre }); exact.add(v); }
+    // the other spellings: "~skeleton" holds the text's words that have a ו or י (חוכמה, תיקון); the text's words
+    // with none (חכמה, תקון) are under the skeleton itself. Exact only: a skeleton prefix would match too much.
+    const sk = skeleton(t) || t;
+    if (sk.length >= 2) {
+      cs.push({ term: '~' + sk, v: 1, prefix: false });
+      if (sk !== t) cs.push({ term: sk, v: 0.4, prefix: false });
+      skels.add(sk);
+    }
+    return cs;
+  });
+
+  const need: { [c: string]: 1 } = {};
+  perTok.forEach((cs) => cs.forEach((c) => { need[hex2(c.term.replace(/^~/, ''))] = 1; }));
+  const codes = Object.keys(need);
+  const loaded = await Promise.all(codes.map(shard));
+  const byCode: { [c: string]: Shard } = {};
+  codes.forEach((c, i) => { byCode[c] = loaded[i]; });
+
+  const maps: Map<number, number>[] = perTok.map((cs) => {
+    const m = new Map<number, number>();
+    for (const c of cs) {
+      const sh = byCode[hex2(c.term.replace(/^~/, ''))];
+      if (!sh) continue;
+      const add = (term: string, bonus: number) => {
+        const ps = sh.obj[term];
+        if (!ps) return;
+        for (const p of ps) m.set(p[0], (m.get(p[0]) || 0) + FW[p[1]] * p[2] * bonus * c.v);
+      };
+      if (!c.prefix) { add(c.term, 2); continue; }
+      // the keys are sorted: find the first that is >= the term and walk while they begin with it
+      let lo = 0, hi = sh.keys.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (sh.keys[mid] < c.term) lo = mid + 1; else hi = mid; }
+      for (let n = 0; lo < sh.keys.length && sh.keys[lo].indexOf(c.term) === 0 && n < MAXKEYS; lo++, n++) {
+        add(sh.keys[lo], sh.keys[lo] === c.term ? 2 : 1);
+      }
+    }
+    return m;
+  });
+
+  let small = maps[0];
+  for (const m of maps) if (m.size < small.size) small = m;
+  const list: [number, number][] = [];
+  small.forEach((_, idx) => {
+    let s = 0;
+    for (const m of maps) {
+      const v = m.get(idx);
+      if (v === undefined) return;
+      s += v;
+    }
+    list.push([idx, s]);
+  });
+  list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const top = list.slice(0, limit);
+
+  const files: { [n: number]: string[] } = {};
+  const need2: number[] = [];
+  for (const [idx] of top) { const f = Math.floor(idx / SNIP_ENTRIES); if (!(f in files)) { files[f] = []; need2.push(f); } }
+  const got = await Promise.all(need2.map(snipFile));
+  need2.forEach((f, i) => { files[f] = got[i]; });
+
+  const hits: Hit[] = [];
+  for (const [idx, score] of top) {
+    const row = entryRow(idx);
+    if (!row) continue;
+    const f = Math.floor(idx / SNIP_ENTRIES);
+    hits.push({ idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score });
+  }
+  return { hits, total: list.length, match: makeMatcher(exact, prefixes, skels) };
+}

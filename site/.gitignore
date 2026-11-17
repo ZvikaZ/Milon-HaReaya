@@ -1,5 +1,10 @@
 node_modules/
 dist/
+dist-*/
+# the full book's test files (head parity, hand-picked queries): derived from the dictionary, never in git
+test/local/
+test-results/
+playwright-report/
 # the book's data is copied from parser/webdata at build time: the full dictionary text, never in git
 public/data/
 .firebase/

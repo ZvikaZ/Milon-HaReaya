@@ -4,12 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // The book's data comes from the parser (parser/webdata, written by `src/main.py --web`). It is the full dictionary
-// text, so it never enters git: the dev server serves it at /data, and a build copies it into dist/data.
-const WEBDATA = path.resolve(__dirname, '../parser/webdata');
+// text, so it never enters git: the dev server serves it at /data, and a build copies it into <outDir>/data
+// (`vite preview` then serves it from there). MILON_DATA picks another folder, relative to site/: the tests build
+// the spec book with MILON_DATA=test/fixtures/spec-webdata and --outDir dist-a / dist-b.
+const WEBDATA = path.resolve(__dirname, process.env.MILON_DATA || '../parser/webdata');
 
 function bookData(): Plugin {
+  let outDir = path.resolve(__dirname, 'dist');
   return {
     name: 'book-data',
+    configResolved(c) { outDir = path.resolve(c.root, c.build.outDir); },
     configureServer(server) {
       server.middlewares.use('/data', (req, res, next) => {
         const rel = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -20,9 +24,10 @@ function bookData(): Plugin {
       });
     },
     closeBundle() {
-      const out = path.resolve(__dirname, 'dist/data');
-      if (!fs.existsSync(WEBDATA)) throw new Error('parser/webdata is missing: run `uv run src/main.py --web` in parser/');
-      fs.cpSync(WEBDATA, out, { recursive: true, filter: (src) => !src.endsWith('report.txt') });
+      if (!fs.existsSync(WEBDATA)) {
+        throw new Error(WEBDATA + ' is missing: run `uv run src/main.py --web` in parser/, or set MILON_DATA');
+      }
+      fs.cpSync(WEBDATA, path.join(outDir, 'data'), { recursive: true, filter: (src) => !src.endsWith('report.txt') });
     },
   };
 }

@@ -1,6 +1,6 @@
 # The web book's test suite: plan
 
-Status: a plan, revised after review round 1 (17/11/2026). The user does not read it: a reviewer agent approves it.
+Status: a plan, revised after review rounds 1 and 2 (17/11/2026). The user does not read it: a reviewer agent approves it.
 Already built:
 - the parser's `qa/web_check.py`, with circle reference cases;
 - the code fixes the review found (listed under each layer as "fixed").
@@ -40,7 +40,19 @@ How `qa/web_fixtures.py` works:
 - It then copies the result into the fixture folder.
 - The tests' stub `fetch` reads only from the fixture folder or `parser/webdata`, never from `site/public/data` (the dev copy, gitignored). A test asserts it.
 
-**A guard on book text** (local, in the runner). It takes every 8-word run of the full book's text (`debug.json`) and looks for it in every git-tracked file (`git ls-files`). The parser's spec inputs and `site/test/fixtures/` are allowed: they hold only `dict_check.docx`'s text. Anything else fails.
+**A guard on book text** (local, in the runner: `qa/text_guard.py`). It reads the full book's text from `debug.json` and normalizes it: no vowel points, no punctuation, single spaces. It then hashes every 8-word run into a Python set of ints (about a million, built in seconds).
+
+It checks every git-tracked file (`git ls-files`) in this order:
+1. **Allowed:** the files that hold samples of the book on purpose, already public. The literal list:
+   - `parser/input_dict/dict_check.docx`, `dict_short.docx`, `rejects.docx`;
+   - everything under `parser/output.golden.check/` and `parser/tex.golden.short/`;
+   - everything under `site/test/fixtures/` (built from `dict_check.docx` only).
+
+   The list lives in the script. Adding to it is a decision for the user, never a way to make the guard pass.
+2. **Binary files:** `.docx`, `.pdf`, `.pkl`, `.zip` and images fail if they are not on the allowed list. Their text can't be read as plain runs, and book text has no business in a new one.
+3. **Text files:** each is read as UTF-8 (files that don't decode are skipped and listed), normalized the same way, and every 8-word run is looked up in the set. A hit fails, with the file and the run.
+
+`docs/` is scanned like any other text: a quoted entry in a plan is fine under 8 words.
 
 ## Layer 1: the data contract (Python, `parser/qa/web_check.py`)
 
@@ -64,9 +76,11 @@ How `qa/web_fixtures.py` works:
   - `built` is present;
   - no section has zero chunks;
   - each `entries.json` section index is in range.
-- **Budgets** (raw bytes, from today's sizes + 20%): a chunk ≤ 60 KB (webber's limit), `entries.json`, `heads.json`, the largest shard, and the largest snippet file.
+- **Budgets** (raw bytes, from today's sizes + 20%): `entries.json`, `heads.json`, the largest shard and the largest snippet file. Each chunk is ≤ webber's `LIMIT` (60,000 bytes) unless it holds a single entry. webber splits only at entry boundaries, so one giant entry may exceed `LIMIT`; such chunks are listed.
 - **Circle references:**
-  - fail if more than 10% of all circle references are unlinked (8% now, 1,438 of 17,933);
+  - The unlinked count may not grow. `qa/xref_unlinked.txt` holds the ceiling, 1,438 of 17,933 on 17/11. More fails; fewer passes and prints "lower the ceiling to N".
+  - The goal is 0 (the user, 17/11). Each unlinked circle is our bug (a missing rule) or an error in the DOCX, which goes to the Rav in a list.
+  - Later, when one circle may link to several entries (`data-to` with several ids, all shown in the preview), the check accepts every id.
   - `report.txt` lists every loose link by rule, which stays an eye review;
   - the cases table grows with every wrong or missing link the user reports.
 
@@ -185,9 +199,20 @@ Logic that needs rendering only:
 
 ## Layer 4: real browsers (Playwright: Chromium and WebKit, minutes)
 
-`npm --prefix site run e2e`. It runs on a production build of the spec book's data (`vite build` with the fixture as `/data`, then `vite preview`), so the service worker is real. A second job runs on the full book when `parser/webdata` exists. Devices:
+`npm --prefix site run e2e`. It runs on a production build of the spec book's data, so the service worker is real. A second job runs on the full book when `parser/webdata` exists.
+
+**How the builds are made** (built 17/11):
+- `site/vite.config.ts` reads `MILON_DATA`, the data folder relative to `site/`; the default is `../parser/webdata`. A build copies it into `<outDir>/data`, whatever `--outDir` is.
+- So `vite preview --outDir dist-a` serves build A's own data. The dev server's `/data` middleware serves the same `MILON_DATA` folder.
+- `dist-*/`, `test/local/`, `test-results/` and `playwright-report/` are gitignored.
+- No `cd` or `&&`. Playwright's `globalSetup` runs each build with `child_process.spawnSync(npx, ['vite', 'build', '--outDir', 'dist-a'], { cwd: siteDir, env: { ...process.env, MILON_DATA: 'test/fixtures/spec-webdata' } })`.
+- The full-book job uses the default folder and `dist-full`.
+- The preview is started the same way (`spawn`, with `cwd` and `--port 4173 --strictPort`) by a fixture that the service worker test can stop and restart with `dist-b`. The other tests use Playwright's `webServer` with `cwd: siteDir`.
+
+**Devices:**
 - Chromium as a weak Android phone: a 360×640 screen, 4× CPU slowdown, Slow 4G. That approximates a 2017-2018 mid-range phone; the site's build target is Chrome 61 / Safari 12.
-- WebKit as an iPhone: 390×844, touch.
+- WebKit as an iPhone: 390×844, touch, without throttling. CPU slowdown and network conditions come through CDP, which is Chromium-only.
+- In WebKit, offline with a service worker is less reliable (on Windows above all). The offline step runs in Chromium; WebKit runs it as allowed-to-fail and reports the result.
 
 Playwright downloads its browsers once, about 300 MB.
 
@@ -269,7 +294,7 @@ Playwright's WebKit does not run the installed mode, so these are by hand only.
 
 Before a deploy, it must pass on the full book.
 
-CI is a later step. Layers 2-3 can run on GitHub from the committed fixtures; layers 1 and 4 need the parser (Python 3.8 and the patched python-docx).
+CI is a later step. Layers 2-4 can run on GitHub from the committed fixtures (layer 4 builds with `MILON_DATA`). Layer 1 and remaking the fixtures need the parser (Python 3.8 and the patched python-docx).
 
 ## Tool versions
 

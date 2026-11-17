@@ -39,6 +39,8 @@ LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an en
 SNIP_ENTRIES = 25      # entries per snippet file
 SNIP_CHARS = 120
 STOP_COUNT = 40
+FRONT_ID = "פתיחה"       # the front matter's entry ids: פתיחה/<section short name>/#n
+FRONT_WEIGHT = 0.6     # its search postings count less than the dictionary's
 
 # ---- normalization of search terms: the spike's (search.js normalizes a query the same way) ----------------------
 PREF1 = "והבלמשכ"
@@ -252,12 +254,16 @@ class Builder:
         for pi, page in enumerate(self.pages):
             name = page["name"]
             if isinstance(name, str):
-                short, moto, intro = info.get(key(name), (name, False, False))
+                front = bool(page.get("front"))     # the front matter (front.py): not in sections_info.csv
+                if front:
+                    short, moto, intro = page["short"], False, False
+                else:
+                    short, moto, intro = info.get(key(name), (name, False, False))
                 if not short:
                     short = name
                 sec = len(self.sections)
-                self.sections.append(dict(name=name, short=short, kind="moto" if moto else "intro" if intro else "main",
-                                          chunks=[]))
+                self.sections.append(dict(name=name, short=short, chunks=[],
+                                          kind="front" if front else "moto" if moto else "intro" if intro else "main"))
                 sec_by_name[name] = sec
                 letter = None
             else:
@@ -283,7 +289,12 @@ class Builder:
                 flush_group()
                 items = ev[1]
                 e = self.new_entry(items, sec, pi, letter)
-                if e["hw_text"] and idnorm(e["hw_text"]):
+                e["front"] = self.sections[sec]["kind"] == "front"
+                if e["front"]:
+                    headless_n[(sec, letter)] += 1
+                    e["headless"] = True
+                    e["id"] = "%s/%s/#%d" % (FRONT_ID, re.sub(r"\s+", "-", short), headless_n[(sec, letter)])
+                elif e["hw_text"] and idnorm(e["hw_text"]):
                     base = "%s/%s" % (short, idnorm(e["hw_text"]))
                     hw_seen[(sec, base)] += 1
                     n = hw_seen[(sec, base)]
@@ -624,16 +635,17 @@ class Builder:
         for e, fs in zip(E, fields):
             for fc, toks in fs:
                 k = (e["idx"], fc)
+                f = FRONT_WEIGHT if e["front"] else 1
                 for tok in toks:
                     if len(tok) < 2 or (fc and tok in stop):
                         continue
-                    add(tok, k, 1)
+                    add(tok, k, f)
                     for v in variants(tok):
                         if not (fc and v in stop):
-                            add(v, k, 0.5)
+                            add(v, k, 0.5 * f)
                     sk = skeleton(tok)
                     if sk:
-                        add("~" + sk, k, 0.4)
+                        add("~" + sk, k, 0.4 * f)
         shards = collections.defaultdict(dict)
         for term in sorted(index):
             shards[hex2(term.lstrip("~"))][term] = [[i, f, w] for (i, f), w in sorted(index[term].items())]

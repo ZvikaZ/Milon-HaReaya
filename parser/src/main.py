@@ -23,6 +23,7 @@
 # TODO Dark Meyuan - make sure it's OK
 
 import argparse
+import os
 import pickle
 import json
 
@@ -61,6 +62,13 @@ def main():
         action="store_true",
         help="Classify runs with the old styles.csv + heuristics instead of formats.csv",
     )
+    parser.add_argument(
+        "--front",
+        type=str,
+        default="פתיחה.docx",
+        help="The front matter DOCX in input_dict/ (default: %(default)s), put before the book in the --web output; "
+             "skipped when the file isn't there; 'none' = no front matter. Make it from the .doc with qa/doc2docx.py",
+    )
     args = parser.parse_args()
 
     if not (args.web or args.pdf):
@@ -87,7 +95,18 @@ def main():
     )
 
     if args.web:
-        build_web(parsed_data)  # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
+        front = []
+        if args.front.lower() != "none" and os.path.exists(os.path.join("input_dict", args.front)):
+            from front import parse_front
+            front, skipped = parse_front(args.front)
+            # (for qa/web_check.py: what the front matter was built from, and what it left out)
+            json.dump({"docx": args.front, "pages": front, "skipped": skipped}, open("debug_front.json", "w", encoding="utf-8"),
+                      ensure_ascii=False, indent=4)
+            print(f"Front matter {args.front}: {len(front)} sections, {len(skipped)} paragraphs left out")
+        elif args.front.lower() != "none":
+            print(f"No front matter: input_dict/{args.front} not found")
+        # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
+        build_web(front + parsed_data)
     if args.pdf:
         create_pdf(parsed_data)
 

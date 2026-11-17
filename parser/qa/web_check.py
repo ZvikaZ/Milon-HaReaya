@@ -72,7 +72,7 @@ class Chunk(HTMLParser):
             self.tpl = []
             self.tpl_id = a.get("id")
         elif tag == "article":
-            self.art = dict(id=a.get("id"), text=[], sups=[], links=[])
+            self.art = dict(id=a.get("id"), text=[], sups=[], links=[], plain=[])
         elif tag == "sup" and self.art is not None:
             self.sup = [cls, a.get("data-fn"), []]
             self.art["sups"].append(self.sup)
@@ -91,6 +91,7 @@ class Chunk(HTMLParser):
             self.tpl = None
         elif tag == "article":
             self.art["text"] = "".join(self.art["text"])
+            self.art["plain"] = "".join(self.art["plain"])      # without the footnote marks' numbers
             self.articles.append(self.art)
             self.art = None
         elif tag == "sup":
@@ -107,6 +108,8 @@ class Chunk(HTMLParser):
         s = self.sink()
         if s is not None:
             s.append(data)
+            if self.art is not None and self.tpl is None and self.sup is None:
+                self.art["plain"].append(data)
         if self.sup is not None and self.tpl is None:
             self.sup[2].append(data)
         if self.head is not None:
@@ -135,6 +138,66 @@ def expected_entries(pages):
     return entries, heads
 
 
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+FRONT_ID = "פתיחה/"      # webber.FRONT_ID: the front matter's entry ids
+
+
+def docx_texts(path):
+    """(paragraphs, footnotes) of a DOCX, read from its XML with nothing of the parser's: the text of every
+    non-empty paragraph of the body (w:t, hyperlinks included), and of every real footnote, whitespace removed."""
+    import zipfile
+    from lxml import etree
+
+    def text(el):
+        return nows("".join(t.text or "" for t in el.iter(W_NS + "t")))
+
+    z = zipfile.ZipFile(path)
+    body = etree.fromstring(z.read("word/document.xml")).find(W_NS + "body")
+    notes = etree.fromstring(z.read("word/footnotes.xml"))
+    paras = [text(p) for p in body.iter(W_NS + "p")]
+    foots = [text(n) for n in notes.iter(W_NS + "footnote") if not n.get(W_NS + "type")]   # (not the separators)
+    return [t for t in paras if t], foots
+
+
+def check_front(args, front, arts, rows, fail, say):
+    """The front matter: every paragraph of its DOCX is an entry of the web book, in order, or is listed as left out
+    (the title page, the contents); every footnote of the DOCX is a note; ids are the front's own."""
+    ids = [a["id"] for a in arts if a["id"].startswith(FRONT_ID)]
+    first = [i for i, r in enumerate(rows) if r[0].startswith(FRONT_ID)]
+    if first != list(range(len(first))) or len(first) != len(ids):
+        fail("the front matter's entries are not the first ones of the book")
+    skipped = [nows(s) for s in front["skipped"]]
+    if not front.get("docx") or not os.path.exists(os.path.join("input_dict", front["docx"])):
+        fail("debug_front.json names no DOCX in input_dict/: %r" % front.get("docx"))
+        return
+    paras, notes = docx_texts(os.path.join("input_dict", front["docx"]))
+    entries = [nows(a["plain"]) for a in arts[:len(ids)]]
+    pos = si = 0
+    for d in paras:
+        if si < len(skipped) and d == skipped[si]:
+            si += 1
+            continue
+        acc = ""
+        while len(acc) < len(d) and pos < len(entries):
+            acc += entries[pos]
+            pos += 1
+        if acc != d:
+            fail("front matter: a DOCX paragraph is not in the web book: %s" % diff_at(d, acc))
+            return
+    if pos != len(entries):
+        fail("front matter: %d entries are no paragraph of the DOCX" % (len(entries) - pos))
+    if si != len(skipped):
+        fail("front matter: %d paragraphs left out are not in the DOCX" % (len(skipped) - si))
+    got = [nows(note_text(n)) for p in front["pages"] for _, n in sorted(p["footnotes"].items(), key=lambda x: int(x[0]))]
+    if [n for n in notes if n] != got:
+        fail("front matter: the DOCX's %d footnotes differ from the book's %d" % (len(notes), len(got)))
+    ids_ok = len(set(ids)) == len(ids) and all(re.fullmatch(r"פתיחה/[^/]+/#\d+", i) for i in ids)
+    if not ids_ok:
+        fail("front matter: ids are not unique פתיחה/<section>/#n")
+    say("front matter: %d DOCX paragraphs = %d entries + %d left out, %d footnotes" % (
+        len(paras), pos, si, len(got)))
+
+
 def note_text(note):
     return "".join("\n" if c["style"] == "new_line" else c["text"] for c in note["content"])
 
@@ -148,6 +211,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--web", default="webdata")
     ap.add_argument("--debug", default="debug.json")
+    ap.add_argument("--front", default="debug_front.json", help="what main.py built the front matter from")
     args = ap.parse_args()
     fails = []
 
@@ -162,6 +226,12 @@ def main():
 
     pages = json.load(open(args.debug, encoding="utf-8"))
     toc = load("toc.json")
+    front = None
+    if any(s["kind"] == "front" for s in toc["sections"]):
+        front = json.load(open(args.front, encoding="utf-8"))
+        pages = front["pages"] + pages      # the book's pages: the front matter first (main.py)
+        if [s["title"] for s in toc["sections"][:len(front["pages"])]] != [p["name"] for p in front["pages"]]:
+            fail("toc.json: the front matter's sections are not the first ones")
     rows = load("index", "entries.json")
     ids = [r[0] for r in rows]
     if len(set(ids)) != len(ids):
@@ -199,6 +269,9 @@ def main():
     cnt = sum(c["count"] for s in toc["sections"] for c in s["chunks"])
     if cnt != len(rows):
         fail("toc.json counts %d entries, the index has %d" % (cnt, len(rows)))
+
+    if front is not None:
+        check_front(args, front, arts, rows, fail, say)
 
     # text
     exp, exp_heads = expected_entries(pages)

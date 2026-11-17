@@ -317,4 +317,4 @@ The remaining points are a baseline under whichever direction is picked:
 7. **The first screen is the table of contents** (the user, 2026-11-17: "a first-time user sees a clear table of contents, not the dedication"). The book's opening (dedication, approbations, prefaces, abbreviations, signs) is one row, "הקדמות", that opens to its parts (the user: "put all the prefaces under one section"); reading with no saved place starts at the dictionary itself. Grouped in the site (`isFront`, `startChunk` in `site/src/data.ts`); webber's sections and the entry ids are unchanged.
 5. **Search:** static and client-side. The test showed it is fast enough (3.4). It works as you type and is fuzzy in Hebrew's ways (level 1). Related entries come from build-time embeddings (level 2). The server-backed "ask" is a later option (level 3).
 
-Still open: the Firebase project ID, which sets the URL; one check on a real phone.
+Firebase: project `milon-hareaya-52a2c`, Hosting site `milonhareaya` → https://milonhareaya.web.app (`site/firebase.json`). Still open: one check on a real phone.

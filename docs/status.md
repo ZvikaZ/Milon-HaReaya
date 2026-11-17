@@ -25,16 +25,12 @@
 
 **The print PDF** is with the Rav: question batch 3 (Q19-23) was sent on 17/11, and his answers are awaited.
 
-## Waiting on you
+## Settled (17/11 evening)
 
-1. **The phone can't open the local link.** The computer's side checks out: Vite listens on all addresses, and the firewall allows node.exe. Two things to check:
-   - Is the phone on the same Wi-Fi, "YairHatal", and not a guest network or mobile data?
-   - What error does it show? "Timed out" means the router keeps devices apart. "Unreachable" means a different network.
-
-   If it's the router, the way out is a Firebase preview link, which needs item 2.
-2. **The Firebase project ID.** It sets the site's address. Then you run `firebase login` once (`! firebase login` here).
-3. **The icon's blue** (#41587A) next to A's cobalt (#1E4D8F): align it, or keep it?
-4. **iPhone tests in the browser suite** need Playwright's WebKit download, about 150 MB. Download it, or rely on a check on a real iPhone?
+- **Firebase:** project `milon-hareaya-52a2c`, site https://milonhareaya.web.app, CLI logged in (`site/firebase.json`). For the phone, a preview link replaces the local one (the local link doesn't open on the phone; the computer's side checks out, so the router is the likely cause).
+- **Preview link** (a Firebase preview channel, not the main address; up to 24/11): https://milonhareaya--preview-uzu4bvad.web.app. Redeploy after changes: `npm --prefix site run build`, then (PowerShell) `firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c --expires 7d --non-interactive`.
+- **The icon keeps its blue** (#41587A).
+- **No iPhone browser tests now:** a TODO for after deployment.
 
 ## Plan to the end
 
@@ -59,8 +55,7 @@
   - the service worker (update, offline);
   - Back and history;
   - no sideways scroll at 320-1280 px;
-  - load budgets;
-  - WebKit, if item 4 is yes.
+  - load budgets.
 - [ ] **`site/test/devices.md`:** the checklist for real phones (Android, iPhone, an old weak one).
 
 ### 3. Publish
@@ -70,6 +65,9 @@
 - [ ] **iPhone:** "add to home screen" (the PWA), with a short how-to on the site.
 - [ ] **Retire the old stack:** the 2022 EC2 app and the dead site.
 - [ ] **Announcements:** the Vikisheva copy; שלומי פנסטר; קובי מלצר.
+
+### After deployment
+- [ ] iPhone browser tests (Playwright's WebKit, about 150 MB): the suite as an iPhone too.
 
 ### 4. Print (with the Rav, alongside)
 - [ ] His answers to batch 3, then the real full PDF.

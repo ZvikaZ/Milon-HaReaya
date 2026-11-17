@@ -20,10 +20,25 @@ export function useStore<T>(s: Store<T>): T {
 }
 
 // localStorage that never throws (private windows, blocked storage): a per-device convenience only.
+// A stored value of another shape than the default (an older version's, or someone else's) is not taken: a list
+// for a list, an object for an object (its fields of the default's types, the missing ones from the default), a
+// string for a string; a null default takes an object.
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+function fit<T>(v: unknown, dflt: T): T {
+  if (Array.isArray(dflt)) return (Array.isArray(v) ? v : dflt) as T;
+  if (dflt === null) return (v === null || isObj(v) ? v : dflt) as T;
+  if (isObj(dflt)) {
+    if (!isObj(v)) return dflt;
+    const out: Record<string, unknown> = { ...dflt };
+    for (const k of Object.keys(dflt)) if (typeof v[k] === typeof dflt[k]) out[k] = v[k];
+    return out as T;
+  }
+  return (typeof v === typeof dflt ? v : dflt) as T;
+}
 export function load<T>(key: string, dflt: T): T {
   try {
     const raw = localStorage.getItem('milon.' + key);
-    return raw ? (JSON.parse(raw) as T) : dflt;
+    return raw ? fit(JSON.parse(raw), dflt) : dflt;
   } catch { return dflt; }
 }
 

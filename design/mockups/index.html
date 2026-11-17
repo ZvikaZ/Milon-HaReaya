@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מילון הראיה: כיווני עיצוב</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bellefair&family=David+Libre:wght@400;500;700&family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Noto+Rashi+Hebrew:wght@400;500&family=Noto+Serif+Hebrew:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ---------- presentation board (not part of any direction) ---------- */
+:root { --board:#dcdfe3; --board-ink:#2a2d33; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--board); color:var(--board-ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; }
+.board-head { max-width:1180px; margin:0 auto; padding:32px 16px 8px; direction:ltr; text-align:left; }
+.board-head h1 { font-size:22px; margin:0 0 6px; font-weight:600; }
+.board-head p { margin:0; font-size:14px; line-height:1.5; max-width:70ch; }
+.dir { max-width:1180px; margin:0 auto; padding:28px 16px 40px; }
+.dir-head { direction:ltr; text-align:left; margin-bottom:18px; }
+.dir-head h2 { font-size:19px; margin:0 0 4px; font-weight:600; }
+.dir-head p { margin:0; font-size:14px; line-height:1.5; max-width:78ch; }
+.phones { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+.cap { direction:ltr; text-align:center; font-size:13px; margin-top:10px; color:#4a4f57; }
+.phone { width:360px; height:740px; border-radius:34px; overflow:hidden; position:relative;
+  box-shadow:0 0 0 9px #1d1f23, 0 18px 40px rgba(20,22,28,.28); }
+.screen { position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; }
+.read, .results { flex:1; overflow:hidden; position:relative; }
+svg.i { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; display:block; }
+.tabbar { display:flex; justify-content:space-around; padding:6px 4px 10px; }
+.tabbar a { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; text-decoration:none; color:inherit; min-width:56px; }
+.alpha { position:absolute; left:4px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; align-items:center; }
+.alpha span { display:block; font-size:10.5px; line-height:19px; width:18px; text-align:center; }
+.scrim { position:absolute; inset:0; }
+.sheet { position:absolute; left:0; right:0; bottom:0; }
+.grip { width:38px; height:4px; border-radius:2px; margin:8px auto 4px; }
+.btns { display:flex; gap:8px; margin-top:14px; }
+.btns button { font:inherit; font-size:14px; padding:9px 14px; border-radius:10px; border:1px solid transparent; cursor:pointer; }
+mark { background:none; }
+.b .sheet .let, .c .sheet .let { display:none; }
+@media (max-width: 760px) { .phones > div { zoom:.8; } }
+
+/* ---------- desktop frames ---------- */
+.desks { margin-top:34px; display:flex; justify-content:center; }
+.desk { width:1140px; height:720px; border-radius:12px; overflow:hidden; position:relative; background:#fff;
+  box-shadow:0 0 0 1px rgba(0,0,0,.12), 0 18px 40px rgba(20,22,28,.22); display:flex; flex-direction:column; }
+.chrome { height:34px; flex:none; display:flex; align-items:center; gap:10px; padding:0 12px; background:#e9eaed; direction:ltr; font:12px system-ui,sans-serif; color:#555; }
+.chrome i { width:10px; height:10px; border-radius:50%; background:#c9cbd0; display:inline-block; }
+.chrome .url { flex:1; background:#fff; border-radius:6px; padding:4px 10px; color:#333; }
+.dscreen { flex:1; display:flex; flex-direction:column; min-height:0; }
+.dbody { flex:1; display:flex; min-height:0; }
+.dread { flex:1; overflow:hidden; position:relative; }
+.dread .col { margin:0 auto; }
+.toc, .side { flex:none; overflow:hidden; }
+.toc ul { list-style:none; margin:0; padding:0; }
+.letters { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; }
+@media (max-width: 1200px) { .desks > div { zoom:.62; } }
+@media (max-width: 760px) { .desks > div { zoom:.3; } }
+
+/* A desktop */
+.a .desk .dscreen { background:var(--paper); color:var(--ink); font-family:"Frank Ruhl Libre",serif; }
+.a .dbar { display:flex; align-items:center; gap:18px; padding:10px 22px; border-bottom:1px solid var(--mist); font-family:system-ui,sans-serif; }
+.a .brand { display:flex; align-items:center; gap:10px; font:900 21px "Frank Ruhl Libre",serif; color:var(--cobalt); }
+.a .brand .let { margin:0; width:34px; height:34px; font-size:21px; box-shadow:inset 0 0 0 2px var(--cobalt), inset 0 0 0 3.5px #fff; }
+.a .dsearch { flex:1; max-width:440px; display:flex; align-items:center; gap:8px; padding:8px 12px; border:1.5px solid var(--mist); border-radius:10px; color:var(--muted); font-size:14px; background:#fff; }
+.a .dtabs { display:flex; gap:6px; margin-right:auto; }
+.a .dtabs span { font-size:13px; padding:5px 12px; border-radius:16px; background:var(--mist); color:var(--cobalt); }
+.a .dtabs span.on { background:var(--cobalt); color:#fff; }
+.a .dbar .acts { display:flex; gap:14px; color:var(--cobalt); }
+.a .toc { width:250px; padding:16px 18px; border-left:1px solid var(--mist); font-family:system-ui,sans-serif; font-size:13.5px; background:#fff; }
+.a .toc h4 { font-size:12px; color:var(--muted); margin:14px 0 6px; font-weight:600; }
+.a .toc li { padding:4px 0; color:var(--ink); } .a .toc li.cur { color:var(--cobalt); font-weight:700; }
+.a .letters span { display:grid; place-items:center; height:28px; border-radius:4px; font:700 15px "Frank Ruhl Libre",serif; color:var(--cobalt); background:var(--mist); }
+.a .letters span.cur { background:var(--cobalt); color:#fff; }
+.a .dread { padding:6px 30px; font-size:18px; line-height:1.75; }
+.a .dread .col { max-width:640px; }
+.a .side { width:320px; padding:18px 20px; border-right:1px solid var(--mist); background:#fff; }
+.a .side .sh { display:flex; align-items:center; gap:10px; }
+.a .side .sh .let { margin:0; width:34px; height:34px; font-size:20px; box-shadow:inset 0 0 0 2px var(--cobalt), inset 0 0 0 3px #fff; }
+.a .side .sh b { font:700 22px "Frank Ruhl Libre",serif; color:var(--cobalt); } .a .side .sh span { font:12.5px system-ui,sans-serif; color:var(--muted); }
+.a .side p { font-size:16px; line-height:1.7; } .a .side .more { font:13px system-ui,sans-serif; color:var(--tq); }
+.a .side .grip { display:none; }
+.a .dprog { height:3px; background:var(--mist); } .a .dprog i { display:block; height:100%; width:4%; background:var(--ochre); }
+
+/* B desktop */
+.b .desk .dscreen { background:var(--paper); color:var(--ink); font-family:"David Libre",serif; }
+.b .dbar { display:flex; align-items:center; gap:20px; padding:16px 34px 6px; }
+.b .brand { font:400 26px "Bellefair",serif; color:var(--night); }
+.b .dsearch { margin:0 auto; width:420px; display:flex; align-items:center; gap:10px; padding:9px 18px; border-radius:24px; background:#fff; box-shadow:0 2px 12px rgba(35,42,77,.1); color:var(--muted); font-size:16px; }
+.b .dbar .acts { display:flex; gap:18px; color:var(--muted); }
+.b .toc { width:64px; padding-top:30px; display:flex; flex-direction:column; align-items:center; gap:2px; font:15px "Bellefair",serif; color:var(--muted); }
+.b .toc span.cur { color:var(--gold); font-size:22px; }
+.b .dread { padding:10px 40px; font-size:20px; line-height:1.9; }
+.b .dread .col { max-width:600px; }
+.b .dwhere { text-align:center; font-size:15px; color:var(--muted); margin:6px 0 18px; } .b .dwhere em { font-style:normal; color:var(--gold); }
+.b .side { width:64px; }
+.b .pop { position:absolute; left:40px; top:110px; width:330px; background:#fff; border-radius:16px; padding:6px 22px 18px; box-shadow:0 10px 34px rgba(35,42,77,.2); }
+.b .pop .sh b { display:block; font:400 32px/1.1 "Bellefair",serif; color:var(--night); margin-top:12px; } .b .pop .sh span { font-size:14px; color:var(--muted); }
+.b .pop p { font-size:17.5px; line-height:1.8; margin:8px 0; } .b .pop .more { font-size:14.5px; color:var(--gold); }
+.b .pop .grip { display:none; } .b .pop .let { display:none; }
+.b .pop::before { content:""; position:absolute; right:-7px; top:96px; width:14px; height:14px; background:#fff; transform:rotate(45deg); box-shadow:2px -2px 4px rgba(35,42,77,.06); }
+.b .dhorizon { display:flex; align-items:center; gap:14px; padding:10px 34px 16px; font-size:14px; color:var(--muted); }
+.b .dhorizon .line { flex:1; height:3px; border-radius:2px; position:relative; background:linear-gradient(to left, var(--night) 0%, var(--rose) 55%, #E3B04B 100%); opacity:.85; }
+.b .dhorizon .line i { position:absolute; right:5%; top:50%; width:12px; height:12px; margin:-6px -6px 0 0; border-radius:50%; background:var(--paper); border:2px solid var(--night); }
+
+/* C desktop */
+.c .desk .dscreen { background:var(--sheetc); color:var(--ink); font-family:"Noto Serif Hebrew",serif; }
+.c .dbar { display:flex; align-items:center; gap:16px; padding:8px 16px; background:var(--paper); font-family:system-ui,sans-serif; }
+.c .brand { font:800 19px "Frank Ruhl Libre",serif; color:var(--ox); }
+.c .dsearch { width:340px; display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--rule); border-radius:7px; background:#fff; color:var(--muted); font-size:13.5px; }
+.c .dbar .acts { display:flex; gap:14px; margin-right:auto; color:var(--ink); }
+.c .dtabs { display:flex; gap:2px; padding:0 12px; background:var(--paper); font:12.5px system-ui,sans-serif; }
+.c .dtabs span { padding:7px 14px 6px; border-radius:8px 8px 0 0; color:var(--muted); }
+.c .dtabs span.on { background:var(--sheetc); color:var(--ink); font-weight:600; box-shadow:inset 0 2px 0 var(--ox); }
+.c .toc { width:230px; padding:12px 14px; background:var(--paper); border-left:1px solid var(--rule); font:13px/1.5 system-ui,sans-serif; }
+.c .toc h4 { font:600 12px system-ui,sans-serif; color:var(--ox); margin:12px 0 4px; }
+.c .toc li { padding:2px 0; } .c .toc li.cur { color:var(--ox); font-weight:700; }
+.c .letters { grid-template-columns:repeat(8,1fr); gap:2px; margin:4px 0 6px; } .c .letters span { text-align:center; font:600 14px "Frank Ruhl Libre",serif; color:var(--muted); } .c .letters span.cur { color:var(--ox); text-decoration:underline; }
+.c .dread { padding:4px 18px 0 26px; font-size:16.5px; line-height:1.85;
+  background:linear-gradient(to left, transparent 112px, var(--rule) 112px, var(--rule) 113px, transparent 113px); }
+.c .dread article { padding-right:112px; } .c .dread article > p:first-child > .hw { right:6px; width:96px; font-size:16px; }
+.c .dread .let span { width:100px; }
+.c .dread .col { max-width:none; }
+.c .side { width:330px; padding:12px 16px; border-right:1px solid var(--rule); background:#fff; }
+.c .side h4 { font:600 12px system-ui,sans-serif; color:var(--ox); margin:6px 0 6px; }
+.c .side .sh b { font:800 21px "Frank Ruhl Libre",serif; color:var(--ox); } .c .side .sh span { font:12px system-ui,sans-serif; color:var(--muted); margin-right:6px; }
+.c .side p { font-size:15px; line-height:1.75; margin:4px 0; } .c .side .more { font:12.5px system-ui,sans-serif; color:var(--ox); }
+.c .side .grip, .c .side .let { display:none; }
+.c .side .fnl { border-top:1px solid var(--rule); margin-top:12px; padding-top:6px; font-size:14px; line-height:1.7; }
+.c .side .fnl sup { color:var(--ox); font:600 11px system-ui,sans-serif; }
+.c .side .fnl .rs { font-family:"Noto Rashi Hebrew",serif; }
+.tabsbtn { position:relative; width:22px; height:22px; }
+.tabsbtn b { position:absolute; inset:0; display:grid; place-items:center; font:600 11px system-ui,sans-serif; }
+
+/* ================= A. קרמיקה ירושלמית ================= */
+.a { --paper:#FAFBFC; --ink:#1C2A3F; --cobalt:#1E4D8F; --tq:#13706F; --ochre:#B9831C; --mist:#E3EAF2; --muted:#5A687C; }
+.a .screen { background:var(--paper); color:var(--ink); font-family:"Frank Ruhl Libre",serif; }
+.a .bar { display:flex; align-items:center; justify-content:space-between; padding:14px 16px 10px; border-bottom:1px solid var(--mist); font-family:system-ui,sans-serif; }
+.a .where { display:flex; align-items:baseline; gap:8px; }
+.a .w-sec { font-size:12.5px; color:var(--cobalt); font-weight:600; }
+.a .w-hw { font:700 16px "Frank Ruhl Libre",serif; }
+.a .acts { display:flex; gap:14px; color:var(--cobalt); }
+.a .read { padding:4px 18px 0 30px; font-size:17px; line-height:1.72; }
+.a .let { margin:16px auto 6px; width:58px; height:58px; display:grid; place-items:center; background:var(--cobalt); color:#fff;
+  border-radius:5px; font:900 34px/1 "Frank Ruhl Libre",serif; box-shadow:inset 0 0 0 3px var(--cobalt), inset 0 0 0 4.5px #fff; }
+.a article { padding:9px 0 10px; border-bottom:1px solid var(--mist); }
+.a article p { margin:0 0 .25em; }
+.a .hw { color:var(--cobalt); font-weight:700; font-size:1.1em; }
+.a .ss { font-weight:700; }
+.a .src { font:500 12.5px/1.4 system-ui,sans-serif; color:var(--cobalt); background:var(--mist); border-radius:4px; padding:1px 6px; white-space:nowrap; }
+.a .sm { font-size:.94em; }
+.a a.x { color:var(--tq); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; }
+.a a.x.on { background:#d8efee; border-radius:3px; }
+.a .dia { color:var(--ochre); }
+.a .alpha span { color:var(--muted); font-family:system-ui,sans-serif; }
+.a .alpha span.cur { background:var(--cobalt); color:#fff; border-radius:3px; }
+.a .prog { height:3px; background:var(--mist); } .a .prog i { display:block; height:100%; width:4%; background:var(--ochre); }
+.a .tabbar { background:#fff; color:var(--muted); font-family:system-ui,sans-serif; border-top:1px solid var(--mist); }
+.a .tabbar a.on { color:var(--cobalt); font-weight:700; }
+.a .sbox { display:flex; align-items:center; gap:8px; margin:14px 14px 6px; padding:10px 12px; border-radius:12px; background:#fff; border:2px solid var(--cobalt); font:17px "Frank Ruhl Libre",serif; color:var(--ink); }
+.a .sbox .q { flex:1; } .a .sbox .q::after { content:""; display:inline-block; width:1.5px; height:1em; background:var(--cobalt); vertical-align:-2px; margin-right:1px; }
+.a .results { padding:4px 14px; font-family:system-ui,sans-serif; }
+.a .gh { font-size:12.5px; color:var(--muted); margin:14px 2px 6px; font-weight:600; }
+.a ul { list-style:none; margin:0; padding:0; background:#fff; border:1px solid var(--mist); border-radius:12px; }
+.a li { display:flex; align-items:baseline; justify-content:space-between; padding:10px 12px; border-bottom:1px solid var(--mist); }
+.a li:last-child { border-bottom:0; }
+.a li .t { font:17px "Frank Ruhl Libre",serif; } .a li .t mark { color:var(--cobalt); font-weight:700; }
+.a li .s { font-size:12px; color:var(--muted); }
+.a li.top { background:#EEF4FB; border-radius:12px 12px 0 0; }
+.a .hit { background:#fff; border:1px solid var(--mist); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+.a .hit .h { font:700 16px "Frank Ruhl Libre",serif; color:var(--cobalt); }
+.a .hit .h span { font:12px system-ui,sans-serif; color:var(--muted); margin-right:6px; font-weight:400; }
+.a .hit p { margin:3px 0 0; font:15px/1.6 "Frank Ruhl Libre",serif; } .a .hit mark { color:var(--ink); background:#FBEBC8; border-radius:2px; }
+.a .scrim { background:rgba(28,42,63,.38); }
+.a .sheet { background:var(--paper); border-radius:18px 18px 0 0; padding:0 18px 18px; box-shadow:0 -6px 24px rgba(28,42,63,.18); }
+.a .grip { background:#c4cfdc; }
+.a .sheet .sh { display:flex; align-items:center; gap:10px; margin:6px 0 4px; }
+.a .sheet .sh .let { margin:0; width:34px; height:34px; font-size:20px; box-shadow:inset 0 0 0 2px var(--cobalt), inset 0 0 0 3px #fff; }
+.a .sheet .sh b { font:700 22px "Frank Ruhl Libre",serif; color:var(--cobalt); } .a .sheet .sh span { font:12.5px system-ui,sans-serif; color:var(--muted); }
+.a .sheet p { font-size:16.5px; line-height:1.7; margin:6px 0; }
+.a .sheet .more { font:13px system-ui,sans-serif; color:var(--tq); }
+.a .btns button { background:#fff; border-color:var(--mist); color:var(--cobalt); font-family:system-ui,sans-serif; }
+.a .btns button.p { background:var(--cobalt); color:#fff; }
+
+/* ================= B. שחר ================= */
+.b { --paper:#F5F7FB; --ink:#232A4D; --muted:#696F92; --gold:#9E6B12; --line:#E1E5F0; --night:#2B3160; --rose:#C9707F; }
+.b .screen { background:var(--paper); color:var(--ink); font-family:"David Libre",serif; }
+.b .bar { display:flex; align-items:center; justify-content:space-between; padding:16px 20px 6px; }
+.b .w-sec { font:14px "David Libre",serif; color:var(--muted); }
+.b .w-sec em { font-style:normal; color:var(--gold); }
+.b .w-hw { display:none; }
+.b .acts { display:flex; gap:16px; color:var(--muted); }
+.b .read { padding:0 22px 0 28px; font-size:18.5px; line-height:1.86; }
+.b .let { font:400 92px/1 "Bellefair",serif; color:var(--gold); margin:4px 0 2px; text-align:right; }
+.b article { margin:0 0 22px; }
+.b article p { margin:0 0 .3em; }
+.b .hw { font:400 1.42em "Bellefair",serif; color:var(--night); }
+.b .ss { font-weight:700; }
+.b .src { font-size:.78em; color:var(--muted); }
+.b .sm { font-size:.95em; }
+.b a.x { color:inherit; text-decoration:underline; text-decoration-color:var(--gold); text-decoration-thickness:1.5px; text-underline-offset:5px; }
+.b a.x.on { color:var(--gold); }
+.b .dia { color:var(--gold); }
+.b .alpha { display:none; }
+.b .horizon { padding:10px 22px 16px; display:flex; align-items:center; gap:12px; font:13px "David Libre",serif; color:var(--muted); }
+.b .horizon .line { flex:1; height:3px; border-radius:2px; position:relative;
+  background:linear-gradient(to left, var(--night) 0%, var(--rose) 55%, #E3B04B 100%); opacity:.85; }
+.b .horizon .line i { position:absolute; right:4%; top:50%; width:11px; height:11px; margin:-5.5px -5.5px 0 0; border-radius:50%; background:var(--paper); border:2px solid var(--night); }
+.b .tabbar { color:var(--muted); font-family:"David Libre",serif; border-top:1px solid var(--line); background:var(--paper); }
+.b .tabbar a { font-size:12.5px; } .b .tabbar a.on { color:var(--night); font-weight:700; }
+.b .results { padding:8px 22px; display:flex; flex-direction:column; justify-content:flex-end; }
+.b .gh { font:14px "David Libre",serif; color:var(--gold); margin:16px 0 4px; }
+.b ul { list-style:none; margin:0; padding:0; }
+.b li { display:flex; align-items:baseline; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); }
+.b li .t { font:400 22px "Bellefair",serif; color:var(--night); } .b li .t mark { color:var(--gold); }
+.b li .s { font-size:13.5px; color:var(--muted); margin-right:auto; }
+.b .hit { padding:8px 0; border-bottom:1px solid var(--line); }
+.b .hit .h { font:400 20px "Bellefair",serif; } .b .hit .h span { font:13px "David Libre",serif; color:var(--muted); margin-right:8px; }
+.b .hit p { margin:2px 0 0; font-size:16px; line-height:1.65; } .b .hit mark { color:var(--ink); box-shadow:inset 0 -.42em 0 #F2DCAE; }
+.b .sbox { display:flex; align-items:center; gap:10px; margin:8px 16px 4px; padding:12px 16px; border-radius:26px; background:#fff; box-shadow:0 2px 14px rgba(35,42,77,.12); font:20px "David Libre",serif; color:var(--ink); }
+.b .sbox .q { flex:1; } .b .sbox .q::after { content:""; display:inline-block; width:1.5px; height:1em; background:var(--gold); vertical-align:-3px; margin-right:1px; }
+.b .scrim { background:linear-gradient(to bottom, rgba(245,247,251,.2), rgba(43,49,96,.35)); }
+.b .sheet { background:#fff; border-radius:22px 22px 0 0; padding:0 22px 20px; box-shadow:0 -8px 30px rgba(35,42,77,.18); }
+.b .grip { background:var(--line); }
+.b .sheet .sh b { display:block; font:400 34px/1.1 "Bellefair",serif; color:var(--night); margin-top:6px; }
+.b .sheet .sh span { font-size:14px; color:var(--muted); }
+.b .sheet p { font-size:18px; line-height:1.8; margin:8px 0; }
+.b .sheet .more { font-size:14.5px; color:var(--gold); }
+.b .btns button { background:transparent; border-color:var(--line); color:var(--night); font-family:"David Libre",serif; font-size:15.5px; border-radius:22px; }
+.b .btns button.p { background:var(--night); color:#fff; }
+
+/* ================= C. גיליון ================= */
+.c { --paper:#E9EDE6; --sheetc:#F6F7F2; --ink:#22312C; --muted:#5B6B63; --ox:#8A2D2D; --rule:#C9D2C6; }
+.c .screen { background:var(--sheetc); color:var(--ink); font-family:"Noto Serif Hebrew",serif; }
+.c .bar { display:flex; align-items:center; justify-content:space-between; padding:13px 14px 8px; background:var(--paper); font-family:system-ui,sans-serif; }
+.c .where { display:flex; gap:6px; align-items:baseline; font-size:13px; color:var(--muted); }
+.c .w-hw { font:600 15px "Noto Serif Hebrew",serif; color:var(--ink); }
+.c .acts { display:flex; gap:14px; color:var(--ink); }
+.c .tabs { display:flex; gap:2px; padding:0 10px; background:var(--paper); font-family:system-ui,sans-serif; font-size:12.5px; }
+.c .tabs span { padding:7px 12px 6px; border-radius:8px 8px 0 0; color:var(--muted); white-space:nowrap; }
+.c .tabs span.on { background:var(--sheetc); color:var(--ink); font-weight:600; box-shadow:inset 0 2px 0 var(--ox); }
+.c .read { padding:6px 12px 0 26px; font-size:16px; line-height:1.82;
+  background:linear-gradient(to left, transparent 83px, var(--rule) 83px, var(--rule) 84px, transparent 84px); }
+.c .let { margin:10px 0 4px; display:flex; align-items:center; gap:10px; font:800 30px/1 "Frank Ruhl Libre",serif; color:var(--ox); }
+.c .let span { width:72px; text-align:right; padding-right:2px; }
+.c .let::after { content:""; flex:1; height:1px; background:var(--ox); opacity:.45; }
+.c article { position:relative; padding:5px 0 7px 0; padding-right:84px; }
+.c article p { margin:0 0 .2em; }
+.c article > p:first-child > .hw { position:absolute; right:2px; top:7px; width:72px; font:700 15px/1.3 "Frank Ruhl Libre",serif; color:var(--ox); }
+.c article.rep > p:first-child > .hw { color:var(--ox); opacity:.42; }
+.c .ss { font-weight:600; }
+.c .src { font:400 .86em "Noto Rashi Hebrew",serif; color:var(--muted); }
+.c .sm { font-size:.95em; }
+.c a.x { color:var(--ox); text-decoration:none; border-bottom:1px solid rgba(138,45,45,.35); }
+.c a.x.on { background:rgba(138,45,45,.1); }
+.c .dia { color:var(--ox); }
+.c .alpha span { color:var(--muted); font-family:"Frank Ruhl Libre",serif; font-size:11.5px; }
+.c .alpha span.cur { color:var(--ox); font-weight:800; }
+.c .prog { height:2px; background:var(--rule); } .c .prog i { display:block; height:100%; width:4%; background:var(--ox); }
+.c .tabbar { background:var(--paper); color:var(--muted); font-family:system-ui,sans-serif; }
+.c .tabbar a.on { color:var(--ox); font-weight:700; }
+.c .sbox { display:flex; align-items:center; gap:8px; margin:12px 12px 4px; padding:9px 12px; background:#fff; border:1px solid var(--rule); border-radius:8px; font:17px "Noto Serif Hebrew",serif; }
+.c .sbox .q { flex:1; } .c .sbox .q::after { content:""; display:inline-block; width:1.5px; height:1em; background:var(--ox); vertical-align:-2px; margin-right:1px; }
+.c .results { padding:2px 12px; }
+.c .gh { font:600 12.5px system-ui,sans-serif; color:var(--ox); margin:12px 0 4px; }
+.c ul { list-style:none; margin:0; padding:0; }
+.c li { display:grid; grid-template-columns:1fr auto; padding:7px 2px; border-bottom:1px solid var(--rule); }
+.c li .t { font:600 16.5px "Frank Ruhl Libre",serif; } .c li .t mark { color:var(--ox); }
+.c li .s { font:12px system-ui,sans-serif; color:var(--muted); align-self:center; }
+.c .hit { padding:7px 2px; border-bottom:1px solid var(--rule); }
+.c .hit .h { font:700 15.5px "Frank Ruhl Libre",serif; color:var(--ox); } .c .hit .h span { font:12px system-ui,sans-serif; color:var(--muted); margin-right:6px; font-weight:400; }
+.c .hit p { margin:2px 0 0; font-size:14.5px; line-height:1.65; } .c .hit mark { color:var(--ink); background:rgba(138,45,45,.13); }
+.c .scrim { background:rgba(34,49,44,.32); }
+.c .sheet { background:var(--sheetc); padding:0 16px 16px; border-top:3px solid var(--ox); border-radius:14px 14px 0 0; box-shadow:0 -6px 22px rgba(34,49,44,.2); }
+.c .grip { background:var(--rule); }
+.c .sheet .sh b { font:800 22px "Frank Ruhl Libre",serif; color:var(--ox); } .c .sheet .sh span { font:12.5px system-ui,sans-serif; color:var(--muted); margin-right:8px; }
+.c .sheet p { font-size:15.5px; line-height:1.8; margin:6px 0; }
+.c .sheet .more { font:13px system-ui,sans-serif; color:var(--ox); }
+.c .btns button { background:#fff; border-color:var(--rule); color:var(--ink); font-family:system-ui,sans-serif; border-radius:8px; }
+.c .btns button.p { background:var(--ox); color:#fff; border-color:var(--ox); }
+</style>
+</head>
+<body>
+<header class="board-head">
+  <h1>Milon HaRe'aya: three visual directions</h1>
+  <p>Static mockups with real entries from the book. Each direction shows the same three phone screens (continuous reading, search as you type, a cross-reference opened over the text) and one desktop screen. They differ in palette, type, layout and how the screen chrome behaves. Pick one, or mix specific parts.</p>
+</header>
+
+<section class="dir a">
+  <div class="dir-head"><h2>A. Jerusalem tile</h2>
+  <p>Cobalt and turquoise on cool glaze white, from the ceramic street signs of Jerusalem. Letters are framed tiles, in the text and in the side index. Frank Ruhl Libre for the text. Sources are small chips. A classic app layout: bottom tab bar always visible.</p></div>
+  <div class="phones"></div>
+</section>
+
+<section class="dir b">
+  <div class="dir-head"><h2>B. Dawn (Orot)</h2>
+  <p>Light as the theme of Orot: airy cool white, night-indigo ink, one gold accent. Headwords in Bellefair, text in David Libre, large and open. Reading is immersive: the chrome disappears, and a dawn-coloured horizon line at the bottom shows where you are in the book. The search box sits at the bottom, within thumb reach.</p></div>
+  <div class="phones"></div>
+</section>
+
+<section class="dir c">
+  <div class="dir-head"><h2>C. Study sheet</h2>
+  <p>A beit-midrash study sheet: headwords hang in a right margin like glosses (repeated headwords fade), sources in Rashi script, oxblood like a sefer's binding on sage paper. Open tabs are visible as a tab strip under the header. Denser, for long study sessions.</p></div>
+  <div class="phones"></div>
+</section>
+
+<script>
+const I = {
+  home:'<svg class="i" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/></svg>',
+  read:'<svg class="i" viewBox="0 0 24 24"><path d="M12 7c-2-1.6-4.6-2-8-2v13c3.4 0 6 .4 8 2 2-1.6 4.6-2 8-2V5c-3.4 0-6 .4-8 2zM12 7v13"/></svg>',
+  search:'<svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>',
+  saved:'<svg class="i" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg>',
+  hist:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg>',
+  aa:'<svg class="i" viewBox="0 0 24 24"><path d="M3 18l4.5-11L12 18M4.6 14.2h5.8M14 18l3-7 3 7M15 15.6h4"/></svg>',
+  x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  share:'<svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M8 8l4-4 4 4M5 13v6h14v-6"/></svg>',
+};
+const tabsBtn = n => `<span class="tabsbtn"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></svg><b>${n}</b></span>`;
+const tabbar = on => `<nav class="tabbar">${[['home','בית'],['read','קריאה'],['search','חיפוש'],['saved','שמורים'],['hist','היסטוריה']]
+  .map(([k,t]) => `<a class="${k===on?'on':''}">${I[k]}<span>${t}</span></a>`).join('')}</nav>`;
+const alpha = cur => `<nav class="alpha">${'אבגדהוזחטיכלמנסעפצקרשת'.split('').map(l => `<span class="${l===cur?'cur':''}">${l}</span>`).join('')}</nav>`;
+
+const READ1 = `
+<h2 class="let"><span>א</span></h2>
+<article class="e"><p><b class="hw">אב </b>- הנושא המוליד, המחולל את התולדות <span class="src">[ר"מ קיז]</span>.</p></article>
+<article class="e rep"><p><b class="hw">… </b>- … … …, … … …, … … … … … … <span class="src">[… …]</span>.</p></article>
+<article class="e rep"><p><b class="hw">… </b>- … …. …, … … … … … … … … … … <a class="x">…°</a>, … … … <span class="x0">…°</span> <span class="src">[… … … …]</span>.</p></article>
+<article class="e"><p><b class="hw">…</b> - … … …, … … … … … …, … … … …, … … … …, … … … … … … … … … … …, … <a class="x">…°</a> … … … …, … … … … … … … … … … <span class="src">[… … … …]</span>.</p><p>… <a class="x">…</a>, <a class="x">… …</a>.</p></article>
+<article class="e"><p><b class="hw">אבר </b>- <b class="ss">אבר <a class="x">הכנף°</a></b> - הכח הפנימי המניע את העפיפה <span class="src">[עפ"י ע"א ב ח יב]</span>.</p></article>
+<article class="e"><p><b class="hw">… … … … </b><span class="sm">- … … … … … <span class="x0">…°</span>, … … … … … …, … … … … … … … … … … … … <span class="src">[… … …, …]</span>.</span></p></article>`;
+
+const READ2 = `
+<article class="e"><p><b class="hw">… </b>- … …, … … … … … … <span class="src">[… 24]</span>.</p>
+<p><b class="ss">… …</b> - … … … …, … … … … … … … … … … <span class="src">[… … … …]</span>.</p>
+<p><span class="dia">◊</span> <a class="x on">האמונה°</a> <b>והאהבה</b> הן עצם החיים בעוה"ז <span class="x0">ובעוה"ב°</span> <span class="src">[א' סט]</span>.</p></article>
+<article class="e rep"><p><b class="hw">אהבה </b>- <b class="ss">שמרי האהבה </b>- ע"ע <a class="x">תאוות</a>.</p></article>
+<article class="e rep"><p><b class="hw">… </b>- <b class="ss">… … </b>- … … … … … … … … … … … … … … … <span class="src">[… … … …]</span>.</p>
+<p><b class="ss">עבודת ד' וכל מעגל טוב מאהבה </b>- מידיעת <a class="x">הטוב°</a> הגנוז בהם <span class="src">[עפ"י ע"ר א רפו]</span>.</p></article>`;
+
+const SHEET = `
+<div class="grip"></div>
+<div class="sh"><h2 class="let"><span>א</span></h2><b>אמונה</b><span>ערכים כלליים</span></div>
+<p><b>… … …</b> - … … … … …, … … … … … … … … … … … … … …, … … … … … … <span class="src">[… … …]</span>.</p>
+<div class="more">ועוד 5 ערכים בשם "אמונה"</div>
+<div class="btns"><button class="p">פתח כאן</button><button>פתח בלשונית חדשה</button><button aria-label="שמור">${I.saved}</button></div>`;
+
+const SUGG = `
+<div class="gh">ערכים</div>
+<ul>
+<li class="top"><span class="t"><mark>אהב</mark>ה</span><span class="s">ערכים כלליים, 4 ערכים</span></li>
+<li><span class="t"><mark>אהב</mark>ה אלהית</span><span class="s">ערכים כלליים</span></li>
+<li><span class="t"><mark>אהב</mark>ה</span><span class="s">נפשיות</span></li>
+<li><span class="t"><mark>אהב</mark>ת חנם</span><span class="s">מועדים וחגים</span></li>
+</ul>
+<div class="gh">בכל הטקסט</div>
+<div class="hit"><div class="h">… …<span>… …</span></div><p>…<mark>…</mark>… …, … … (…), … … … <span class="src">[… … …]</span>.</p></div>
+<div class="hit"><div class="h">אהבה<span>ערכים כלליים</span></div><p>…<b>ב<mark>אהב</mark>ה</b> - בדרך חפץ פנימי והכרה עצמית <span class="src">[ל"ה 55]</span>.</p></div>`;
+
+function phones(dir) {
+  const bar = (hw) => `<header class="bar"><div class="where"><span class="w-sec">${dir==='b' ? 'ערכים כלליים <em>/</em> א' : 'ערכים כלליים'}</span><span class="w-hw">${hw}</span></div>
+    <div class="acts">${I.search}${I.aa}${tabsBtn(3)}</div></header>`;
+  const tabs = dir==='c' ? `<div class="tabs"><span class="on">אב</span><span>אמונה</span><span>חיפוש: אהב</span></div>` : '';
+  const bottomRead = dir==='b'
+    ? `<div class="horizon"><span>אב</span><div class="line"><i></i></div><span>ת</span></div>`
+    : `<div class="prog"><i></i></div>${tabbar('read')}`;
+  const sbox = `<div class="sbox">${I.search}<span class="q">אהב</span>${I.x}</div>`;
+  const p1 = `<div><div class="phone"><div class="screen">${bar('אב')}${tabs}<main class="read">${READ1}</main>${dir==='b'?'':alpha('א')}${bottomRead}</div></div><div class="cap">Reading</div></div>`;
+  const p2 = dir==='b'
+    ? `<div><div class="phone"><div class="screen"><main class="results">${SUGG}</main>${sbox}${tabbar('search')}</div></div><div class="cap">Search as you type (box at the bottom)</div></div>`
+    : `<div><div class="phone"><div class="screen">${dir==='c'?`<header class="bar"><div class="where"><span class="w-hw">חיפוש</span></div><div class="acts">${tabsBtn(3)}</div></header><div class="tabs"><span>אב</span><span>אמונה</span><span class="on">חיפוש: אהב</span></div>`:''}${sbox}<main class="results">${SUGG}</main>${tabbar('search')}</div></div><div class="cap">Search as you type</div></div>`;
+  const p3 = `<div><div class="phone"><div class="screen">${bar('אהבה')}${tabs}<main class="read">${READ2}</main>${dir==='b'?`<div class="horizon"><span>אהבה</span><div class="line"><i></i></div><span>ת</span></div>`:`<div class="prog"><i></i></div>${tabbar('read')}`}
+    <div class="scrim"></div><div class="sheet">${SHEET}</div></div></div><div class="cap">Tap on a cross-reference: preview over the text</div></div>`;
+  return p1 + p2 + p3;
+}
+const TOCSECS = ['הקדשה','הסכמות','אקדמות מילין','הקדמות','ראשי תיבות'];
+const MAINSECS = ['ערכים כלליים','תורה','אישים','אישי התנ"ך','אדם הראשון','מוות ועניינו','האבות','משה','משיח וגאולה','גוף האדם','הכרה והשכלה','נפשיות'];
+const lettersGrid = cur => `<div class="letters">${'אבגדהוזחטיכלמנסעפצקרשת'.split('').map(l => `<span class="${l===cur?'cur':''}">${l}</span>`).join('')}</div>`;
+const SIDE_FN = `<div class="fnl"><h4>הערות בעמוד</h4><p><sup>5</sup> <b>ההכרה האמיתית וכו' מכבוד־אל</b>, הנשקף מהבריאה וכו' - ע' במדור שמות כינויים ותארים אלהיים, "מלכנו". ושם, "אבינו". <span class="rs">ע"ע ע"ר א רמט, ד"ה ברוך</span>.</p></div>`;
+
+function desktop(dir) {
+  const url = `<div class="chrome"><i></i><i></i><i></i><span class="url">milonhareaya.web.app/#/e/ערכים-כלליים/אהבה~2</span></div>`;
+  const search = `<div class="dsearch">${I.search}<span>חיפוש ערך או מילה</span></div>`;
+  const acts = `<div class="acts">${I.aa}${dir==='b'?tabsBtn(3):''}</div>`;
+  const read = `<div class="col">${READ1}${READ2}</div>`;
+  const preview = SHEET.replace('<div class="btns">', '<div class="btns" style="flex-wrap:wrap">');
+  if (dir === 'a') return `<div class="desk">${url}<div class="dscreen">
+    <header class="dbar"><div class="brand"><h2 class="let"><span>מ</span></h2>מילון הראיה</div>${search}
+      <div class="dtabs"><span class="on">אהבה</span><span>אמונה</span><span>חיפוש: אהב</span></div>${acts}</header>
+    <div class="dbody">
+      <aside class="toc"><h4>פתיחה</h4><ul>${TOCSECS.map(s=>`<li>${s}</li>`).join('')}</ul>
+        <h4>ערכים כלליים</h4>${lettersGrid('א')}<h4>מדורים</h4><ul>${MAINSECS.slice(1,9).map(s=>`<li>${s}</li>`).join('')}</ul></aside>
+      <main class="dread">${read}</main>
+      <aside class="side">${preview}</aside>
+    </div><div class="dprog"><i></i></div></div></div>`;
+  if (dir === 'b') return `<div class="desk">${url}<div class="dscreen">
+    <header class="dbar"><div class="brand">מילון הראיה</div>${search}${acts}</header>
+    <div class="dbody">
+      <aside class="toc">${'אבגדהוזחטיכלמנסעפצקרשת'.split('').map(l => `<span class="${l==='א'?'cur':''}">${l}</span>`).join('')}</aside>
+      <main class="dread"><div class="dwhere">ערכים כלליים <em>/</em> א</div>${read}<div class="pop">${preview}</div></main>
+      <aside class="side"></aside>
+    </div><div class="dhorizon"><span>אב</span><div class="line"><i></i></div><span>ת</span></div></div></div>`;
+  return `<div class="desk">${url}<div class="dscreen">
+    <header class="dbar"><div class="brand">מילון הראיה</div>${search}${acts}</header>
+    <div class="dtabs"><span class="on">אהבה</span><span>אמונה</span><span>חיפוש: אהב</span><span>+</span></div>
+    <div class="dbody">
+      <aside class="toc"><h4>פתיחה</h4><ul>${TOCSECS.map(s=>`<li>${s}</li>`).join('')}</ul>
+        <h4>מדורים</h4><ul><li class="cur">ערכים כלליים</li></ul>${lettersGrid('א')}<ul>${MAINSECS.slice(1).map(s=>`<li>${s}</li>`).join('')}</ul></aside>
+      <main class="dread">${read}</main>
+      <aside class="side"><h4>הפניה</h4>${preview}${SIDE_FN}</aside>
+    </div><div class="prog"><i></i></div></div></div>`;
+}
+
+document.querySelectorAll('.dir').forEach(s => {
+  const d = ['a','b','c'].find(c => s.classList.contains(c));
+  s.querySelector('.phones').innerHTML = phones(d);
+  const desks = document.createElement('div');
+  desks.className = 'desks';
+  desks.innerHTML = `<div>${desktop(d)}<div class="cap">Desktop: ${d==='a' ? 'contents on the right, the text, a preview panel on the left' : d==='b' ? 'one centred column, letter rail, the preview as a floating card' : 'three panes: contents, the study sheet, connections and footnotes'}</div></div>`;
+  s.appendChild(desks);
+});
+</script>
+</body>
+</html>

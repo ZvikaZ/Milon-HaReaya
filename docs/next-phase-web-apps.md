@@ -308,6 +308,12 @@ The remaining points are a baseline under whichever direction is picked:
 3. **The Vikisheva copy** is an old version of this project. When the new site is done, tell them, and שלומי פנסטר and קובי מלצר.
 4. **Intros and approbations:** yes, they are part of the continuous book and the TOC. They aren't in the main DOCX: they live in `parser/input_dict/פתיחה.doc` (Word 97 format; convert it to .docx through Word COM, as `qa/word_render.py` drives Word). Use that file for now. Newer versions will come later and replace it (the user, 2026-11-17).
 
+6. **Look: direction B, "Dawn (Orot)"** (the user, 2026-11-17, "but I might regret"). The mockups of all three directions are kept in `design/mockups/index.html`.
+   - Airy cool white (#F5F7FB), night-indigo ink (#232A4D, #2B3160), one gold accent (#9E6B12).
+   - Bellefair for headwords, David Libre for the text.
+   - Immersive reading: the chrome hides, and a dawn-coloured horizon line shows the place in the book.
+   - Search box at the bottom on phones.
+   - Desktop: one centred column, a letter rail, and previews as floating cards.
 5. **Search:** static and client-side. The test showed it is fast enough (3.4). It works as you type and is fuzzy in Hebrew's ways (level 1). Related entries come from build-time embeddings (level 2). The server-backed "ask" is a later option (level 3).
 
 Still open: the Firebase project ID, which sets the URL; one check on a real phone.

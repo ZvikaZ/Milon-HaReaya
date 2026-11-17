@@ -27,10 +27,15 @@ export async function dataFetch(path: string): Promise<Response> {
   return r;
 }
 
+// toc.json and the entries index are loaded once; a failed load (offline at the start) is not kept, so the next
+// call tries again.
 let tocP: Promise<void> | null = null;
 export function loadToc(): Promise<void> {
   if (!tocP) {
-    tocP = fetch(DATA + 'toc.json', { cache: 'no-cache' }).then((r) => r.json()).then((t: { built: string; sections: Section[] }) => {
+    tocP = fetch(DATA + 'toc.json', { cache: 'no-cache' }).then((r) => {
+      if (!r.ok) throw new Error('toc.json: ' + r.status);
+      return r.json();
+    }).then((t: { built: string; sections: Section[] }) => {
       built = String(t.built || '');
       sections = t.sections;
       chunks = [];
@@ -44,6 +49,7 @@ export function loadToc(): Promise<void> {
       const last = chunks[chunks.length - 1];
       totalEntries = last ? last.e0 + last.count : 1;
     });
+    tocP.catch(() => { tocP = null; });
   }
   return tocP;
 }
@@ -58,6 +64,7 @@ export function loadIndex(): Promise<EntryRow[]> {
       r.forEach((row, i) => rowById.set(row[0], i));
       return r;
     });
+    indexP.catch(() => { indexP = null; });
   }
   return indexP;
 }

@@ -71,7 +71,11 @@ function indexParity(name: string, data: string, headsFile: string) {
       const bad: string[] = [];
       for (const code of manifest) {
         const obj: Record<string, unknown> = JSON.parse(fs.readFileSync(path.join(dir, code + '.json'), 'utf8'));
-        for (const term of Object.keys(obj)) {
+        // the prefix walk binary-searches Object.keys(): it must come back sorted in JS order (true while no term
+        // looks like an array index, which JS would put first)
+        const keys = Object.keys(obj);
+        for (let i = 1; i < keys.length; i++) if (!(keys[i - 1] < keys[i])) bad.push(code + ': keys out of order at ' + keys[i]);
+        for (const term of keys) {
           const t = term.replace(/^~/, '');
           if (hex2(t) !== code) bad.push(term + ' in ' + code);
           const n = normalize(t);

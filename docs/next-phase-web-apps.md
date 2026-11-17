@@ -105,6 +105,23 @@ Exact matches always come first.
 
 Decide only if it comes to that.
 
+**Test result (2026-11-17, `parser/lab/search-spike/`, from `dict_100.pkl`):**
+- **Size:** 6227 entries (6031 with a headword), 4153 distinct headwords, 46k distinct words.
+- **Headword index:** `heads.json` is 104 KB gzipped and parses in 6 ms on a desktop (about 35 ms at a 6× slower CPU). Suggestions take under 1 ms per keystroke even at 6×.
+- **Full-text index:** 481 shards. A query needs 1–3 of them, 2–40 KB gzipped each (median 2.3 KB). Searching takes 4–12 ms of CPU cold and 1–3 ms warm (×6 is still under 100 ms).
+- **The old way:** loading the whole index is 1.84 MB gzipped. At Slow 4G that is about 9 s of transfer, then 0.7 s of parsing at 6×. This confirms the guess about why the 2021 search felt slow.
+- **Quality:** אשה, ואהבה and אור החיים all find the right entries first.
+- **Not measured:**
+  - **Chrome didn't start** in the test session, so the timings come from the same `search.js` run in Node.
+  - **Slow 4G times are arithmetic, not measured:** about 0.7 s for `heads.json`, and an estimated 1–1.7 s for a cold full-text search.
+  - **What to fix:** the cold full-text bottleneck is the second round trip for result snippets, not the index.
+
+**Verdict: static search is fast enough, and no server search is needed.** For the real build:
+1. fetch snippets in parallel with the shards, or ship smaller snippet files (about 20 entries each, about 120 characters);
+2. add a stoplist (של, את, …) so the common shards stay small;
+3. show the section next to duplicate headwords (אהבה appears in 5 sections);
+4. still check once on a real phone over a slow network.
+
 Pagefind is a third option to compare in the test. It does on-demand chunk loading and supports Hebrew text, but has no Hebrew prefix handling, so our normalization would be needed anyway.
 
 ### 3.5 Frontend tech
@@ -255,4 +272,6 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
 3. **The Vikisheva copy** is an old version of this project. When the new site is done, tell them, and שלומי פנסטר and קובי מלצר.
 4. **Intros and approbations:** yes, they are part of the continuous book and the TOC.
 
-Still open: the Firebase project ID, which sets the URL; the search test's verdict, static or server.
+5. **Search:** static and client-side. The test showed it is fast enough (3.4).
+
+Still open: the Firebase project ID, which sets the URL; one check on a real phone.

@@ -552,7 +552,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
 
     # pictures in the body (w:drawing, w:pict, w:object): the book prints none of them, so say where they are (the
-    # DOCX of Nov 2026 holds one, a page of "אילמה רבתי" after the entry "אתרא דיראה עילאה"; qa/sanity.py lists it)
+    # DOCX of Nov 2026 holds one, a page of "אלימה רבתי" after the entry "אתרא דיראה עילאה"; qa/sanity.py lists it)
     pictures, last_text = [], ""
 
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:

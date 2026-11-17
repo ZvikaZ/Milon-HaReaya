@@ -133,7 +133,7 @@ def names_a_section(ref: List[str], headings: List[Tuple[int, Set[str]]]) -> boo
 
 def pictures(docx_path: str, percent: int) -> List[str]:
     """A picture in the body (w:drawing, w:pict, w:object): the book prints none, so it's for the Rav to say whether
-    it belongs in the book (the DOCX of Nov 2026: one, a page of "אילמה רבתי" after "אתרא דיראה עילאה")."""
+    it belongs in the book (the DOCX of Nov 2026: one, a page of "אלימה רבתי" after "אתרא דיראה עילאה")."""
     z = zipfile.ZipFile(docx_path)
     paras = list(etree.fromstring(z.read("word/document.xml")).find(W + "body").iterchildren(W + "p"))
     out, before = [], ""

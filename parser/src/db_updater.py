@@ -1,5 +1,6 @@
 import requests
 
+import bidi
 from helpers import sectionize_in_pages, prepare_search
 from secret import TOKEN_URL, WRITE_API_KEY, API_URL
 
@@ -43,7 +44,11 @@ WEB_TYPE = {"sub-subject_tiny": "sub-subject_small", "fake_sub-subject_tiny": "f
 
 
 def web_types(page):
-    page["items"] = [(WEB_TYPE.get(t, t), x) for t, x in page["items"]]
+    # (bidi.py's left-to-right marks are for the print: the site gets the text as before them, Nov 2026)
+    page["items"] = [(WEB_TYPE.get(t, t), bidi.strip(x)) for t, x in page["items"]]
+    for note in page["footnotes"].values():
+        for part in note["content"]:
+            part["text"] = bidi.strip(part["text"])
     return page
 
 

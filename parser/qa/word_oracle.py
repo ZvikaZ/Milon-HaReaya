@@ -29,6 +29,7 @@ import docx  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 
 import pdfmodel  # noqa: E402
+import hyperlinks  # noqa: E402
 from format_classifier import StyleResolver  # noqa: E402
 
 NIKUD = re.compile(r"[֑-ׇ]")
@@ -52,6 +53,7 @@ class Tok:
 # ---------------------------------------------------------------- Word side
 def word_tokens(docx_path: str, percent: int) -> List[Tok]:
     document = docx.Document(docx_path)
+    hyperlinks.unwrap_document(document)  # (paragraph.runs skips the runs of a hyperlink)
     res = StyleResolver(document)
     paragraphs = document.paragraphs
     limit = (len(paragraphs) * percent) // 100 + 1
@@ -293,7 +295,9 @@ def footnote_word_tokens(docx_path: str) -> List[Tok]:
     import docx_fork_ludoo
     res = StyleResolver(docx.Document(docx_path))
     out = []
-    for k, note in enumerate(docx_fork_ludoo.Document(docx_path).footnotes_part.notes):
+    notes_doc = docx_fork_ludoo.Document(docx_path)
+    hyperlinks.unwrap_ludoo(notes_doc)
+    for k, note in enumerate(notes_doc.footnotes_part.notes):
         for p in note.paragraphs:
             for run in p.runs:
                 # (a makaf parts two words, as on the PDF side: NIKUD's range holds it)

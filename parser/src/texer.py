@@ -7,6 +7,34 @@ import shutil
 import subprocess
 import re
 
+import bidi
+from logger_config import get_logger
+
+logger = get_logger(__name__)
+
+# a stretch Word prints left to right (bidi.py's marks, never across a command's braces)
+LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + bidi.PDI)
+# a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen
+NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
+
+
+def direction_commands(data: str) -> str:
+    """bidi.py's marks -> \\LRE{...}: XeTeX prints a word in one direction with whatever is glued to it, so
+    "Ecce homo," came out with its comma on the phrase's right, and a phrase with a plain space between its words
+    in reverse order ("homo, Ecce"); \\LRE prints the stretch left to right and leaves the marks around it to the
+    Hebrew, as Word does, and a line may still break inside it. A number range goes in \\mbox{\\LR{...}}, an
+    unbreakable box (bidi's \\LR alone breaks like \\LRE): until Nov 2026 a line could end after "123-" with the
+    "4" opening the next (qa/text_oracle.py)."""
+    data = LTR_STRETCH.sub(r"\\LRE{\1}", data)
+    left = data.count(bidi.LRI) + data.count(bidi.PDI)
+    if left:
+        # a stretch across two items of different types (half bold?): printed without \LRE
+        at = min(i for i in (data.find(bidi.LRI), data.find(bidi.PDI)) if i >= 0)
+        logger.warning(f"{left} left-to-right marks without their pair, printed as plain text: "
+                       f"…{bidi.strip(data[max(0, at - 40):at + 40])}…")
+        data = bidi.strip(data)
+    return NUMBER_RANGE.sub(r"\\mbox{\\LR{\1}}", data)
+
 
 class LatexProcessor:
     def __init__(self):
@@ -483,6 +511,7 @@ class LatexProcessor:
         self.latex_data = self.latex_data.replace('"', "״")
         self.latex_data = self.latex_data.replace("'", "׳")
         self.latex_data = re.sub(r"־+", r"\\hebrewmakaf ", self.latex_data)
+        self.latex_data = direction_commands(self.latex_data)
 
         os.chdir("tex")
         with open("content.tex", "a", encoding="utf-8") as latex_file:

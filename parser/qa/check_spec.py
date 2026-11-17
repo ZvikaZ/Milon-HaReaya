@@ -18,6 +18,7 @@ import re
 import sys
 
 sys.path.insert(0, "src")
+import bidi  # noqa: E402
 import texer  # noqa: E402
 
 # what each TeX command looks like (input_tex/milon.tex): font, pt, bold
@@ -54,7 +55,7 @@ def normalize(items, key=lambda t: t):
     out = []
     for t, x in items:
         t = key(t)
-        x = re.sub(r"\s+", " ", x)
+        x = re.sub(r"\s+", " ", bidi.strip(x))  # (the order of the print: qa/text_oracle.py)
         if t == "new_line" or not x.strip():
             continue
         if out and out[-1][0] == t:

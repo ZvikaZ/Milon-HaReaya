@@ -13,10 +13,11 @@ import sys
 sys.path.insert(0, "src")
 import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
 import docx  # noqa: E402
+import hyperlinks  # noqa: E402
 
 # what the pipeline legitimately changes: whitespace, '@' (stripped by analyze_and_fix),
-# footnote numbers (become separate items)
-NORM = re.compile(r"[\s\d@]")
+# footnote numbers (become separate items), bidi.py's left-to-right marks (added)
+NORM = re.compile(r"[\s\d@⁦⁩]")
 
 
 def norm(s: str) -> str:
@@ -24,7 +25,9 @@ def norm(s: str) -> str:
 
 
 def main(docx_name="מילון הראיה.docx", debug_json="debug.json", percent=100):
-    paragraphs = docx.Document(os.path.join("input_dict", docx_name)).paragraphs
+    document = docx.Document(os.path.join("input_dict", docx_name))
+    hyperlinks.unwrap_document(document)  # paragraph.text skips a hyperlink's text, as the parser did until Nov 2026
+    paragraphs = document.paragraphs
     limit = (len(paragraphs) * percent) // 100 + 1  # same cut as parse()
     expected = [p.text for p in paragraphs[:limit + 1] if p.text.strip()]
     pages = json.load(open(debug_json, encoding="utf-8"))

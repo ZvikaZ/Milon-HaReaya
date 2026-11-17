@@ -12,6 +12,8 @@ import docx  # from aforementioned path
 from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
 from brackets import Brackets  # noqa: E402
 from noterefs import NoteRefs  # noqa: E402
+import hyperlinks  # noqa: E402
+import bidi  # noqa: E402
 
 import docx_fork_ludoo
 import re
@@ -469,6 +471,9 @@ def parse(doc_file_name, percent, legacy_styles=False):
     word_doc_footnotes = docx_fork_ludoo.Document(
         os.path.join("input_dict", doc_file_name)
     )
+    # a hyperlink's text is text: its runs in its place, in both readers (hyperlinks.py)
+    hyperlinks.unwrap_document(word_doc)
+    hyperlinks.unwrap_ludoo(word_doc_footnotes)
 
     unknown_list = []
 
@@ -477,6 +482,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     styles_table = StylesTable() if legacy_styles else None
     brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
     noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
+    directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
 
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:
         limit = (len(word_doc.paragraphs) * percent) // 100 + 1
@@ -499,6 +505,8 @@ def parse(doc_file_name, percent, legacy_styles=False):
                 is_letter_para = re.fullmatch(r"[א-ת]", paragraph.text.strip()) is not None
                 debug_file.write("\n\nNEW_PARA:\n------\n")
                 kinds = classifier.classify(paragraph) if classifier else None
+                # the runs' texts, a stretch Word prints left to right marked (bidi.py)
+                texts = bidi.isolate_paragraph(directions, paragraph, paragraph.runs)
                 for k, (run, footnote_run) in enumerate(zip(paragraph.runs, footnote_paragraph.runs)):
                     if classifier:
                         type = kinds[k]
@@ -515,8 +523,8 @@ def parse(doc_file_name, percent, legacy_styles=False):
                         type = "footnote_recurrence"
                     # (Nov 2026: its number does need a fix: it is Word's, the book numbers the notes otherwise.
                     # The item names its note until resolve() below, noterefs.py)
-                    text = run.text
-                    if type in ("footnote_recurrence", "FootnoteReference") and text.strip().isdigit():
+                    text = texts[k]
+                    if type in ("footnote_recurrence", "FootnoteReference") and run.text.strip().isdigit():
                         text = noterefs.marker(run)
 
                     para.append((type, text))
@@ -551,6 +559,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
                                             note.id + 1
                                         ],
                                         classifier.resolver if classifier is not None else None,
+                                        directions,
                                     ),
                                 }
 

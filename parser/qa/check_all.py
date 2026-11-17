@@ -13,7 +13,9 @@ Exit code 1 if anything fails. Each step's full output: output/check_all.log.
 
 The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verifying changes"):
     spec            src/main.py --pdf --file dict_check.docx, then qa/check_spec.py: the parser's bug cases
+    spec text       qa/text_oracle.py --docx dict_check.docx: the spec's text printed whole, in Word's order
     book            src/main.py --pdf [--percent N]
+    text            qa/text_oracle.py: every word, number and mark Word shows is printed, in its order
     lost text       qa/check_content.py: every DOCX paragraph intact in debug.json
     page cutting    qa/pagetest/check.py tex: footnotes on their mark's page, even columns, the Rav's rules on
                     long footnotes, ... (P2, P6, P7, P8 and P9 are skipped on the book: they need the synthetic
@@ -25,6 +27,8 @@ The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verif
     word look       qa/word_oracle.py: every word's font, size and weight against Word
     footnote bold   qa/word_oracle.py --footnotes: the footnotes' weight against Word
     note refs       qa/footnote_refs.py: every footnote cross reference prints its note's number in the book
+    sanity          qa/sanity.py: the build log, no line opening with a closing mark, every ◊ at one size; and
+                    the DOCX's slips for the Rav (spaces beside marks, unpaired brackets, ...), which don't fail
 """
 import argparse
 import os
@@ -77,6 +81,11 @@ def page_cutting(out: str) -> str:
     return text + (f"; {m.group(1)} pages for the Rav's decision" if m else "")
 
 
+def sanity(out: str) -> str:
+    rav = re.findall(r"^  (\w+): (\d+)\s*$", out, re.M)  # (\s*: the output's lines end in \r\n)
+    return last_line(r"print rules broken")(out) + "; for the Rav: " + ", ".join(f"{n} {w}" for w, n in rav)
+
+
 def pagetest_suite(out: str) -> str:
     rows = re.findall(r"^(\S+)\s+((?:(?:PASS|FAIL|SKIP)\s+)+)\d", out, re.M)
     bad = [name for name, st in rows if "FAIL" in st]
@@ -115,7 +124,9 @@ def main(argv=None) -> int:
     if not args.no_build:
         for step in (Step("spec build", [py, "src/main.py", "--pdf", "--file", "dict_check.docx"],
                           last_line(r"Saved parsed data|Error|error")),
-                     Step("spec", [py, "qa/check_spec.py"], last_line(r"spec paragraphs"))):
+                     Step("spec", [py, "qa/check_spec.py"], last_line(r"spec paragraphs")),
+                     Step("spec text", [py, "qa/text_oracle.py", "--docx", "dict_check.docx"],
+                          last_line(r"differences between"))):
             print(f"  ....  {step.name}", flush=True)
             done.append(run(step))
             report(step)
@@ -132,12 +143,14 @@ def main(argv=None) -> int:
     checks = [  # the longest first
         Step("line breaks", [py, "qa/structure_oracle.py", "--percent", pct], last_line(r"findings")),
         Step("word look", [py, "qa/word_oracle.py", "--percent", pct], last_line(r"^\d+ deviations")),
+        Step("text", [py, "qa/text_oracle.py", "--percent", pct], last_line(r"differences between")),
         Step("footnote bold", [py, "qa/word_oracle.py", "--footnotes"], last_line(r"footnote phrases")),
         Step("lost text", [py, "qa/check_content.py", DOCX, "debug.json", pct], last_line(r"DOCX paragraphs")),
         Step("note refs", [py, "qa/footnote_refs.py", "--percent", pct], last_line(r"footnote cross references")),
         Step("page cutting", [py, "qa/pagetest/check.py", "tex"], page_cutting),
         Step("layout rules", [py, "qa/rules.py", "tex"], layout_rules),
         Step("page numbers", [py, "qa/header_sides.py"], last_line(r"numbered pages")),
+        Step("sanity", [py, "qa/sanity.py", "--percent", pct], sanity),
     ]
     print(f"  ....  {len(checks)} checks, {args.jobs} at a time", flush=True)
     with ThreadPoolExecutor(args.jobs) as ex:

@@ -1,3 +1,6 @@
+import bidi
+
+
 def get_style(run, para=None, resolver=None):
     # resolver (format_classifier.StyleResolver): bold as Word shows Hebrew text, by bCs through the style chain.
     # run.bold reads w:b, which Word ignores for Hebrew: until Nov 2026 it printed 53 footnote runs bold that
@@ -6,13 +9,16 @@ def get_style(run, para=None, resolver=None):
     return 'bolded' if bold else 'normal'
 
 
-def analyze_footnote(note, resolver=None):
+def analyze_footnote(note, resolver=None, directions=None):
+    # directions (bidi.Directions): a stretch Word prints left to right gets bidi.py's marks
     result = []
 
     for i, para in enumerate(note.paragraphs):
-        for run in para.runs:
+        runs = para.runs
+        texts = bidi.isolate_paragraph(directions, para, runs) if directions else [r.text for r in runs]
+        for run, text in zip(runs, texts):
             result.append({
-                'text': run.text,
+                'text': text,
                 'style': "sub-subject_small" if get_style(run, para, resolver) == 'bolded' else "definition_small"
             })
         if result[-1]['style'] != 'new_line':

@@ -46,6 +46,7 @@ sys.path.insert(0, "src")
 sys.path.insert(0, os.path.dirname(__file__))
 import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
 import docx  # noqa: E402
+import hyperlinks  # noqa: E402
 
 import pdfmodel  # noqa: E402
 from pdfmodel import COL_X0  # noqa: E402
@@ -66,7 +67,9 @@ class DTok:
 
 
 def docx_tokens(docx_path: str, percent: int) -> List[DTok]:
-    paragraphs = docx.Document(docx_path).paragraphs
+    document = docx.Document(docx_path)
+    hyperlinks.unwrap_document(document)  # (paragraph.runs skips the runs of a hyperlink)
+    paragraphs = document.paragraphs
     limit = (len(paragraphs) * percent) // 100 + 1
     out: List[DTok] = []
     blank = False
@@ -284,7 +287,9 @@ def footnote_docx_tokens(docx_path: str) -> List[DTok]:
     index in footnotes_part.notes."""
     import docx_fork_ludoo
     out: List[DTok] = []
-    for k, note in enumerate(docx_fork_ludoo.Document(docx_path).footnotes_part.notes):
+    notes_doc = docx_fork_ludoo.Document(docx_path)
+    hyperlinks.unwrap_ludoo(notes_doc)  # (paragraph.runs skips the runs of a hyperlink)
+    for k, note in enumerate(notes_doc.footnotes_part.notes):
         for p in note.paragraphs:
             text = NIKUD.sub("", "".join(r.text for r in p.runs).replace("־", " "))
             start = True

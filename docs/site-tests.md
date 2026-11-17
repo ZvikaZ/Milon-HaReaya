@@ -1,202 +1,294 @@
 # The web book's test suite: plan
 
-Status: a plan for review (17/11/2026). Nothing in it is built yet, apart from the parser's `qa/web_check.py`.
+Status: a plan, revised after review round 1 (17/11/2026). The user does not read it: a reviewer agent approves it.
+Already built:
+- the parser's `qa/web_check.py`, with circle reference cases;
+- the code fixes the review found (listed under each layer as "fixed").
 
 The site (`site/`) has three parts that can break apart from each other:
 - **The data:** `parser/webdata/`, written by `webber.py`.
-- **The engine:** loading, search, routes and stored state, in TypeScript.
-- **The screens:** the reader, the sheets, search, the tabs.
+- **The engine:** loading, search, routes, stored state, the reader and the service worker, in TypeScript and JS.
+- **The screens.**
 
-Each gets its own layer of tests below, and one command runs them all.
+Five layers test them. One runner runs everything.
 
 ## Principles
 
-- **Pass/fail, like the parser's `qa/`.** Every check exits 1 on a finding. One command runs everything and prints one PASS/FAIL line per part.
-- **The public repo holds no book text.** Tests run on two books:
-  - *The spec book:* `input_dict/dict_check.docx`, already in git, built to `webdata` by `webber`. These run anywhere, CI included.
-  - *The full book:* `parser/webdata` of the real DOCX. These run only where it exists and are skipped elsewhere. They print "skipped", not "passed".
-- **Python and TypeScript must agree.**
-  - The site normalizes a query the way `webber.py` normalized the book, in two languages.
-  - Any drift silently loses search results, so a contract test pins it (layer 1).
-- **The rules the user set are tests too:**
-  - fast on weak devices;
-  - no book text in git;
-  - back closes a sheet before it leaves the page;
-  - no page numbers;
-  - the anti-generic look is reviewed by eye, not tested.
-- **Tests guard behaviour, not the current layout.** No assertion on "entry X is at pixel Y". Screenshots are for eye review, not pixel diffs: fonts render differently from machine to machine.
+- **Pass/fail, like the parser's `qa/`.** Every check exits 1 on a finding. The runner prints one PASS/FAIL/SKIP line per step.
+- **Two books:**
+  - *The spec book:* `input_dict/dict_check.docx`, public in git already. Its `webdata` is built and committed as a test fixture (see "Data for the tests"). These tests run anywhere.
+  - *The full book:* `parser/webdata`. These tests run only where it exists and print SKIP, not PASS, elsewhere. Nothing derived from the full book is committed.
+- **Python and TypeScript must agree** on normalization: a pinned contract (layer 2).
+- **Deterministic first.** Budgets count bytes, requests, DOM nodes and long tasks. Milliseconds are printed, never a failure.
+- **Tests guard behaviour, not the current layout.** No assertion on where entry X lands. Screenshots are a one-off review script, not a test.
+- **One place per behaviour.** Logic is tested in layers 2-3 (Node, seconds). Layer 4 (a real browser) covers only what needs one: scrolling and layout, history, the service worker, the keyboard.
 
-## Layer 1: the data contract (Python, `parser/qa/`)
+## Data for the tests
 
-`qa/web_check.py` already checks `webdata` against `debug.json`:
-- no text lost;
-- footnotes, links, ids, chunks;
-- the front matter.
+| What | Where | In git | Made by |
+|---|---|---|---|
+| Spec book `webdata` | `site/test/fixtures/spec-webdata/` | yes (built from the public `dict_check.docx`) | `uv run python qa/web_fixtures.py` (in `parser/`) |
+| Normalization contract | `site/test/fixtures/normalize.json` | yes (crafted strings only, no book text) | the same script |
+| Spec book head parity | `site/test/fixtures/spec-heads.json` | yes | the same script |
+| Full book head parity | `site/test/local/full-heads.json` | no (`site/test/local/` is gitignored) | `qa/web_fixtures.py --full` |
+| Spec book query table | `site/test/queries.spec.json` | yes: only words of the spec book, written by hand | by hand |
+| Full book queries | generated at test time from `parser/webdata`, seeded | no | the test itself |
+| Full book hand-picked queries | `site/test/local/queries.full.json` | no | the user / the Rav's people, when they have some |
 
-Additions:
+How `qa/web_fixtures.py` works:
+- It parses `dict_check.docx` by calling `parse()` and `webber.build()` directly, with the output directed to a temporary folder. It never runs `main.py`, which wipes `tex/` and `output/`, and it never writes `dict_100.pkl`.
+- It then copies the result into the fixture folder.
+- The tests' stub `fetch` reads only from the fixture folder or `parser/webdata`, never from `site/public/data` (the dev copy, gitignored). A test asserts it.
 
-| Check | What fails it |
-|---|---|
-| Markup contract | An `article.e` without a unique `id`.<br>A `sup.fn`/`fnr` whose `data-fn` has no `template#fn-…` in the same chunk.<br>An `a.x` whose `data-to` is not an entry id. |
-| Index contract | `heads.json` not sorted the way the site's binary search expects (by UTF-16 code unit = Python code point order for Hebrew).<br>A shard whose keys aren't sorted, or that holds a term whose `hex2` isn't its file name.<br>An `entries.json` row whose chunk/section doesn't exist.<br>A snippet file with the wrong count. |
-| `toc.json` contract | Chunks out of book order.<br>`e0` + `count` not continuous.<br>A section with no chunk.<br>No `built` stamp. |
-| Sizes (weak devices) | A chunk over the limit (60 KB).<br>`entries.json` or `heads.json` over a budget (set from today's sizes + 20%).<br>A shard over a budget. |
-| Fixtures for layer 2 | `qa/web_fixtures.py` writes `site/test/fixtures/normalize.json`: crafted strings (vowel points, cantillation, maqaf, geresh/gershayim, ASCII quotes, final letters, Latin, digits, the bidi marks, Yiddish ligatures) with `normalize`, `variants`, `skeleton`, `hex2` and `idnorm` of each. No book text; committed. |
+**A guard on book text** (local, in the runner). It takes every 8-word run of the full book's text (`debug.json`) and looks for it in every git-tracked file (`git ls-files`). The parser's spec inputs and `site/test/fixtures/` are allowed: they hold only `dict_check.docx`'s text. Anything else fails.
 
-## Layer 2: the engine (Vitest, Node + happy-dom, seconds)
+## Layer 1: the data contract (Python, `parser/qa/web_check.py`)
 
-`npm --prefix site test`. The book's files are read from disk by a stub `fetch`, so no server is needed.
+**Already checked** (do not rebuild):
+- the text of every entry and footnote against `debug.json`, and the headings;
+- ids unique and equal to `entries.json`;
+- every `data-fn` has its template in the same chunk; every `data-to` is an entry id;
+- `toc.json`'s chunks are the chunk files in order, and its counts equal the index;
+- the front matter;
+- `heads.json` sorted by Python's `(key, flag, idx)` and pointing at real entries;
+- shard terms sorted, postings in range;
+- snippet count, and the snippet file = `idx // 25`;
+- **circle reference cases** (`qa/xref_cases.csv`): references that must link to a given entry, or to none. Built 17/11/2026. It holds:
+  - the user's case: הרשעה־העולמית° in אליליות → רשעה;
+  - wrong links met while writing the rules, which must not come back (כנס"י, מצות → מצה).
 
-**Normalization parity:**
-- Committed fixture: every string gives exactly the Python output.
-- Full book (when present): every `heads.json` key is reproduced from its entry's headword by the TypeScript `normalize`.
-- Every term in every shard is a fixed point: normalizing a term gives the term itself.
+**Additions:**
+- Each shard's file name is `hex2` of each of its terms, without the leading `~`.
+- `toc.json`:
+  - `e0` is continuous: each chunk's `e0` = the previous `e0` + `count`;
+  - `built` is present;
+  - no section has zero chunks;
+  - each `entries.json` section index is in range.
+- **Budgets** (raw bytes, from today's sizes + 20%): a chunk ≤ 60 KB (webber's limit), `entries.json`, `heads.json`, the largest shard, and the largest snippet file.
+- **Circle references:**
+  - fail if more than 10% of all circle references are unlinked (8% now, 1,438 of 17,933);
+  - `report.txt` lists every loose link by rule, which stays an eye review;
+  - the cases table grows with every wrong or missing link the user reports.
 
-**Search, on the spec book and the full book.** A table of queries with their expected results (`site/test/queries.json` for the spec book; the full book's table stays local, out of git):
-- The exact headword comes first (אהבה → an entry whose headword is אהבה).
-- A prefix while typing (אהב) suggests אהבה.
-- A word with prefix letters (והאהבה, בהשגחה) finds the bare word's entries.
-- ו/י spellings meet: חוכמה and חכמה, תיקון and תקון find the same entries, in both directions.
-- Two words: an entry must hold both; a stop word in the query is ignored.
-- A word found only in a footnote or only in a source is found, ranked below the body.
-- The front matter ranks below the dictionary for the same word.
-- Nonsense, a single letter, and a query of only punctuation give nothing, and nothing throws.
-- Suggestions group the same headword in one section ("4 ערכים").
-- The highlighter marks the words that matched and nothing else.
+## Layer 2: the engine (Vitest in Node, happy-dom, seconds)
 
-**Speed budget.** Each query of the table runs under a fixed time in Node, measured after the first load. This is a proxy: the real check is layer 4 on a throttled CPU.
+`npm --prefix site test`.
+
+**Normalization parity** (`normalize.json`):
+- *Inputs:* about 60 crafted strings, by category:
+  - vowel points U+05B0-05BD, U+05BF, U+05C1-05C2, U+05C7;
+  - cantillation U+0591-05AF;
+  - the space-like marks U+05BE (maqaf), U+05C0, U+05C3, U+05C6;
+  - geresh and gershayim U+05F3/05F4, ASCII `"` and `'`, U+2018/2019/201C/201D;
+  - the bidi marks U+2066-2069 and U+200E/200F;
+  - final letters;
+  - Latin, with capitals;
+  - digits;
+  - Yiddish ligatures U+05F0-05F2 and presentation forms U+FB1D-FB4F;
+  - mixed strings.
+- *Outputs per input:* `normalize`, and per token `variants`, `skeleton` and `hex2`. Also `idnorm` for strings with `/`, `#`, `~`, a quote mark and a maqaf.
+- *Test:* the TypeScript gives exactly the Python output. `idnorm` and `hex2` move to a shared module the site uses for links.
+
+**Index parity**, on the spec book, and on the full book when present:
+- For a flag-0 row of `heads.json`, `key` = TS `normalize(head text)` joined with spaces. The head text comes from `spec-heads.json` / `full-heads.json`: webber's `e["head"]`, which is not in the site's data.
+- For a flag-1 row, `key` is one of TS `variants(first token)` + the other tokens.
+- TS `lower()` (binary search) finds every key of the real `heads.json`. This tests JS `<` against Python's sort.
+- "Fixed point" means this:
+  - for every shard term `t` without `~`, `normalize(t)` equals `[t]`;
+  - for every `~t`, `normalize(t)` equals `[t]`, and `t` has no ו or י.
+- `stop.json` ⊆ webber's `STOP_CANDIDATES` (copied into the fixture) and has at most `STOP_COUNT` words.
+
+**Search behaviour.** Run on the spec book's table and on the generated full-book table (300 seeded headwords, seed printed). Each must hold:
+- The exact headword comes first.
+- A prefix while typing (3+ letters) suggests the headword.
+- Prefix letters (ו, ה, ב, ל, מ, ש, כ and the two-letter ones) find the bare word.
+- ו/י spellings meet, both ways: suggestions and text (חוכמה ↔ חכמה).
+- Two words: an entry must hold both; a stop word is ignored.
+- A word only in a footnote or a source is found, below the body. The front matter ranks below the dictionary.
+- Nonsense, a single letter, and punctuation give nothing and don't throw.
+- A short prefix (אה): the walk stops at `MAXKEYS` (400 terms) and 300 headword rows, and still gives results.
+- Suggestions group the same headword in one section with a count.
+- The highlighter marks exactly the matched words.
+
+**Search cost, deterministic.** For each query: the number of shard files and bytes fetched. A budget (e.g. at most 4 shards for a two-word query) fails it; the time is printed only.
+
+**Failures** (fixed 17/11):
+- A shard fetch that fails, then succeeds: the second search has results. The same for `heads.json`, `stop.json` and snippets.
+- Two letters with no shard (not in `manifest.json`) are not fetched.
+- `dataFetch` adds `?v=<built>` to every file but `toc.json` and throws on a non-OK status.
+- A failed chunk is fetched again on the next call.
 
 **Routes:**
-- `parse()` and `entryHash()` round-trip ids with `/`, `~2`, `#n`, quote marks, maqaf and spaces.
-- An unknown hash goes home.
+- `parse()` and `entryHash()` round-trip ids with `/`, `~2`, `#n`, quote marks, maqaf and spaces;
+- an unknown hash goes home.
 
-**Stored state:**
-- tabs: at most 6; closing the active tab moves to a neighbour; closing the last one leaves a fresh tab;
-- saved toggles; history removes duplicates and keeps 200; searches keep 50;
-- everything survives a `localStorage` that throws (private mode).
+**Stored state** (`state.ts`), in happy-dom with history and `localStorage`:
+- Tabs:
+  - at most 6; with the active tab the oldest, the oldest *other* tab goes;
+  - closing the active tab moves to its neighbour, the one after it, or before it if it was last (fixed);
+  - closing the only tab leaves a fresh one;
+  - keys are unique even within one millisecond (fixed).
+- Saved toggles. History removes duplicates and keeps 200; searches keep 50.
+- A stored value of the wrong shape (an older version) does not crash: it falls back to the default. A `localStorage` that throws is survived.
+- **Sheets and history:**
+  - opening sheet B while A is open adds no second history step;
+  - `closeSheet` then `popstate` does not navigate away;
+  - a double Escape closes one sheet and leaves the page;
+  - `navigate()` from inside a sheet replaces the sheet's step, so one Back then leaves the new place;
+  - a `popstate` that arrives after `navigate()` does not reopen anything.
+- **Settings:**
+  - each choice sets its CSS variable or `data-theme`;
+  - `system` follows a `prefers-color-scheme` change;
+  - the `theme-color` meta follows the theme.
 
-**Data loading:**
-- `?v=<built>` on every file but `toc.json`;
-- a failed chunk is fetched again on the next try (a phone that lost its signal);
-- `byNum`, `pos` and `totalEntries` are computed from the toc.
+**The reader's logic** (`reader.ts`), with a fake `IntersectionObserver`, a stub `fetch` with deferred promises, and stubbed `getBoundingClientRect` and `elementFromPoint` (happy-dom has no layout). Scenarios:
+- Scrolling down past KEEP (5) chunks:
+  - `next()` appends and drops from the start, once per chunk over 5;
+  - the anchor entry's offset is restored after each drop (`keepAnchor`);
+  - `lo`/`hi` match the chunks in the page.
+- The same upward: `prev()` prepends, then drops from the end.
+- `open()` while a `next()` is pending (fixed). When it resolves late, it does nothing, and loading continues (the busy flags are not stuck).
+- `open()` to an entry inside the loaded window does not re-render. Outside it replaces the window.
+- A chunk fetch that rejects in `next()`/`prev()`:
+  - a retry is scheduled (fake timers, 3 s) and loading continues (fixed);
+  - when the *first* chunk fails, the reader shows the offline line;
+  - the `online` event reopens the same place (fixed).
+- `atTop()` over a sheet or the header (`elementFromPoint` returns no article) falls back without throwing.
+- The place event reports `frac` = entry index / total, and the right section and letter.
 
-## Layer 3: the screens, as components (Vitest + happy-dom)
+**The service worker** (`public/sw.js`), loaded into a Node `vm` context with fake `self`, `caches`, `fetch`, `Request` and `URL`:
+- `install` caches the shell. Code change: `install` must not fail as a whole when one shell file is missing; it caches what it can (`addAll` → separate `put`s).
+- Navigation answers with the cached `/` when offline. Only hash routes exist, so any path gets `/`; tested.
+- `toc.json` is network-first. Offline, it serves the cached copy whatever its query string.
+- `/data/*?v=A` is cache-first.
+- A request with `?v=B` deletes every `v=A` entry and keeps `toc.json`.
+- After a restart of the worker (a new context, empty `stamp`), the first `?v=B` request still prunes the `v=A` entries.
+- **Old assets.** Today `SHELL` keeps every hashed `/assets/*` file of every build. Code change: after a navigation fetched from the network, delete the `/assets/*` entries its HTML does not reference.
 
-**Search screen:**
-- Typing runs one search after the pause, and a slow old result never replaces a newer one.
-- Enter opens the first result; Escape clears.
-- With an empty box: the recent searches, and clearing them.
-- The no-results text.
-- The address follows the query without adding history steps.
+## Layer 3: the screens as components (Vitest, happy-dom)
 
-**Sheets:**
-- a reference preview shows the entry without its headword, cut to 3 paragraphs, with "ועוד N ערכים";
-- the note sheet; the entry menu (save/unsave, copy with the link);
-- Escape closes a sheet.
+Logic that needs rendering only:
+- **Search screen.** A stub `fetch` with deferred promises (the test resolves them in any order):
+  - a slow old result never replaces a newer one;
+  - typing searches once after the pause;
+  - Enter opens the first result; Escape clears;
+  - the empty box shows the recent searches and clears them;
+  - the no-results text;
+  - the address follows the query without history steps;
+  - the header box (wide) and the page box (phone) drive the same query.
+- **Sheets:**
+  - a reference preview shows the entry without its headword, cut to 3 paragraphs, with "ועוד N ערכים";
+  - the note sheet; the entry menu (save/unsave, copy with link);
+  - Escape closes.
+- **Home, Saved, History:** they render from the stores, including the empty texts and the open tabs list.
+- **The tab strip:** + opens a tab; × closes; the active tab is marked.
 
-**Home, Saved, History:** they render from the stores, including the empty texts.
+## Layer 4: real browsers (Playwright: Chromium and WebKit, minutes)
 
-**Settings:** each choice sets its CSS variable or `data-theme` on `<html>`.
+`npm --prefix site run e2e`. It runs on a production build of the spec book's data (`vite build` with the fixture as `/data`, then `vite preview`), so the service worker is real. A second job runs on the full book when `parser/webdata` exists. Devices:
+- Chromium as a weak Android phone: a 360×640 screen, 4× CPU slowdown, Slow 4G. That approximates a 2017-2018 mid-range phone; the site's build target is Chrome 61 / Safari 12.
+- WebKit as an iPhone: 390×844, touch.
 
-## Layer 4: the reader in real browsers (Playwright, minutes)
+Playwright downloads its browsers once, about 300 MB.
 
-`npm --prefix site run e2e`. It runs on the production build (`vite build` + `vite preview`), so the service worker is real. It runs in Chromium as a weak Android phone (Moto G4 screen, 4× CPU slowdown, Slow 4G) and in WebKit as an iPhone. Playwright downloads its own browsers once, about 300 MB, into its cache.
+**Reading** (needs layout):
+- Opening `#/e/<id>`: the entry is at the top under the bars, highlighted; the header shows its section and letter.
+- Scrolling down 30 screens and up 30, the page never holds more than 5 chunks, and the entry at the top never jumps (±2 px) when a chunk is added above or dropped.
+- Slow chunks: a route delays each chunk 2 s, then fast scrolling up and down: no blank screen that stays, no stuck loading.
+- A 404 chunk (route): the retry, then the next chunk loads when the route heals.
+- Reload keeps the place.
+- The bars hide while scrolling down and come back on scrolling up or a tap.
 
-**Reading:**
-- Opening `#/e/<id>`: the entry is at the top under the header, highlighted. The header shows its section and letter, and the address stays on it.
-- Scrolling down 30 screens:
-  - the next chunks load before the reader reaches the end;
-  - the page never holds more than 5 chunks;
-  - the entry at the top never jumps (±2 px) when a chunk is added above or dropped.
-- The same scrolling up, into the previous chunk and the previous section.
-- The place is kept: reload, and it opens where the reader stopped. The same in another tab of the app.
-- The bars hide while scrolling down, come back on scrolling up or a tap, and stay while text is selected.
+**History, for real:**
+- Follow a reference from inside its preview ("פתח כאן"), then press Back once: you are at the first entry, with no sheet open.
+- Open a preview, Back closes it; Back again leaves.
+- On the full book: in אליליות, tap הרשעה־העולמית° and get the preview of רשעה (the user's case, end to end).
 
-**References and notes:**
-- A cross-reference opens its preview:
-  - "פתח כאן" goes to the entry;
-  - Back from the preview closes it and stays on the page;
-  - Back again leaves.
-- A footnote mark opens its note, and so does a repeated mark (`fnr`).
+**Search:**
+- typing on the phone, the keyboard emulated: the box stays above it (`--kb`);
+- on the wide screen, the header box: a single box, not two (the user's report, 17/11).
 
-**Tabs:**
-- A new tab from a preview, switching tabs, closing one.
-- Each tab keeps its place.
-
-**Search end to end:**
-- typing shows results while typing;
-- a tap opens the entry;
-- the phone's keyboard does not hide the search box.
-
-**Offline:**
-- After reading a few chunks: offline, reload. The app opens, what was read is readable, and an unread chunk shows a plain "no connection" message, not a blank page.
-- A new build's stamp drops the old build's files.
+**Service worker, two builds:**
+1. Build A and build B are the same data with a different `built` stamp in `toc.json` (the test copies the fixture and edits the stamp). They go to `dist-a/` and `dist-b/`.
+2. Preview serves A; read some chunks.
+3. Restart the preview on the same port with B; reload.
+4. Assert: the cache holds only `v=B` data, plus `toc.json`; old `/assets/*` are gone; the page shows B.
+5. Offline (`context.setOffline`): reload; what was read is readable; an unread chunk shows the offline line; back online, it loads.
 
 **Layout:**
 - no horizontal scroll at 320, 360, 768 and 1280 px;
-- right to left everywhere;
-- the letter rail and floating previews only on wide screens.
+- right to left;
+- the tab strip, letter rail and floating previews only at 960 px and up.
 
-**Budgets:**
-- JS ≤ 100 KB gzip; CSS ≤ 20 KB gzip;
-- on the slowed phone, the first text appears within a set time on a cold load;
-- a long scroll keeps the page under a set number of DOM nodes;
-- the build-size check also runs on its own, in a second.
+**Budgets** (deterministic, fail):
+- the cold load's bytes and request count on the phone profile;
+- JS ≤ 100 KB gzip and CSS ≤ 20 KB gzip (also checked alone from `dist/`, in a second);
+- DOM nodes after the 30-screen scroll;
+- long tasks over 200 ms during the scroll (Performance API), at most N.
 
-**Accessibility:** an axe-core scan of each screen (home, reader, preview, search, settings), with no serious findings. Every control can be reached by keyboard and has a Hebrew label.
+The time to first text is printed, as the median of 3 runs.
 
-**Eye-review screenshots:** each screen, phone and desktop, light and night, saved to a folder to look through after a change. Not compared by pixels.
+**Deferred** (not part of passing): an axe-core scan of each screen, and a keyboard-only walk.
 
-## Layer 5: real devices (a checklist, by hand)
+## Layer 5: real devices (by hand, `site/test/devices.md`)
 
-`site/test/devices.md`: what to do on each device, ticked before a release:
-- an old Android phone in Chrome;
-- the Android app (WebView) after its update;
-- an iPhone in Safari, installed as an app (PWA);
-- a desktop browser.
+Before each release, on a Firebase preview channel. Each line is a step with its expected result.
 
-Each release is checked first on a Firebase preview channel, with a link that expires.
+**Android app (WebView), after its update:**
+- open a reference preview, press the phone's Back: the preview closes, the app stays;
+- Back again: the previous place;
+- the search keyboard leaves the box visible;
+- leave the app, reopen: same place;
+- airplane mode: a chunk read before opens, an unread one shows the offline line;
+- dark mode of the phone with the theme on automatic.
 
-## Running it
+In this list, the WebView needs: service workers enabled (default), `onBackPressed` → `webView.goBack()` when it can, DOM storage on. That is the Android update's checklist too.
 
-| Command | What | Time |
-|---|---|---|
-| `uv run python qa/web_check.py` (in `parser/`) | layer 1 | seconds |
-| `npm --prefix site test` | layers 2-3 | seconds |
-| `npm --prefix site run e2e` | layer 4 | a few minutes |
-| `npm --prefix site run check` | tsc, all of the above, the size budget; one PASS/FAIL line each | a few minutes |
+**iPhone, Safari, then installed (PWA):**
+- Add to Home Screen; it opens standalone, without Safari's bars;
+- the safe areas (notch, home bar) don't cover the header, tab bar or search box;
+- the keyboard and the bottom search box;
+- reopening from the home screen keeps the place;
+- offline after reading.
 
-Before any deploy, `check` must pass on the full book.
+Playwright's WebKit does not run the installed mode, so these are by hand only.
 
-**CI (GitHub Actions):** a later step, and only partly possible.
-- The spec book's `webdata` needs the parser, which needs Python 3.8 and the patched python-docx checkout. So CI would use a small spec `webdata` built locally and committed. That's acceptable only because `dict_check.docx` is already public.
-- Until then, the checks run locally.
+**An old Android phone in Chrome, and a desktop browser:** the reading and search steps.
 
-## Before writing tests: tool versions
+## The runner
 
-The versions installed today have published advisories. All are development tools: nothing ships to readers, but the dev server is open to the local network (`--host`). Upgrade before building on them:
-- Vite to ≥ 6.4.4 (or 7);
-- Vitest to ≥ 4.1.11;
-- happy-dom to ≥ 21.
+`uv run --directory parser python qa/check_web.py`. It is Python, like `qa/check_all.py`. Each step is a separate process with its own working directory, so there is no `cd` or `&&`. One PASS/FAIL/SKIP line per step; the full output goes to `output/check_web.log`. The steps:
+1. `qa/web_check.py`
+2. the book-text guard
+3. `npm --prefix ../site exec -- tsc --noEmit -p ../site`
+4. `npm --prefix ../site test`
+5. the size budget on `site/dist`
+6. `npm --prefix ../site run e2e` (`--no-e2e` skips it)
 
-Then `npm audit` must report nothing.
+`check_all.py --web` will call it, so the PDF and the web are checked by one command when both changed.
+
+Before a deploy, it must pass on the full book.
+
+CI is a later step. Layers 2-3 can run on GitHub from the committed fixtures; layers 1 and 4 need the parser (Python 3.8 and the patched python-docx).
+
+## Tool versions
+
+- **Vite:** at a patched version, done 17/11.
+- **Vitest and happy-dom:** at least Vitest 4.1.12 and happy-dom 21. npm failed to install them ("Cannot read properties of null (reading 'edgesOut')"); reinstall from a clean `node_modules`.
+- `npm audit` must report nothing.
+- After any Vite upgrade: build, then layer 4.
 
 ## Order of work
 
-1. Upgrade the tools, add `npm test`, the fixtures script and layer 2's normalization parity. That is the riskiest drift.
-2. The query table and the rest of layer 2.
-3. The layer 1 additions in `web_check.py`.
+1. Install Vitest and happy-dom; `qa/web_fixtures.py`, then the spec fixtures; layer 2's parity and the stub fetch.
+2. The rest of layer 2, with the reader and the service worker tests and their two code changes (install, old assets).
+3. Layer 1's additions and the book-text guard; `qa/check_web.py`.
 4. Layer 3.
-5. Layer 4, after the user approves the Playwright download.
-6. The device checklist and the `check` command.
+5. Layer 4. Playwright's download is a default the user may override.
+6. `devices.md`.
 
 ## Defaults chosen (the user may override them)
 
-1. **Playwright, with its browsers (about 300 MB, once).**
-   - It is the only way to test WebKit (the iPhone), CPU throttling and offline in one script.
-   - The fallback, the wmux browser panel, has Chromium only, with no throttling.
-2. **The full book's query table is generated, not hand-written.**
-   - For a fixed random sample of headwords (seeded), the entry must come first for its own headword.
-   - The words of each sampled entry's first sentence must find that entry.
-   - Hand-picked queries from the user or the Rav's people can be added to the table later.
-3. **CI stays local for now.** `check` runs on the developer's machine before every deploy. The GitHub workflow is a later step (see Running it).
+1. Playwright, with its browsers (about 300 MB, once).
+2. The full book's query table is generated (300 seeded headwords). Hand-picked queries go to `site/test/local/queries.full.json`.
+3. CI stays local for now.

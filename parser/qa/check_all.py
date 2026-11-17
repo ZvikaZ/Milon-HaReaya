@@ -8,6 +8,8 @@
     uv run python qa/check_all.py --pagetest      also milonpage.sty's own suite (qa/pagetest/run.py): after any
                                                   change to the package or the template's spacing
     --jobs N                                      how many checks run side by side (default 3)
+    uv run python qa/check_all.py --web           then the web book's checks too (qa/check_web.py: its data,
+                                                  the book-text guard, the site's tests and build)
 
 Exit code 1 if anything fails. Each step's full output: output/check_all.log.
 
@@ -112,6 +114,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--pagetest", action="store_true")
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--web", action="store_true", help="then the web book's checks too (qa/check_web.py)")
     args = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -162,6 +165,11 @@ def main(argv=None) -> int:
         print(f"  ....  {suite.name}", flush=True)
         done.append(run(suite))
         report(suite)
+    if args.web:
+        web = Step("web book", [py, "qa/check_web.py"], last_line(r"ALL PASS|FAILED"))
+        print(f"  ....  {web.name} (qa/check_web.py; its steps in output/check_web.log)", flush=True)
+        done.append(run(web))
+        report(web)
     return finish(done, t0)
 
 

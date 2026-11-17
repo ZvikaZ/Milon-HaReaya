@@ -9,28 +9,29 @@
 
 ## Now
 
-- **Working on:** webber: the punctuation (#46) and the cut at a line-opening headword. The footnote link (#53) ✅.
-- **Done after the login change:** hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
+- **Working on:** exact search (#52, #52b: your "לשם רמחל").
+- **Done since the login change:**
+  - the footnote link (#53);
+  - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
+  - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. webber:
-     - the punctuation (#46);
-     - short sources on one line (F2);
-     - the נספחות contents (#31, #38);
-     - the glossary (#P2);
-  2. search: exact search (#52) together with typo tolerance and "did you mean" (#9).
-- **Not committed:** `parser/src/webber.py` (the half-done נספחות work, and the punctuation fix).
+  1. the נספחות contents (#31, #38), and checking the glossary's entries (#P2);
+  2. typo tolerance and "did you mean" (#9);
+  3. stable ids for repeated headwords (F7).
+- **Not committed:** nothing.
 - **Last commits:**
   - `4a3f677`: the + for a new tab on phones (#26 ✅);
   - `6468095`: the letter rail.
 
 ## Handoff notes (for the next session: details not written anywhere else)
 
-**The uncommitted `parser/src/webber.py`** holds three changes:
-1. **The punctuation fix** in `render_entry`: a source holding no letter or digit becomes text. It's done; left: rebuild and a check that no `.src` holds only marks.
-2. **A cut in `split_page`** before a real headword that opens a line. It's **active but unchecked**, and it changes the number of entries and their ids: about 700 blocks. Before committing:
-   - compare `report.txt` with the old numbers: 6439 entries; 16495 links / 1438 unlinked of the circle references;
-   - check that saved ids still exist, or accept that they move.
-3. **The נספחות parts:** `CONTENTS`, `pnorm`, `text_of`, `lines_of`, `contents_titles(events)`, `split_parts(events, pending)` are written but **not wired**. Left:
+**webber** (committed `67cd329`; the numbers after it: 7612 entries, 16577 links / 1356 unlinked). Lab tools for comparing builds:
+- `lab/scripts/snap_web.py DIR` keeps a build's entries, report and toc;
+- `compare_web.py DIR` lists ids gone or moved, with a sample of new entries;
+- `diff_loose.py OLD_REPORT [rule]` lists links that went away;
+- `show_entry.py IDS_FILE` and `find_xref.py WORDS_FILE` take files, never words on the command line (spaces ask for permission).
+
+**The נספחות parts:** `CONTENTS`, `pnorm`, `text_of`, `lines_of`, `contents_titles(events)`, `split_parts(events, pending)` are written but **not wired**. Left:
    - call them in pass1;
    - give `part_heading` a case in `header_html`;
    - record each part's chunk in pass2/flush;
@@ -133,7 +134,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 43 | 18:54 | Firebase details, the icon, no iPhone tests yet | ✅ |
 | 44 | 18:57 | The preview link for longer | ✅ 30 days |
 | 45 | 18:58 | Open it yourself | ✅ the browser tests run against it; they found #47 |
-| 46 | 20:29 | Grey tags around dashes, periods, quote marks | ⏳ webber fix written; the rebuild and test are left |
+| 46 | 20:29 | Grey tags around dashes, periods, quote marks | ✅ tested (`67cd329`): 42 such tags in the book are text now; `qa/web_check.py` fails on any |
 | 47 | — | Search on the deployed site found nothing for the first letters, with no sign of loading | ✅ tested |
 | 48 | 19:xx | A reference inside a preview card did nothing ("דעת אלהים") | ✅ tested |
 | 49 | 20:30 | Fixes the site finds may change the PDF too, and that's good | standing |
@@ -150,7 +151,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | # | Item | State |
 |---|---|---|
 | F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ⬜ Polish |
-| F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ⬜ with the webber rebuild |
+| F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ✅ tested (`67cd329`): up to 22 characters; a browser test (it found 25 split on one phone screen without the rule) |
+| F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ⬜ before Publish |
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
 | F5 | The browser tests against the preview link timed out on tonight's slow connection | ⬜ rerun on a good one |

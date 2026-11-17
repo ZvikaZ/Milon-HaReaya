@@ -113,7 +113,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .reader a.x, .sh-text a.x {
   color: var(--tq); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer;
 }
-.reader a.x:hover { text-decoration-thickness: 2px; }
+.reader a.x:hover, .sh-text a.x:hover { text-decoration-thickness: 2px; }
 .reader .dia { color: var(--ochre); }
 .reader .dia-c { text-align: center; color: var(--ochre); letter-spacing: .4em; margin: .6em 0; }
 .reader sup.fn, .reader sup.fnr {
@@ -224,6 +224,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chips a, .chips button { padding: 5px 13px; border-radius: 16px; background: var(--mist); color: var(--cobalt); text-decoration: none; font: 14.5px var(--ui); }
 .empty { color: var(--muted); font: 15.5px/1.7 var(--ui); }
 .link { color: var(--tq); text-decoration: underline; margin-top: 16px; font: 14.5px var(--ui); }
+.empty .link { margin: 0 4px; font: inherit; }
 .muted { color: var(--muted); font-family: var(--ui); }
 
 /* ---------- search ---------- */

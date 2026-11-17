@@ -266,6 +266,64 @@ describe('search as you type', () => {
     expect(m.R.route.get()).toEqual({ name: 'search', q: HW });
   });
 
+  // the search's files over a slow network (17/11/2026: on the deployed site the first letters found nothing, and
+  // the screen said nothing). The search module is mocked, and vitest keeps a mocked module across tests (its
+  // headwords stay loaded); the entry index is data.ts's, new in every test, so these tests hold or fail that file.
+  async function releaseAll(cond: () => unknown, what: string) {
+    for (let i = 0; i < 400 && !cond(); i++) {
+      for (const h of net.held.splice(0)) h.release();
+      await tick(5);
+    }
+    if (!cond()) throw new Error('timed out waiting for ' + what);
+  }
+
+  it('while its files load, the screen says so; then the results of what was typed meanwhile', async () => {
+    net.hold = true;
+    await app('#/search');
+    await tick(20);
+    type(pageBox(), HW);
+    await until(() => $('.results .loading'), 'the loading notice');
+    expect(text('.results .loading')).toBe('טוען את החיפוש…');
+    expect($('.sbox .spin')).not.toBeNull();
+    expect($('.results')!.getAttribute('aria-busy')).toBe('true');
+    expect($('ul.sugg')).toBeNull();
+    await releaseAll(() => $('ul.sugg li a'), 'the headwords');
+    expect($('ul.sugg li a mark')!.textContent).toBe(HW);
+    expect($('.results .loading')).toBeNull();
+    expect($('.results')!.getAttribute('aria-busy')).toBe('false');
+    await releaseAll(() => $$('a.hit').length > 0, 'the text results');
+  });
+
+  it('a lost connection: says so, and "נסו שוב" loads it', async () => {
+    net.fail = (rel) => rel.startsWith('search/heads') || rel.startsWith('index/entries');
+    await app('#/search');
+    type(pageBox(), HW);
+    await until(() => (text('.results .empty') || '').includes('לא נטען'), 'the failure notice');
+    expect($('.results .loading')).toBeNull();
+    expect($('.sbox .spin')).toBeNull();
+    net.fail = null;
+    click(button('נסו שוב')!);
+    await until(() => $('ul.sugg li a'), 'the headwords after the retry');
+    expect(text('.results .empty')).toBeNull();
+  });
+
+  it('the search tab, the search button and the header box start loading its files before the screen opens', async () => {
+    const asked = () => net.log.some((u) => u.includes('index/entries.json'));
+    for (const [wide, start] of [[false, (() => $('.tabbar a[href="#/search"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true })))],
+      [false, (() => $('.act-search')!.dispatchEvent(new Event('pointerdown', { bubbles: true })))],
+      [true, (() => headerBox().dispatchEvent(new FocusEvent('focus')))]] as [boolean, () => void][]) {
+      if (mounted) { mounted.P.render(null, mounted.root); mounted.root.remove(); mounted = null; }
+      vi.resetModules();
+      net.log = [];
+      await app('#/saved', wide);
+      await tick(30);
+      expect(asked()).toBe(false);
+      start();
+      await until(asked, 'the search\'s files requested');
+      expect(location.hash).toBe('#/saved');
+    }
+  });
+
   it('Ctrl+click on a result opens it in a new tab', async () => {
     const m = await app('#/search');
     await searchReady(m);
@@ -338,6 +396,51 @@ describe('sheets', () => {
     expect(history.state).toBeNull();              // the entry took the sheet's step
     expect(history.length).toBe(n);
     await until(() => !$('.sheethost'), 'the sheet gone');
+  });
+
+  // the user, 17/11/2026: a click on a reference inside a preview did nothing
+  it('a reference inside a card opens its own preview in the card; Ctrl+click or the middle button a new tab', async () => {
+    const m = await app('#/saved');
+    await m.D.loadToc();
+    const rows = await m.D.loadIndex();
+    // an entry whose first paragraphs hold a reference to another entry
+    let from: string | null = null, to: string | null = null;
+    for (const r of rows) {
+      const art = await m.D.entryArticle(r[0]);
+      const ps = art ? Array.from(art.el.querySelectorAll('p')).slice(0, 3) : [];
+      const x = ps.map((p) => p.querySelector<HTMLElement>('a.x[data-to]')).find((a) => a && a.dataset.to !== r[0]);
+      if (x) { from = r[0]; to = x.dataset.to!; break; }
+    }
+    expect(from, 'an entry with a reference in its preview').not.toBeNull();
+    const anchor = { top: 300, left: 500, bottom: 320, right: 560, width: 60, height: 20, x: 500, y: 300 } as DOMRect;
+    const link = () => $$('.sheet-ref .sh-text a.x').find((a) => a.dataset.to === to)!;
+    const card = async () => {
+      m.S.openSheet({ kind: 'ref', id: from!, anchor });
+      await until(() => $('.sheet-ref .sh-text a.x') && m.S.sheet.get()!.kind === 'ref', 'the preview with its reference');
+    };
+    // Ctrl+click and the middle button: a tab for the referenced entry
+    const tabs0 = m.S.tabs.get().length;
+    await card();
+    click(link(), { ctrlKey: true });
+    await until(() => m.S.tabs.get().length === tabs0 + 1, 'the new tab from Ctrl+click');
+    expect(m.S.tabs.get()[tabs0].hash).toBe(m.R.entryHash(to!));
+    await card();
+    link().dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    await until(() => m.S.tabs.get().length === tabs0 + 2, 'the new tab from the middle button');
+    // a click: the referenced entry's preview, in the same card and place, no new history step
+    await card();
+    const n = history.length;
+    click(link());
+    expect(m.S.sheet.get()).toMatchObject({ kind: 'ref', id: to, anchor });
+    expect(history.length).toBe(n);
+    const art = (await m.D.entryArticle(to!))!;
+    const hw = art.el.querySelector('.hw') ? art.el.querySelector('.hw')!.textContent!.trim() : 'ערך';
+    await until(() => text('.sheet-ref .sh-hw') === hw, 'the referenced entry\'s preview');
+    // and in a note too
+    m.S.openSheet({ kind: 'note', html: `<p>ראה <a class="x" data-to="${to}">שם°</a></p>`, num: '3', anchor });
+    await until(() => $('.sheet-note .sh-text a.x'), 'the note');
+    click($('.sheet-note .sh-text a.x')!);
+    expect(m.S.sheet.get()).toMatchObject({ kind: 'ref', id: to });
   });
 
   it('a reference to an entry this version lacks says so', async () => {

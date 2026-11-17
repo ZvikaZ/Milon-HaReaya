@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash } from './route';
 import {
-  byNum, chunks, entryArticle, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo, type Section,
+  byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo,
+  type Section,
 } from './data';
 import {
-  activeTab, closeSheet, closeTab, isSaved, navigate, openEntryInNewTab, openTab, place, saved, settings, sheet,
+  activeTab, closeSheet, closeTab, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings, sheet,
   SIZES, SPACINGS, switchTab, tabs, toggleSaved, type SheetState,
 } from './state';
 import { Icon } from './icons';
@@ -50,10 +51,32 @@ export function SheetHost() {
   );
 }
 
+// A reference (°) opened in a new tab, titled by its headword (the reader's Ctrl+click and the cards')
+export function openRefInNewTab(id: string) {
+  entryIndex(id).then((i) => {
+    const row = i === undefined ? undefined : entryRow(i);
+    openEntryInNewTab(id, row ? row[1] : null);
+  });
+}
+
+// A reference inside a card (a preview or a note): its own preview takes the card's place, where the card is;
+// Ctrl/⌘+click or the middle button opens it in a new tab. The links are the reader's (<a class="x" data-to>, no
+// href: the reader handles their clicks), so until 17/11/2026 a click inside a card did nothing (the user).
+function cardClick(anchor: DOMRect | undefined) {
+  return (e: MouseEvent) => {
+    if (e.button > 1) return;
+    const x = (e.target as HTMLElement).closest<HTMLElement>('a.x');
+    if (!x || !x.dataset.to) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey || e.button === 1) openRefInNewTab(x.dataset.to);
+    else openSheet({ kind: 'ref', id: x.dataset.to, anchor });
+  };
+}
+
 function SheetBody({ s }: { s: SheetState }) {
   switch (s.kind) {
-    case 'ref': return <RefPreview id={s.id} />;
-    case 'note': return <Note html={s.html} num={s.num} />;
+    case 'ref': return <RefPreview id={s.id} anchor={s.anchor} />;
+    case 'note': return <Note html={s.html} num={s.num} anchor={s.anchor} />;
     case 'entry': return <EntryMenu id={s.id} hw={s.hw} sec={s.sec} />;
     case 'toc': return <Toc />;
     case 'settings': return <SettingsPanel />;
@@ -61,7 +84,7 @@ function SheetBody({ s }: { s: SheetState }) {
   }
 }
 
-function RefPreview({ id }: { id: string }) {
+function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
   const [state, setState] = useState<{ html: string; hw: string | null; sec: string; more: number } | null | 'missing'>(null);
   useEffect(() => {
     let live = true;
@@ -87,7 +110,7 @@ function RefPreview({ id }: { id: string }) {
     <div class="sheet-body">
       <h2 class="sh-hw">{state.hw || 'ערך'}</h2>
       <div class="sh-sec">{state.sec}</div>
-      <div class="sh-text" dangerouslySetInnerHTML={{ __html: state.html }} />
+      <div class="sh-text" onClick={cardClick(anchor)} onAuxClick={cardClick(anchor)} dangerouslySetInnerHTML={{ __html: state.html }} />
       {state.more > 0 && <div class="sh-more">ועוד {state.more} ערכים בשם "{state.hw}"</div>}
       <div class="btns">
         <button class="p" onClick={() => navigate(entryHash(id))}>פתח כאן</button>
@@ -97,11 +120,11 @@ function RefPreview({ id }: { id: string }) {
   );
 }
 
-function Note({ html, num }: { html: string; num: string }) {
+function Note({ html, num, anchor }: { html: string; num: string; anchor?: DOMRect }) {
   return (
     <div class="sheet-body">
       <div class="sh-sec">הערה {num}</div>
-      <div class="sh-text note" dangerouslySetInnerHTML={{ __html: html }} />
+      <div class="sh-text note" onClick={cardClick(anchor)} onAuxClick={cardClick(anchor)} dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   );
 }

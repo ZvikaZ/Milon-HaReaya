@@ -4,13 +4,30 @@ import { entryHash, go, parse, route } from './route';
 import { loadIndex, loadToc } from './data';
 import { addSearch, openEntryInNewTab, searches } from './state';
 import { Icon } from './icons';
-import { loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
+import { headsReady, loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
 
 // Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
 // address (#/search?q=...), and two boxes write it: on phones the page's own box, at the top of the screen
 // (direction A; B had it at the bottom); on wide screens the box in the header (the page's box is hidden there).
 
 export const wide = () => window.matchMedia('(min-width: 960px)').matches;
+
+// The search's own files (the entry index and the headwords: about 1 MB, 130 KB as sent), loaded before they are
+// needed: when a search box gets focus, the search tab or button is pressed, and once the app is idle (main.tsx).
+// Until 17/11/2026 they loaded when the search screen opened: on the deployed site the first letters typed found
+// nothing for a second or more, with no sign of loading (e2e/search.full.spec.ts, run on the preview link).
+let searchP: Promise<void> | null = null;
+let searchLoaded = false;
+export function prepareSearch(): Promise<void> {
+  if (!searchP) {
+    searchP = loadToc().then(() => Promise.all([loadIndex(), loadHeads()])).then(() => {
+      if (!headsReady()) throw new Error('search/heads.json');
+      searchLoaded = true;
+    });
+    searchP.catch(() => { searchP = null; });     // a phone that lost its signal: the next try fetches again
+  }
+  return searchP;
+}
 
 // what the boxes call while typing: the address follows the query without adding history steps
 export function setQuery(v: string) {
@@ -59,14 +76,19 @@ export const headRows = (t: string) => group(suggest(t, 80)).slice(0, 6);
 export function SearchView({ q }: { q: string }) {
   const [found, setFound] = useState<Found>(null);
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(searchLoaded);
+  const [failed, setFailed] = useState(false);
   const gen = useRef(0);
   const timer = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const recent = useStore(searches);
+  const load = () => {
+    setFailed(false);
+    prepareSearch().then(() => setReady(true), () => setFailed(true));
+  };
 
   useEffect(() => {
-    loadToc().then(() => Promise.all([loadIndex(), loadHeads()])).then(() => setReady(true));
+    if (!searchLoaded) load();
     if (!wide() && input.current && !q) input.current.focus();
     return () => {
       window.clearTimeout(timer.current);
@@ -122,10 +144,14 @@ export function SearchView({ q }: { q: string }) {
           onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)}
           onFocus={() => { document.documentElement.dataset.typing = '1'; }}
           onBlur={() => { delete document.documentElement.dataset.typing; }} />
-        {busy && <span class="spin" aria-hidden="true" />}
+        {(busy || (t && !ready && !failed)) && <span class="spin" aria-hidden="true" />}
         {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
       </form>
-      <div class="results">
+      <div class="results" aria-busy={!ready}>
+        {t && !ready && !failed && <p class="empty loading">טוען את החיפוש…</p>}
+        {failed && (
+          <p class="empty">החיפוש לא נטען: אין חיבור לרשת. <button class="link" onClick={load}>נסו שוב</button></p>
+        )}
         {!t && (
           recent.length ? (
             <section class="recent">
@@ -170,7 +196,7 @@ export function HeaderSearch({ q, on }: { q: string; on: boolean }) {
     <form class="searchpill" role="search" onSubmit={(e) => e.preventDefault()}>
       <Icon n="search" size={18} />
       <input ref={input} type="search" value={on ? q : ''} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
-        autoComplete="off" autoCorrect="off" spellcheck={false}
+        autoComplete="off" autoCorrect="off" spellcheck={false} onFocus={() => { prepareSearch().catch(() => undefined); }}
         onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)} />
       {on && q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={16} /></button>}
     </form>

@@ -4,12 +4,15 @@ import { entryHash, go, isReader, quietHash, route, type Route } from './route';
 import { byNum, entryIndex, entryRow, loadIndex, loadToc, sections, startChunk } from './data';
 import { Reader } from './reader';
 import {
-  activeTab, addVisit, closeTab, openEntryInNewTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
+  activeTab, addVisit, closeTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
 } from './state';
 import { Icon, TabsIcon } from './icons';
-import { SheetHost, TocList, letterStarts } from './sheets';
+import { SheetHost, TocList, letterStarts, openRefInNewTab } from './sheets';
 import { Home, SavedView, HistoryView } from './views';
-import { HeaderSearch, SearchView } from './searchview';
+import { HeaderSearch, SearchView, prepareSearch } from './searchview';
+
+// the finger on the way to search: its files start loading before the screen opens
+const warmSearch = () => { prepareSearch().catch(() => undefined); };
 
 // Direction A, "Jerusalem ceramic" (design/mockups/index.html): a classic app frame, the bars always in sight.
 export function App() {
@@ -54,7 +57,7 @@ function Header({ r }: { r: Route }) {
       </nav>
       <HeaderSearch q={r.name === 'search' ? r.q : ''} on={r.name === 'search'} />
       <div class="acts">
-        <button class="act-search" aria-label="חיפוש" onClick={() => go('#/search')}><Icon n="search" /></button>
+        <button class="act-search" aria-label="חיפוש" onPointerDown={warmSearch} onClick={() => go('#/search')}><Icon n="search" /></button>
         <button aria-label="תצוגה" onClick={() => openSheet({ kind: 'settings' })}><Icon n="aa" /></button>
         <button aria-label="לשוניות" onClick={() => openSheet({ kind: 'tabs' })}><TabsIcon count={t.length} /></button>
       </div>
@@ -93,7 +96,8 @@ function TabBar({ r }: { r: Route }) {
   return (
     <nav class="tabbar">
       {items.map(([h, i, t, on]) => (
-        <a key={h} href={h} class={on ? 'on' : ''} aria-current={on ? 'page' : undefined}><Icon n={i} /><span>{t}</span></a>
+        <a key={h} href={h} class={on ? 'on' : ''} aria-current={on ? 'page' : undefined}
+          onPointerDown={i === 'search' ? warmSearch : undefined}><Icon n={i} /><span>{t}</span></a>
       ))}
     </nav>
   );
@@ -148,12 +152,7 @@ function ReaderView({ r }: { r: Route }) {
         }, 250);
       },
       ref(id, el) { openSheet({ kind: 'ref', id, anchor: el.getBoundingClientRect() }); },
-      refNewTab(id) {
-        entryIndex(id).then((i) => {
-          const row = i === undefined ? undefined : entryRow(i);
-          openEntryInNewTab(id, row ? row[1] : null);
-        });
-      },
+      refNewTab: openRefInNewTab,
       note(html, num, el) { openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect() }); },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
       // B hid the bars while reading; A keeps them in sight (a tap and the scrolling direction are not used now)

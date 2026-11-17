@@ -68,6 +68,35 @@ test('a section chosen again goes back to its start', async ({ page }, info) => 
   expect(Math.abs(await belowBars(page, `.chunk[data-n="${first}"]`) - 8)).toBeLessThanOrEqual(3);
 });
 
+// the user, 17/11/2026: in the card of "דעת אלהים", a click on one of its references did nothing
+test('a reference in the text opens its card, and a reference inside the card opens that one\'s card', async ({ page }) => {
+  await page.goto('/#/read');
+  await page.waitForTimeout(500);
+  // a reference whose entry's preview holds a reference of its own
+  const ref = page.locator('.reader a.x[data-to]');
+  await expect(ref.first()).toBeVisible();
+  let opened = false;
+  for (let i = 0; i < 20 && !opened; i++) {
+    await ref.nth(i).click();
+    await expect(page.locator('.sheet-ref .sh-hw')).toBeVisible();
+    if (await page.locator('.sheet-ref .sh-text a.x[data-to]').count()) opened = true;
+    else await page.keyboard.press('Escape');
+  }
+  expect(opened, 'a card with a reference in it').toBe(true);
+  const inner = page.locator('.sheet-ref .sh-text a.x[data-to]').first();
+  const to = await inner.getAttribute('data-to');
+  const text = () => page.locator('.sheet-ref .sh-text').innerHTML();
+  const before = await text();
+  await inner.click();
+  await expect.poll(text, { message: 'the card shows the referenced entry' }).not.toBe(before);
+  const hw = await page.evaluate(async (id) => {
+    const el = document.getElementById(id!);
+    return el && el.querySelector('.hw') ? el.querySelector('.hw')!.textContent!.trim() : null;
+  }, to);
+  if (hw) await expect(page.locator('.sheet-ref .sh-hw')).toHaveText(hw);
+  await expect(page.locator('.sheethost')).toHaveCount(1);
+});
+
 test('the mouse wheel over the contents column scrolls the contents, not the text', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('wide'), 'the column is on wide screens only');
   await page.goto('/#/read');

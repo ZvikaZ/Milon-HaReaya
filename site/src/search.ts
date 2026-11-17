@@ -11,17 +11,25 @@ const DROP = '"\'׳״’‘“”⁦⁧⁨⁩‎‏';
 const FW = [10, 1, 0.5, 0.3];            // field weights: head, body, footnote, source
 const SNIP_ENTRIES = 25;
 
+// Python's str.isalpha (a Unicode letter: Lu Ll Lt Lm Lo). A browser without Unicode property escapes (Chrome < 64,
+// Safari < 11.1) falls back to "has a case", which is the same for Hebrew, Latin, Greek and Cyrillic.
+const LETTER: RegExp | null = (() => { try { return new RegExp('^\\p{L}$', 'u'); } catch { return null; } })();
+const isLetter = (ch: string) => (LETTER ? LETTER.test(ch) : ch.toLowerCase() !== ch.toUpperCase());
+
+// Lengths and positions in code points, as Python counts (a character beyond U+FFFF is two UTF-16 units).
+const cpLen = (s: string) => { let n = 0; for (const _ of s) n++; return n; };   // eslint-disable-line @typescript-eslint/no-unused-vars
+
 // webber.normalize: final letters folded, points and cantillation dropped (maqaf and the like = a space), quotes
-// dropped, other letters lower-cased, everything else a space.
+// dropped, other letters lower-cased, everything else a space. The contract test (test/parity.test.ts) holds it to
+// webber's output on crafted strings.
 export function normalize(text: string): string[] {
   let out = '';
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i], c = text.charCodeAt(i);
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!;
     if (c >= 0x5d0 && c <= 0x5ea) out += FINAL[ch] || ch;
     else if (c >= 0x591 && c <= 0x5c7) out += (c === 0x5be || c === 0x5c0 || c === 0x5c3 || c === 0x5c6) ? ' ' : '';
     else if (DROP.indexOf(ch) >= 0) continue;
-    else if ((c >= 0x5f0 && c <= 0x5f2) || (c >= 0xfb1d && c <= 0xfb4f)) out += ch;
-    else if (ch.toLowerCase() !== ch.toUpperCase()) out += ch.toLowerCase();
+    else if (isLetter(ch)) out += ch.toLowerCase();
     else out += ' ';
   }
   return out.split(/\s+/).filter(Boolean);
@@ -29,9 +37,10 @@ export function normalize(text: string): string[] {
 
 export function variants(tok: string): string[] {
   const res: string[] = [];
-  if (tok.length < 3) return res;
+  const n = cpLen(tok);
+  if (n < 3) return res;
   for (const p of PREFIXES) {
-    if (tok.indexOf(p) === 0 && tok.length - p.length >= 2) {
+    if (tok.indexOf(p) === 0 && n - p.length >= 2) {   // the prefixes are Hebrew: one code point a letter
       const r = tok.slice(p.length);
       if (res.indexOf(r) < 0) res.push(r);
     }
@@ -42,12 +51,17 @@ export function variants(tok: string): string[] {
 // The spelling skeleton: without ו and י (full and defective spelling meet).
 export function skeleton(tok: string): string | null {
   const sk = tok.replace(/[וי]/g, '');
-  return sk !== tok && sk.length >= 2 ? sk : null;
+  return sk !== tok && cpLen(sk) >= 2 ? sk : null;
 }
 
-function hex2(term: string): string {
-  let o = '';
-  for (let i = 0; i < 2; i++) o += ('0000' + term.charCodeAt(i).toString(16)).slice(-4);
+// a shard's name: the first two characters' code points (webber.hex2)
+export function hex2(term: string): string {
+  let o = '', i = 0;
+  for (const ch of term) {
+    if (i++ === 2) break;
+    const h = ch.codePointAt(0)!.toString(16);
+    o += h.length < 4 ? ('0000' + h).slice(-4) : h;   // Python's %04x pads, never cuts
+  }
   return o;
 }
 
@@ -78,7 +92,8 @@ export function loadHeads(): Promise<void> {
 }
 export const headsReady = () => heads !== null;
 
-function lower(arr: HeadRow[], key: string): number {
+// the first row whose key is not below `key` (heads.json is sorted by key; the tests check JS's order agrees)
+export function lower(arr: HeadRow[], key: string): number {
   let lo = 0, hi = arr.length;
   while (lo < hi) {
     const m = (lo + hi) >> 1;

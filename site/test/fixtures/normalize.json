@@ -1,0 +1,1366 @@
+[
+{
+"in": "בְּרֵאשִׁית",
+"normalize": [
+"בראשית"
+],
+"tokens": [
+{
+"t": "בראשית",
+"variants": [
+"ראשית"
+],
+"skeleton": "בראשת",
+"hex2": "05d105e8"
+}
+]
+},
+{
+"in": "שָׂדֶה",
+"normalize": [
+"שדה"
+],
+"tokens": [
+{
+"t": "שדה",
+"variants": [
+"דה"
+],
+"skeleton": null,
+"hex2": "05e905d3"
+}
+]
+},
+{
+"in": "אֱלֹהִים",
+"normalize": [
+"אלהימ"
+],
+"tokens": [
+{
+"t": "אלהימ",
+"variants": [],
+"skeleton": "אלהמ",
+"hex2": "05d005dc"
+}
+]
+},
+{
+"in": "בֿ",
+"normalize": [
+"ב"
+],
+"tokens": [
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "הָֽאָרֶץ",
+"normalize": [
+"הארצ"
+],
+"tokens": [
+{
+"t": "הארצ",
+"variants": [
+"ארצ"
+],
+"skeleton": null,
+"hex2": "05d405d0"
+}
+]
+},
+{
+"in": "חׇכְמָה",
+"normalize": [
+"חכמה"
+],
+"tokens": [
+{
+"t": "חכמה",
+"variants": [],
+"skeleton": null,
+"hex2": "05d705db"
+}
+]
+},
+{
+"in": "אׄב",
+"normalize": [
+"אב"
+],
+"tokens": [
+{
+"t": "אב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d005d1"
+}
+]
+},
+{
+"in": "בְּרֵאשִׁ֖ית בָּרָ֣א",
+"normalize": [
+"בראשית",
+"ברא"
+],
+"tokens": [
+{
+"t": "בראשית",
+"variants": [
+"ראשית"
+],
+"skeleton": "בראשת",
+"hex2": "05d105e8"
+},
+{
+"t": "ברא",
+"variants": [
+"רא"
+],
+"skeleton": null,
+"hex2": "05d105e8"
+}
+]
+},
+{
+"in": "וַיֹּ֥אמֶר",
+"normalize": [
+"ויאמר"
+],
+"tokens": [
+{
+"t": "ויאמר",
+"variants": [
+"יאמר"
+],
+"skeleton": "אמר",
+"hex2": "05d505d9"
+}
+]
+},
+{
+"in": "כל־הארץ",
+"normalize": [
+"כל",
+"הארצ"
+],
+"tokens": [
+{
+"t": "כל",
+"variants": [],
+"skeleton": null,
+"hex2": "05db05dc"
+},
+{
+"t": "הארצ",
+"variants": [
+"ארצ"
+],
+"skeleton": null,
+"hex2": "05d405d0"
+}
+]
+},
+{
+"in": "א׀ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "סוף׃פסוק",
+"normalize": [
+"סופ",
+"פסוק"
+],
+"tokens": [
+{
+"t": "סופ",
+"variants": [],
+"skeleton": "ספ",
+"hex2": "05e105d5"
+},
+{
+"t": "פסוק",
+"variants": [],
+"skeleton": "פסק",
+"hex2": "05e405e1"
+}
+]
+},
+{
+"in": "א׆ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "רמב״ם",
+"normalize": [
+"רמבמ"
+],
+"tokens": [
+{
+"t": "רמבמ",
+"variants": [],
+"skeleton": null,
+"hex2": "05e805de"
+}
+]
+},
+{
+"in": "ר׳ יהודה",
+"normalize": [
+"ר",
+"יהודה"
+],
+"tokens": [
+{
+"t": "ר",
+"variants": [],
+"skeleton": null,
+"hex2": "05e8"
+},
+{
+"t": "יהודה",
+"variants": [],
+"skeleton": "הדה",
+"hex2": "05d905d4"
+}
+]
+},
+{
+"in": "רמב\"ם",
+"normalize": [
+"רמבמ"
+],
+"tokens": [
+{
+"t": "רמבמ",
+"variants": [],
+"skeleton": null,
+"hex2": "05e805de"
+}
+]
+},
+{
+"in": "ר' יהודה",
+"normalize": [
+"ר",
+"יהודה"
+],
+"tokens": [
+{
+"t": "ר",
+"variants": [],
+"skeleton": null,
+"hex2": "05e8"
+},
+{
+"t": "יהודה",
+"variants": [],
+"skeleton": "הדה",
+"hex2": "05d905d4"
+}
+]
+},
+{
+"in": "“אור”",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "‘אור’",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "קבצ' ב קלג",
+"normalize": [
+"קבצ",
+"ב",
+"קלג"
+],
+"tokens": [
+{
+"t": "קבצ",
+"variants": [],
+"skeleton": null,
+"hex2": "05e705d1"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+},
+{
+"t": "קלג",
+"variants": [],
+"skeleton": null,
+"hex2": "05e705dc"
+}
+]
+},
+{
+"in": "⁦Ecce homo,⁩ אור",
+"normalize": [
+"ecce",
+"homo",
+"אור"
+],
+"tokens": [
+{
+"t": "ecce",
+"variants": [],
+"skeleton": null,
+"hex2": "00650063"
+},
+{
+"t": "homo",
+"variants": [],
+"skeleton": null,
+"hex2": "0068006f"
+},
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "‏אור‎",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "⁧א⁨ב⁩",
+"normalize": [
+"אב"
+],
+"tokens": [
+{
+"t": "אב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d005d1"
+}
+]
+},
+{
+"in": "מלך שלום אמן כף ארץ",
+"normalize": [
+"מלכ",
+"שלומ",
+"אמנ",
+"כפ",
+"ארצ"
+],
+"tokens": [
+{
+"t": "מלכ",
+"variants": [
+"לכ"
+],
+"skeleton": null,
+"hex2": "05de05dc"
+},
+{
+"t": "שלומ",
+"variants": [
+"ומ",
+"לומ"
+],
+"skeleton": "שלמ",
+"hex2": "05e905dc"
+},
+{
+"t": "אמנ",
+"variants": [],
+"skeleton": null,
+"hex2": "05d005de"
+},
+{
+"t": "כפ",
+"variants": [],
+"skeleton": null,
+"hex2": "05db05e4"
+},
+{
+"t": "ארצ",
+"variants": [],
+"skeleton": null,
+"hex2": "05d005e8"
+}
+]
+},
+{
+"in": "ךםןףץ",
+"normalize": [
+"כמנפצ"
+],
+"tokens": [
+{
+"t": "כמנפצ",
+"variants": [
+"מנפצ"
+],
+"skeleton": null,
+"hex2": "05db05de"
+}
+]
+},
+{
+"in": "Ecce Homo",
+"normalize": [
+"ecce",
+"homo"
+],
+"tokens": [
+{
+"t": "ecce",
+"variants": [],
+"skeleton": null,
+"hex2": "00650063"
+},
+{
+"t": "homo",
+"variants": [],
+"skeleton": null,
+"hex2": "0068006f"
+}
+]
+},
+{
+"in": "ÉCOLE Straße",
+"normalize": [
+"école",
+"straße"
+],
+"tokens": [
+{
+"t": "école",
+"variants": [],
+"skeleton": null,
+"hex2": "00e90063"
+},
+{
+"t": "straße",
+"variants": [],
+"skeleton": null,
+"hex2": "00730074"
+}
+]
+},
+{
+"in": "İstanbul",
+"normalize": [
+"i̇stanbul"
+],
+"tokens": [
+{
+"t": "i̇stanbul",
+"variants": [],
+"skeleton": null,
+"hex2": "00690307"
+}
+]
+},
+{
+"in": "éte",
+"normalize": [
+"e",
+"te"
+],
+"tokens": [
+{
+"t": "e",
+"variants": [],
+"skeleton": null,
+"hex2": "0065"
+},
+{
+"t": "te",
+"variants": [],
+"skeleton": null,
+"hex2": "00740065"
+}
+]
+},
+{
+"in": "ABC-def_ghi.jkl",
+"normalize": [
+"abc",
+"def",
+"ghi",
+"jkl"
+],
+"tokens": [
+{
+"t": "abc",
+"variants": [],
+"skeleton": null,
+"hex2": "00610062"
+},
+{
+"t": "def",
+"variants": [],
+"skeleton": null,
+"hex2": "00640065"
+},
+{
+"t": "ghi",
+"variants": [],
+"skeleton": null,
+"hex2": "00670068"
+},
+{
+"t": "jkl",
+"variants": [],
+"skeleton": null,
+"hex2": "006a006b"
+}
+]
+},
+{
+"in": "Λόγος",
+"normalize": [
+"λόγος"
+],
+"tokens": [
+{
+"t": "λόγος",
+"variants": [],
+"skeleton": null,
+"hex2": "03bb03cc"
+}
+]
+},
+{
+"in": "Москва",
+"normalize": [
+"москва"
+],
+"tokens": [
+{
+"t": "москва",
+"variants": [],
+"skeleton": null,
+"hex2": "043c043e"
+}
+]
+},
+{
+"in": "سلام",
+"normalize": [
+"سلام"
+],
+"tokens": [
+{
+"t": "سلام",
+"variants": [],
+"skeleton": null,
+"hex2": "06330644"
+}
+]
+},
+{
+"in": "漢字",
+"normalize": [
+"漢字"
+],
+"tokens": [
+{
+"t": "漢字",
+"variants": [],
+"skeleton": null,
+"hex2": "6f225b57"
+}
+]
+},
+{
+"in": "פרק 12 עמ' 3",
+"normalize": [
+"פרק",
+"עמ"
+],
+"tokens": [
+{
+"t": "פרק",
+"variants": [],
+"skeleton": null,
+"hex2": "05e405e8"
+},
+{
+"t": "עמ",
+"variants": [],
+"skeleton": null,
+"hex2": "05e205de"
+}
+]
+},
+{
+"in": "123abc",
+"normalize": [
+"abc"
+],
+"tokens": [
+{
+"t": "abc",
+"variants": [],
+"skeleton": null,
+"hex2": "00610062"
+}
+]
+},
+{
+"in": "٣ ۳",
+"normalize": [],
+"tokens": []
+},
+{
+"in": "קכ\"ג 5-7",
+"normalize": [
+"קכג"
+],
+"tokens": [
+{
+"t": "קכג",
+"variants": [],
+"skeleton": null,
+"hex2": "05e705db"
+}
+]
+},
+{
+"in": "װױײ",
+"normalize": [
+"װױײ"
+],
+"tokens": [
+{
+"t": "װױײ",
+"variants": [],
+"skeleton": null,
+"hex2": "05f005f1"
+}
+]
+},
+{
+"in": "ׯ",
+"normalize": [
+"ׯ"
+],
+"tokens": [
+{
+"t": "ׯ",
+"variants": [],
+"skeleton": null,
+"hex2": "05ef"
+}
+]
+},
+{
+"in": "יִﬞײַﬠ﬩שׁﭏ",
+"normalize": [
+"יִ",
+"ײַﬠ",
+"שׁﭏ"
+],
+"tokens": [
+{
+"t": "יִ",
+"variants": [],
+"skeleton": null,
+"hex2": "fb1d"
+},
+{
+"t": "ײַﬠ",
+"variants": [],
+"skeleton": null,
+"hex2": "fb1ffb20"
+},
+{
+"t": "שׁﭏ",
+"variants": [],
+"skeleton": null,
+"hex2": "fb2afb4f"
+}
+]
+},
+{
+"in": "שׂשׂ",
+"normalize": [
+"שׂש"
+],
+"tokens": [
+{
+"t": "שׂש",
+"variants": [],
+"skeleton": null,
+"hex2": "fb2b05e9"
+}
+]
+},
+{
+"in": "א׈ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "א׫ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "א֐ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "והאמונה, בחכמה! (ובתבונה)",
+"normalize": [
+"והאמונה",
+"בחכמה",
+"ובתבונה"
+],
+"tokens": [
+{
+"t": "והאמונה",
+"variants": [
+"אמונה",
+"האמונה"
+],
+"skeleton": "האמנה",
+"hex2": "05d505d4"
+},
+{
+"t": "בחכמה",
+"variants": [
+"חכמה"
+],
+"skeleton": null,
+"hex2": "05d105d7"
+},
+{
+"t": "ובתבונה",
+"variants": [
+"תבונה",
+"בתבונה"
+],
+"skeleton": "בתבנה",
+"hex2": "05d505d1"
+}
+]
+},
+{
+"in": "[עפ\"י פ\"א קעז].",
+"normalize": [
+"עפי",
+"פא",
+"קעז"
+],
+"tokens": [
+{
+"t": "עפי",
+"variants": [],
+"skeleton": "עפ",
+"hex2": "05e205e4"
+},
+{
+"t": "פא",
+"variants": [],
+"skeleton": null,
+"hex2": "05e405d0"
+},
+{
+"t": "קעז",
+"variants": [],
+"skeleton": null,
+"hex2": "05e705e2"
+}
+]
+},
+{
+"in": "אור\tחושך\nיום",
+"normalize": [
+"אור",
+"חושכ",
+"יומ"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+},
+{
+"t": "חושכ",
+"variants": [],
+"skeleton": "חשכ",
+"hex2": "05d705d5"
+},
+{
+"t": "יומ",
+"variants": [],
+"skeleton": null,
+"hex2": "05d905d5"
+}
+]
+},
+{
+"in": "א ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "א ב",
+"normalize": [
+"א",
+"ב"
+],
+"tokens": [
+{
+"t": "א",
+"variants": [],
+"skeleton": null,
+"hex2": "05d0"
+},
+{
+"t": "ב",
+"variants": [],
+"skeleton": null,
+"hex2": "05d1"
+}
+]
+},
+{
+"in": "השם-הגדול",
+"normalize": [
+"השמ",
+"הגדול"
+],
+"tokens": [
+{
+"t": "השמ",
+"variants": [
+"שמ"
+],
+"skeleton": null,
+"hex2": "05d405e9"
+},
+{
+"t": "הגדול",
+"variants": [
+"גדול"
+],
+"skeleton": "הגדל",
+"hex2": "05d405d2"
+}
+]
+},
+{
+"in": "◊ אור °",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "אור° חושך",
+"normalize": [
+"אור",
+"חושכ"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+},
+{
+"t": "חושכ",
+"variants": [],
+"skeleton": "חשכ",
+"hex2": "05d705d5"
+}
+]
+},
+{
+"in": "…אור…",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "והאור",
+"normalize": [
+"והאור"
+],
+"tokens": [
+{
+"t": "והאור",
+"variants": [
+"אור",
+"האור"
+],
+"skeleton": "האר",
+"hex2": "05d505d4"
+}
+]
+},
+{
+"in": "שבתורה",
+"normalize": [
+"שבתורה"
+],
+"tokens": [
+{
+"t": "שבתורה",
+"variants": [
+"תורה",
+"בתורה"
+],
+"skeleton": "שבתרה",
+"hex2": "05e905d1"
+}
+]
+},
+{
+"in": "ומה",
+"normalize": [
+"ומה"
+],
+"tokens": [
+{
+"t": "ומה",
+"variants": [
+"מה"
+],
+"skeleton": "מה",
+"hex2": "05d505de"
+}
+]
+},
+{
+"in": "לב",
+"normalize": [
+"לב"
+],
+"tokens": [
+{
+"t": "לב",
+"variants": [],
+"skeleton": null,
+"hex2": "05dc05d1"
+}
+]
+},
+{
+"in": "בהר",
+"normalize": [
+"בהר"
+],
+"tokens": [
+{
+"t": "בהר",
+"variants": [
+"הר"
+],
+"skeleton": null,
+"hex2": "05d105d4"
+}
+]
+},
+{
+"in": "כשהיה",
+"normalize": [
+"כשהיה"
+],
+"tokens": [
+{
+"t": "כשהיה",
+"variants": [
+"היה",
+"שהיה"
+],
+"skeleton": "כשהה",
+"hex2": "05db05e9"
+}
+]
+},
+{
+"in": "וכל",
+"normalize": [
+"וכל"
+],
+"tokens": [
+{
+"t": "וכל",
+"variants": [
+"כל"
+],
+"skeleton": "כל",
+"hex2": "05d505db"
+}
+]
+},
+{
+"in": "שהשם",
+"normalize": [
+"שהשמ"
+],
+"tokens": [
+{
+"t": "שהשמ",
+"variants": [
+"שמ",
+"השמ"
+],
+"skeleton": null,
+"hex2": "05e905d4"
+}
+]
+},
+{
+"in": "וכשהיה",
+"normalize": [
+"וכשהיה"
+],
+"tokens": [
+{
+"t": "וכשהיה",
+"variants": [
+"שהיה",
+"כשהיה"
+],
+"skeleton": "כשהה",
+"hex2": "05d505db"
+}
+]
+},
+{
+"in": "בהם",
+"normalize": [
+"בהמ"
+],
+"tokens": [
+{
+"t": "בהמ",
+"variants": [
+"המ"
+],
+"skeleton": null,
+"hex2": "05d105d4"
+}
+]
+},
+{
+"in": "מהמה",
+"normalize": [
+"מהמה"
+],
+"tokens": [
+{
+"t": "מהמה",
+"variants": [
+"מה",
+"המה"
+],
+"skeleton": null,
+"hex2": "05de05d4"
+}
+]
+},
+{
+"in": "תיקון",
+"normalize": [
+"תיקונ"
+],
+"tokens": [
+{
+"t": "תיקונ",
+"variants": [],
+"skeleton": "תקנ",
+"hex2": "05ea05d9"
+}
+]
+},
+{
+"in": "חוכמה",
+"normalize": [
+"חוכמה"
+],
+"tokens": [
+{
+"t": "חוכמה",
+"variants": [],
+"skeleton": "חכמה",
+"hex2": "05d705d5"
+}
+]
+},
+{
+"in": "וי",
+"normalize": [
+"וי"
+],
+"tokens": [
+{
+"t": "וי",
+"variants": [],
+"skeleton": null,
+"hex2": "05d505d9"
+}
+]
+},
+{
+"in": "יוי",
+"normalize": [
+"יוי"
+],
+"tokens": [
+{
+"t": "יוי",
+"variants": [],
+"skeleton": null,
+"hex2": "05d905d5"
+}
+]
+},
+{
+"in": "ויו",
+"normalize": [
+"ויו"
+],
+"tokens": [
+{
+"t": "ויו",
+"variants": [
+"יו"
+],
+"skeleton": null,
+"hex2": "05d505d9"
+}
+]
+},
+{
+"in": "חכמה",
+"normalize": [
+"חכמה"
+],
+"tokens": [
+{
+"t": "חכמה",
+"variants": [],
+"skeleton": null,
+"hex2": "05d705db"
+}
+]
+},
+{
+"in": "ויכוח",
+"normalize": [
+"ויכוח"
+],
+"tokens": [
+{
+"t": "ויכוח",
+"variants": [
+"יכוח"
+],
+"skeleton": "כח",
+"hex2": "05d505d9"
+}
+]
+},
+{
+"in": "😀אור",
+"normalize": [
+"אור"
+],
+"tokens": [
+{
+"t": "אור",
+"variants": [],
+"skeleton": "אר",
+"hex2": "05d005d5"
+}
+]
+},
+{
+"in": "𝔄𝔅",
+"normalize": [
+"𝔄𝔅"
+],
+"tokens": [
+{
+"t": "𝔄𝔅",
+"variants": [],
+"skeleton": null,
+"hex2": "1d5041d505"
+}
+]
+},
+{
+"in": "",
+"normalize": [],
+"tokens": []
+},
+{
+"in": " ",
+"normalize": [],
+"tokens": []
+},
+{
+"in": "־",
+"normalize": [],
+"tokens": []
+}
+]

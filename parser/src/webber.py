@@ -1,0 +1,751 @@
+"""The web output: static files for the new site (docs/next-phase-web-apps.md, sections 3.1-3.4, 4.3-4.5).
+
+build(pages) turns the parsed pages structure into files under webdata/ (wiped and recreated on every run; it holds
+the full dictionary text, so it is gitignored):
+
+    chunks/NNN.html     HTML fragments, one per letter of a section (a section without letters: one), split at
+                        entry boundaries when a chunk is over LIMIT bytes
+    toc.json            sections -> chunks, in book order (intros and approbations included)
+    index/entries.json  one row per entry, in book order: [id, headword|null, chunk, section, snippet file]
+    search/             heads.json (headword index), <hex>.json (full-text shards by the first two letters of a
+                        term), stop.json (stoplist), manifest.json (shard names)
+    snip/NNN.json       25 entries' text beginnings each (a search result's snippet)
+    report.txt          counts, sizes, the stoplist, unresolved circle references, warnings
+
+Entries: the items between two new_line items of 2+ line breaks (what helpers.sectionize_in_pages calls a section),
+and a heading ends an entry as well. Headings are structure, not entries. An entry's headword is the text of its
+leading subject_* items; entries without one (intros, mottos, approbations) have headword null.
+
+build() works on a deep copy: main.py runs --web before --pdf on the same data. qa/web_check.py checks the files
+against debug.json (no text lost, every footnote, reference and chunk resolves).
+
+The markup is semantic and short (see render_entry): behaviour comes from data-* attributes (data-fn, data-to).
+The normalization of search terms (niqqud, bidi marks, punctuation, final letters, prefix letters) is the search
+spike's (lab/search-spike): the client must normalize a query exactly as normalize() does.
+"""
+import collections
+import copy
+import csv
+import datetime
+import gzip
+import html
+import json
+import os
+import re
+import shutil
+
+OUT = "webdata"
+LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
+SNIP_ENTRIES = 25      # entries per snippet file
+SNIP_CHARS = 120
+STOP_COUNT = 40
+
+# ---- normalization of search terms: the spike's (search.js normalizes a query the same way) ----------------------
+PREF1 = "והבלמשכ"
+PREF2 = ["וה", "וב", "ול", "ומ", "וש", "שה", "שב", "של", "מה", "בה", "לה", "כש", "וכ"]
+PREFIXES = PREF2 + list(PREF1)
+FINAL = {"ך": "כ", "ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ"}
+SPACEY = {0x5BE, 0x5C0, 0x5C3, 0x5C6}
+DROP = set('"\'׳״’‘“”⁦⁧⁨⁩‎‏')
+MARKS = re.compile("[⁦-⁩]")     # bidi.py's LRI..PDI (U+2066-2069)
+
+# very common function words: the stoplist is the STOP_COUNT of them most often found in the text
+STOP_CANDIDATES = (
+    "של את על אל כי לא הוא היא זה זו זאת גם עם אשר כל מה אם או אין יש בו לו לה בה הם הן אלא אבל כמו כך כן הזה הזאת "
+    "אותו אותה אותם שם מן מי עוד רק אף כאשר בין אחר שלו שלה שהוא שהיא וגם אינו אינה הכל בכל מכל מאד עד אך אז הנה "
+    "כמו כי לכן אלו אלה אנו אני אתה כדי כלל יותר ידי ידו להם להן בין בכל"
+).split()
+
+STOP_SET = set(STOP_CANDIDATES)
+FOOT = ("footnote", "footnote_recurrence", "FootnoteReference")
+
+
+def normalize(text):
+    out = []
+    for ch in text:
+        c = ord(ch)
+        if 0x5D0 <= c <= 0x5EA:
+            out.append(FINAL.get(ch, ch))
+        elif 0x591 <= c <= 0x5C7:
+            out.append(" " if c in SPACEY else "")
+        elif ch in DROP:
+            continue
+        elif ch.isalpha() and not ch.isdigit():
+            out.append(ch.lower())
+        else:
+            out.append(" ")
+    return "".join(out).split()
+
+
+def variants(tok):
+    res = []
+    if len(tok) < 3:
+        return res
+    for p in PREFIXES:
+        if tok.startswith(p) and len(tok) - len(p) >= 2:
+            res.append(tok[len(p):])
+    return list(dict.fromkeys(res))
+
+
+def skeleton(tok):
+    """The spelling skeleton: a term without its ו and י (full and defective spelling meet: תיקון, תקון)."""
+    sk = tok.replace("ו", "").replace("י", "")
+    return sk if sk != tok and len(sk) >= 2 else None
+
+
+def strip_marks(text):
+    return MARKS.sub("", text)
+
+
+def idnorm(text):
+    """A headword as an id: marks, points and quotes dropped, other characters (maqaf, space, punctuation) one
+    hyphen, final letters kept."""
+    out = []
+    for ch in strip_marks(text):
+        c = ord(ch)
+        if 0x591 <= c <= 0x5C7 and c not in SPACEY:
+            continue
+        if ch in DROP:
+            continue
+        out.append(ch.lower() if ch.isalnum() else " ")
+    return "-".join("".join(out).split())
+
+
+def hex2(term):
+    return "".join("%04x" % ord(c) for c in term[:2])
+
+
+def esc(s):
+    return html.escape(s, quote=False)
+
+
+def attr(s):
+    return html.escape(s, quote=True)
+
+
+def dump(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def gz(b):
+    return len(gzip.compress(b, 6))
+
+
+# ---- types ------------------------------------------------------------------------------------------------------
+SIZES = (("_light", "t"), ("_small", "sm"), ("_tiny", "xs"))
+ROLES = ("subject", "sub-subject", "lead_sub-subject", "definition", "bold_definition", "source")
+
+
+def classify(typ):
+    """type -> (role, fake, size class) or None. _light is Miriam (students' material), _small 9pt, _tiny 7-8pt."""
+    t = typ
+    fake = t.startswith("fake_")
+    if fake:
+        t = t[5:]
+    size = ""
+    for suf, cls in SIZES:
+        if t.endswith(suf):
+            size, t = cls, t[:-len(suf)]
+            break
+    if t.endswith("_normal"):
+        t = t[:-7]
+    if t == "unknown" and size == "t":      # unknown_light is printed as light text
+        t = "definition"
+    if t not in ROLES:
+        return None
+    return t, fake, size
+
+
+def wrap(role, fake, size):
+    """The opening and closing tags of a typed item ("" when plain text is enough)."""
+    def cls(*names):
+        names = [n for n in names if n]
+        return ' class="%s"' % " ".join(names) if names else ""
+
+    if role == "subject":
+        return ("<b%s>" % cls(None if fake else "hw", size)), "</b>"
+    if role in ("sub-subject", "lead_sub-subject"):
+        return ("<b%s>" % cls(None if fake else "ss", size)), "</b>"
+    if role == "bold_definition":
+        return "<b%s>" % cls(size), "</b>"
+    if role == "source":
+        return '<span%s>' % cls("src", size), "</span>"
+    if size:       # definition
+        return '<span class="%s">' % size, "</span>"
+    return "", ""
+
+
+def is_struct(typ):
+    return "heading" in typ or typ == "section_title_secondary"
+
+
+def has_content(items):
+    return any(t != "new_line" and t not in FOOT and v.strip() for t, v in items)
+
+
+def split_page(items, dropped):
+    """events: ("struct", type, text) and ("entry", items), in order. A group without text (only line breaks,
+    or only footnote marks) is no entry: it goes to `dropped`."""
+    events, cur = [], []
+
+    def flush():
+        nonlocal cur
+        if cur and has_content(cur):
+            events.append(("entry", cur))
+        elif any(t != "new_line" for t, _ in cur):
+            dropped.append(cur)
+        cur = []
+
+    for t, v in items:
+        if t == "new_line" and v.count("\n") > 1:
+            flush()
+        elif is_struct(t):
+            flush()
+            events.append(("struct", t, v))
+        else:
+            cur.append((t, v))
+    flush()
+    return events
+
+
+def squash(text):
+    return re.sub(r"\s+", " ", strip_marks(text)).strip()
+
+
+class Builder:
+    def __init__(self, pages):
+        self.pages = pages
+        self.warn = []
+        self.unmapped = collections.Counter()
+        self.sections = []          # dict(name, short, kind, id)
+        self.entries = []           # dict(idx, id, hw, sec, page, letter, items, ...)
+        self.pagelist = []          # dict(idx, sec, letter, events)
+        self.dropped_empty = 0
+        self.xref = [0, 0]
+        self.unresolved = []
+        self.footrefs = 0
+        self.note_cache = {}
+        self.defined_fn = set()
+        self.chunks = []
+
+    # ---- sections_info.csv -----------------------------------------------------------------------------------
+    def section_info(self):
+        def key(s):
+            return s.replace('"', "").strip().replace(" ", "")
+
+        info = {}
+        try:
+            with open("sections_info.csv", encoding="utf-8-sig", newline="") as f:
+                for r in csv.reader(f):
+                    if r and r[0] != "Section Long name":
+                        info[key(r[0])] = (r[1].strip(), r[2].strip().lower() == "yes", r[3].strip().lower() == "yes")
+        except FileNotFoundError:
+            self.warn.append("sections_info.csv not found: section short names are the page names")
+        return info, key
+
+    # ---- pass 1: sections, entries, ids ------------------------------------------------------------------------
+    def pass1(self):
+        info, key = self.section_info()
+        sec_by_name = {}
+        hw_seen = collections.Counter()           # (section, id base) -> count
+        headless_n = collections.Counter()        # (section, letter) -> count
+        for pi, page in enumerate(self.pages):
+            name = page["name"]
+            if isinstance(name, str):
+                short, moto, intro = info.get(key(name), (name, False, False))
+                if not short:
+                    short = name
+                sec = len(self.sections)
+                self.sections.append(dict(name=name, short=short, kind="moto" if moto else "intro" if intro else "main",
+                                          chunks=[]))
+                sec_by_name[name] = sec
+                letter = None
+            else:
+                sname, letter = name
+                if sname not in sec_by_name:
+                    raise ValueError("a letter page of no section: %r" % (name,))
+                sec = sec_by_name[sname]
+            short = self.sections[sec]["short"]
+            events = []
+            group = []
+
+            def flush_group():
+                nonlocal group
+                if group:
+                    events.append(("hdr", self.header_html(group, sec, letter)))
+                    group = []
+
+            dropped = []
+            for ev in split_page(page["items"], dropped):
+                if ev[0] == "struct":
+                    group.append(ev[1:])
+                    continue
+                flush_group()
+                items = ev[1]
+                e = self.new_entry(items, sec, pi, letter)
+                if e["hw_text"] and idnorm(e["hw_text"]):
+                    base = "%s/%s" % (short, idnorm(e["hw_text"]))
+                    hw_seen[(sec, base)] += 1
+                    n = hw_seen[(sec, base)]
+                    e["id"] = base if n == 1 else "%s~%d" % (base, n)
+                else:
+                    e["headless"] = True
+                    headless_n[(sec, letter)] += 1
+                    e["id"] = "%s/%s/#%d" % (short, letter or "_", headless_n[(sec, letter)])
+                e["idx"] = len(self.entries)
+                self.entries.append(e)
+                events.append(("entry", e))
+            flush_group()
+            self.dropped_empty += len(dropped)
+            for d in dropped:
+                self.warn.append("a group without text dropped in page %r: %r" % (name, d[:3]))
+            self.pagelist.append(dict(idx=pi, sec=sec, letter=letter, events=events))
+        ids = [e["id"] for e in self.entries]
+        self.collisions = [i for i, n in collections.Counter(ids).items() if n > 1]
+        self.repeats = sum(1 for e in self.entries if "~" in e["id"])
+        # headword -> entries, for the circle references
+        self.hwmap = collections.defaultdict(list)
+        for e in self.entries:
+            if e["hw_text"]:
+                k = " ".join(normalize(e["hw_text"]))
+                if k:
+                    self.hwmap[k].append(e["idx"])
+        self.general = next((i for i, s in enumerate(self.sections) if s["name"] == "ערכים כלליים"), -1)
+
+    def new_entry(self, items, sec, pi, letter):
+        notes = self.pages[pi]["footnotes"]
+        head, body, srcs, fns = [], [], [], []
+        leading = True
+        for t, v in items:
+            if t == "new_line":
+                continue
+            if t == "footnote":
+                note = notes.get(self.rel(v))
+                if note:
+                    fns.append(" ".join(c["text"] for c in note["content"] if c["style"] != "new_line"))
+                continue
+            if t in FOOT:
+                continue
+            v = strip_marks(v)
+            if leading and t.startswith("subject"):
+                head.append(v)
+                continue
+            if v.strip():
+                leading = False
+            if t.startswith("source"):
+                srcs.append(v)
+            else:
+                body.append(v)
+        hw_text = "".join(head).strip()
+        return dict(sec=sec, page=pi, letter=letter, items=items, hw_text=hw_text, headless=False,
+                    head=hw_text, body=" ".join(body), src=" ".join(srcs), fn=" ".join(fns),
+                    hw=re.sub(r"\s+", " ", hw_text).strip(" -:.,") or None)
+
+    @staticmethod
+    def rel(value):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return -1
+
+    def header_html(self, group, sec, letter):
+        short = self.sections[sec]["short"]
+        sid = re.sub(r"\s+", "-", short.replace('"', ""))
+        out, top = [], False
+        for t, v in group:
+            if t == "heading_title":
+                out.append('<h1 class="sec-t bk">%s</h1>' % esc(v)); top = True
+            elif t == "heading_section":
+                out.append('<h1 class="sec-t">%s</h1>' % esc(v)); top = True
+            elif t == "section_title_secondary":
+                out.append('<p class="sec-sub">%s</p>' % esc(v))
+            elif t == "heading_sub-section":
+                out.append('<h3 class="sub-sec">%s</h3>' % esc(v))
+            elif t == "heading_sub-section-bigger":
+                out.append('<h3 class="sub-sec big">%s</h3>' % esc(v))
+            elif t == "heading_letter":
+                out.append('<h2 class="let" id="%s">%s</h2>' % (attr("l-%s-%s" % (sid, letter or v.strip())), esc(v)))
+            else:
+                self.unmapped[t] += 1
+                out.append('<h3 class="u-%s">%s</h3>' % (attr(t), esc(v)))
+        s = "".join(out)
+        if top:
+            s = '<section class="sec" data-sec="%s">%s</section>' % (attr(short), s)
+        return s
+
+    # ---- circle cross-references ----------------------------------------------------------------------------------
+    def lookup(self, key, cur):
+        lst = self.hwmap.get(key)
+        if not lst:
+            return None
+        cands = [i for i in lst if i != cur["idx"]] or lst
+        for pred in (lambda i: self.entries[i]["sec"] == cur["sec"], lambda i: self.entries[i]["sec"] == self.general):
+            hit = [i for i in cands if pred(i)]
+            if hit:
+                return hit[0]
+        return cands[0]
+
+    def resolve(self, word, before, cur):
+        toks = normalize(word)
+        if not toks:
+            return None
+        r = self.lookup(" ".join(toks), cur)
+        if r is None:
+            prev = normalize(before[-80:])
+            for n in (3, 2):
+                need = n - len(toks)
+                if need > 0 and len(prev) >= need:
+                    r = self.lookup(" ".join(prev[-need:] + toks), cur)
+                    if r is not None:
+                        break
+        if r is None:
+            for v in variants(toks[0]):
+                r = self.lookup(" ".join([v] + toks[1:]), cur)
+                if r is not None:
+                    break
+        return r
+
+    CIRC = re.compile(r"[^\s°]+°")
+
+    def linkify(self, text, cur):
+        """escaped text, with every word that ends in ° a link to its entry (or a span when none is found)"""
+        out, pos = [], 0
+        for m in self.CIRC.finditer(text):
+            w = m.group(0)
+            k = next((i for i, ch in enumerate(w) if ch.isalpha()), None)
+            if k is None:
+                continue
+            start = m.start() + k
+            word = w[k:-1]
+            r = self.resolve(word, text[:start], cur)
+            out.append(esc(text[pos:start]))
+            if r is None:
+                self.xref[1] += 1
+                self.unresolved.append((cur["id"], word))
+                out.append('<span class="x0">%s°</span>' % esc(word))
+            else:
+                self.xref[0] += 1
+                out.append('<a class="x" data-to="%s">%s°</a>' % (attr(self.entries[r]["id"]), esc(word)))
+            pos = m.end()
+        out.append(esc(text[pos:]))
+        return "".join(out)
+
+    # ---- pass 2: HTML -----------------------------------------------------------------------------------------------
+    def note_html(self, pi, rel, cur):
+        ck = (pi, rel)
+        if ck in self.note_cache:
+            return self.note_cache[ck]
+        note = self.pages[pi]["footnotes"].get(rel)
+        if note is None:
+            self.warn.append("footnote %d of page %d (%r) not found" % (rel, pi, self.pages[pi]["name"]))
+            self.note_cache[ck] = None
+            return None
+        paras, texts = [[]], [[]]
+        for c in note["content"]:
+            if c["style"] == "new_line":
+                paras.append([]); texts.append([])
+                continue
+            s = self.linkify(c["text"], cur)
+            if c["style"].startswith("sub-subject"):
+                s = "<b>%s</b>" % s if c["text"] else s
+            elif c["style"] != "definition_small":
+                self.unmapped["footnote:" + c["style"]] += 1
+            paras[-1].append(s); texts[-1].append(c["text"])
+        h = "".join("<p>%s</p>" % "".join(p) for p, t in zip(paras, texts) if "".join(t).strip())
+        self.note_cache[ck] = h
+        return h
+
+    def render_entry(self, e):
+        """(article html, {footnote key: template inner html}); footnote keys are "<page>-<number>"."""
+        pi = e["page"]
+        notes = self.pages[pi]["footnotes"]
+        paras = [[[], False]]               # [fragments, has text]
+        tpl = {}
+
+        def add(s, text=True):
+            paras[-1][0].append(s)
+            if text:
+                paras[-1][1] = True
+
+        def mark(cls, value, rel):
+            """a footnote mark: whitespace stays outside the <sup>"""
+            m = re.fullmatch(r"(\s*)(\d+)(\s*)", value)
+            if not m or rel not in notes:
+                return False
+            body = self.note_html(pi, rel, e)
+            if body is None:
+                return False
+            key = "%d-%d" % (pi, rel)
+            tpl[key] = body
+            add('%s<sup class="%s" data-fn="%s">%s</sup>%s' % (m.group(1), cls, key, m.group(2), m.group(3)))
+            return True
+
+        for t, v in e["items"]:
+            if t == "new_line":
+                paras.append([[], False])
+            elif t == "centered_meuyan":
+                paras.append([['<p class="dia-c">%s</p>' % esc(v)], "centered"])
+                paras.append([[], False])
+            elif t == "footnote":
+                self.footrefs += 1
+                rel = self.rel(v)
+                if not mark("fn", v, rel):
+                    self.warn.append("footnote mark %r of %s has no note" % (v, e["id"]))
+                    add(esc(v), v.strip() != "")
+            elif t in ("footnote_recurrence", "FootnoteReference"):
+                if not mark("fnr", v, self.rel(v)):
+                    add(esc(v), v.strip() != "")
+            elif t == "s02Symbol":
+                add('<span class="dia">%s</span>' % esc(v), v.strip() != "")
+            elif t == "stam_letter":
+                add('<span class="stam">%s</span>' % esc(v), v.strip() != "")
+            else:
+                c = classify(t)
+                if c is None:
+                    self.unmapped[t] += 1
+                    add('<span class="u-%s">%s</span>' % (attr(t), esc(v)), v.strip() != "")
+                    continue
+                role, fake, size = c
+                o, cl = wrap(role, fake, size)
+                s = esc(v) if role == "subject" and not fake else self.linkify(v, e)
+                add(o + s + cl, v.strip() != "")
+        out = []
+        for frags, has in paras:
+            if has == "centered":
+                out.append(frags[0])
+            elif has:
+                out.append("<p>%s</p>" % "".join(frags))
+        return '<article class="e" id="%s">%s</article>' % (attr(e["id"]), "".join(out)), tpl
+
+    def new_chunk(self, sec, letter):
+        return dict(sec=sec, letter=letter, parts=[], entries=[], size=0, tpl={})
+
+    def flush(self, ch):
+        n = len(self.chunks)
+        used = []
+        for _, _, keys in ch["entries"]:
+            for k in keys:
+                if k not in used:
+                    used.append(k)
+        rename = {}
+        for k in used:
+            if k in self.defined_fn:
+                rename[k] = "%s.%d" % (k, n)       # the same note again in another chunk: keep DOM ids unique
+            else:
+                self.defined_fn.add(k)
+                rename[k] = k
+        parts = []
+        for p in ch["parts"]:
+            if isinstance(p, tuple):               # an entry: (html, keys)
+                s = p[0]
+                for k in p[1]:
+                    if rename[k] != k:
+                        s = s.replace('data-fn="%s"' % k, 'data-fn="%s"' % rename[k])
+                parts.append(s)
+            else:
+                parts.append(p)
+        tpls = "".join('<template id="fn-%s">%s</template>' % (attr(rename[k]), ch["tpl"][k]) for k in used)
+        data = ("".join(parts) + tpls).encode("utf-8")
+        name = "%03d.html" % n
+        with open(os.path.join(OUT, "chunks", name), "wb") as f:
+            f.write(data)
+        ents = [e for e, _, _ in ch["entries"]]
+        for e in ents:
+            e["chunk"] = n
+        hws = [e["hw"] for e in ents if e["hw"]]
+        self.sections[ch["sec"]]["chunks"].append(dict(
+            file="chunks/" + name, letter=ch["letter"], first=hws[0] if hws else None,
+            last=hws[-1] if hws else None, count=len(ents), e0=ents[0]["idx"] if ents else None))
+        self.chunks.append(dict(name=name, size=len(data), entries=len(ents), sec=ch["sec"]))
+
+    def pass2(self):
+        cur = None
+        for pg in self.pagelist:
+            if cur is not None and (cur["entries"] or cur["sec"] != pg["sec"]):
+                self.flush(cur)
+                cur = None
+            if cur is None:
+                cur = self.new_chunk(pg["sec"], pg["letter"])
+            else:
+                cur["letter"] = pg["letter"]
+            for ev in pg["events"]:
+                if ev[0] == "hdr":
+                    cur["parts"].append(ev[1])
+                    cur["size"] += len(ev[1].encode("utf-8"))
+                    continue
+                e = ev[1]
+                h, tpl = self.render_entry(e)
+                size = len(h.encode("utf-8")) + sum(len(x.encode("utf-8")) + 40 for x in tpl.values())
+                if cur["entries"] and cur["size"] + size > LIMIT:
+                    self.flush(cur)
+                    cur = self.new_chunk(pg["sec"], pg["letter"])
+                cur["parts"].append((h, list(tpl)))
+                cur["entries"].append((e, h, list(tpl)))
+                cur["tpl"].update(tpl)
+                cur["size"] += size
+        if cur is not None:
+            self.flush(cur)
+
+    # ---- search ---------------------------------------------------------------------------------------------------
+    def snippet(self, e):
+        s = squash(e["body"])
+        s = re.sub(r"^[-–־\s]+", "", s)
+        if len(s) > SNIP_CHARS:
+            cut = s.rfind(" ", int(SNIP_CHARS * 0.7), SNIP_CHARS)
+            s = s[:cut if cut > 0 else SNIP_CHARS].rstrip(" ,.;:-") + "…"
+        return s
+
+    def search(self):
+        E = self.entries
+        fields = []     # per entry: [(field, tokens)]
+        df = collections.Counter()
+        for e in E:
+            fs = []
+            for fc, text in ((0, e["head"]), (1, e["body"]), (2, e["fn"]), (3, e["src"])):
+                fs.append((fc, normalize(text)))
+            fields.append(fs)
+            seen = set()
+            for fc, toks in fs[1:]:
+                seen.update(toks)
+            for t in seen:
+                if t in STOP_SET:
+                    df[t] += 1
+        self.stop = [t for t, _ in sorted(((t, n) for t, n in df.items()), key=lambda x: (-x[1], x[0]))[:STOP_COUNT]]
+        self.stop_df = {t: df[t] for t in self.stop}
+        stop = set(self.stop)
+
+        index = collections.defaultdict(dict)
+
+        def add(term, key, w):
+            d = index[term]
+            if d.get(key, 0) < w:
+                d[key] = w
+
+        for e, fs in zip(E, fields):
+            for fc, toks in fs:
+                k = (e["idx"], fc)
+                for tok in toks:
+                    if len(tok) < 2 or (fc and tok in stop):
+                        continue
+                    add(tok, k, 1)
+                    for v in variants(tok):
+                        if not (fc and v in stop):
+                            add(v, k, 0.5)
+                    sk = skeleton(tok)
+                    if sk:
+                        add("~" + sk, k, 0.4)
+        shards = collections.defaultdict(dict)
+        for term in sorted(index):
+            shards[hex2(term.lstrip("~"))][term] = [[i, f, w] for (i, f), w in sorted(index[term].items())]
+        self.nterms = len(index)
+        self.nskel = sum(1 for t in index if t[0] == "~")
+
+        heads = {}
+        for e in E:
+            toks = normalize(e["head"])
+            if not toks:
+                continue
+            disp = e["hw"] or " ".join(toks)
+            heads[(" ".join(toks), e["idx"])] = [" ".join(toks), disp, e["idx"], 0]
+            for v in variants(toks[0]):
+                k2 = " ".join([v] + toks[1:])
+                heads.setdefault((k2, e["idx"]), [k2, disp, e["idx"], 1])
+        heads_list = sorted(heads.values(), key=lambda r: (r[0], r[3], r[2]))
+        self.nheadkeys = len(set(r[0] for r in heads_list if r[3] == 0))
+
+        os.makedirs(os.path.join(OUT, "search"))
+        with open(os.path.join(OUT, "search", "heads.json"), "wb") as f:
+            f.write(dump(heads_list))
+        for code, d in shards.items():
+            with open(os.path.join(OUT, "search", code + ".json"), "wb") as f:
+                f.write(dump(d))
+        with open(os.path.join(OUT, "search", "manifest.json"), "wb") as f:
+            f.write(dump(sorted(shards)))
+        with open(os.path.join(OUT, "search", "stop.json"), "wb") as f:
+            f.write(dump(self.stop))
+        self.nshards = len(shards)
+
+        os.makedirs(os.path.join(OUT, "snip"))
+        for n in range((len(E) + SNIP_ENTRIES - 1) // SNIP_ENTRIES):
+            with open(os.path.join(OUT, "snip", "%03d.json" % n), "wb") as f:
+                f.write(dump([self.snippet(e) for e in E[n * SNIP_ENTRIES:(n + 1) * SNIP_ENTRIES]]))
+
+    # ---- files ------------------------------------------------------------------------------------------------------
+    def write_index(self):
+        os.makedirs(os.path.join(OUT, "index"))
+        rows = [[e["id"], e["hw"], e["chunk"], e["sec"], e["idx"] // SNIP_ENTRIES] for e in self.entries]
+        with open(os.path.join(OUT, "index", "entries.json"), "wb") as f:
+            f.write(dump(rows))
+        toc = dict(built=datetime.datetime.now().isoformat(timespec="seconds"),
+                   sections=[dict(sec=i, title=s["name"], short=s["short"], kind=s["kind"], chunks=s["chunks"])
+                             for i, s in enumerate(self.sections)])
+        with open(os.path.join(OUT, "toc.json"), "wb") as f:
+            f.write(dump(toc))
+
+    def sizes(self):
+        groups = {}
+        for g in ("chunks", "index", "search", "snip", "toc.json"):
+            path = os.path.join(OUT, g)
+            files = [path] if os.path.isfile(path) else [os.path.join(path, n) for n in sorted(os.listdir(path))]
+            raw = zipd = 0
+            for fn in files:
+                b = open(fn, "rb").read()
+                raw += len(b)
+                zipd += gz(b)
+            groups[g] = (len(files), raw, zipd)
+        return groups
+
+    def report(self, groups):
+        E = self.entries
+        headless = sum(1 for e in E if e["headless"])
+        nohw = sum(1 for e in E if not e["hw"])
+        tmpl = len(self.defined_fn)
+        L = []
+        L.append("webdata report, %s" % datetime.datetime.now().isoformat(timespec="seconds"))
+        L.append("sections %d, chunks %d (largest %d bytes), entries %d (headless %d, no headword text %d)" % (
+            len(self.sections), len(self.chunks), max(c["size"] for c in self.chunks), len(E), headless, nohw))
+        L.append("empty groups dropped: %d" % self.dropped_empty)
+        L.append("footnote marks %d, footnote templates %d (distinct notes)" % (self.footrefs, tmpl))
+        L.append("circle references: resolved %d, unresolved %d" % tuple(self.xref))
+        L.append("id collisions: %d %s; repeated headwords (~n): %d" % (len(self.collisions), self.collisions[:5],
+                                                                          self.repeats))
+        L.append("unmapped types: %s" % (dict(self.unmapped) or "none"))
+        L.append("search: %d terms (%d spelling skeletons), %d shards, %d headword keys" % (
+            self.nterms, self.nskel, self.nshards, self.nheadkeys))
+        L.append("sizes (files, raw bytes, gzip bytes, each file gzipped alone):")
+        for g, (n, raw, z) in groups.items():
+            L.append("  %-10s %5d files %10d raw %10d gzip" % (g, n, raw, z))
+        L.append("  total raw %d, gzip %d" % (sum(v[1] for v in groups.values()), sum(v[2] for v in groups.values())))
+        L.append("stoplist (%d, documents with the word): %s" % (
+            len(self.stop), " ".join("%s:%d" % (t, self.stop_df[t]) for t in self.stop)))
+        L.append("sections: " + "; ".join("%d %s [%s] %s" % (i, s["short"], s["kind"], len(s["chunks"]))
+                                         for i, s in enumerate(self.sections)))
+        if self.warn:
+            L.append("warnings (%d):" % len(self.warn))
+            L += ["  " + w for w in self.warn[:200]]
+        L.append("unresolved circle references (%d), entry id: word" % len(self.unresolved))
+        L += ["  %s: %s" % u for u in self.unresolved]
+        text = "\n".join(L) + "\n"
+        with open(os.path.join(OUT, "report.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+        # (the console may not show Hebrew: the lists with Hebrew stay in the report)
+        print("\n".join(x for x in L if not x.startswith(("sections: ", "stoplist")) and x.isascii()
+                        and not x.startswith("unresolved")))
+        print("(the stoplist, the sections and the unresolved references: %s)" % os.path.join(OUT, "report.txt"))
+
+
+def build(pages):
+    """Write webdata/ from the parsed pages. Does not change `pages`."""
+    b = Builder(copy.deepcopy(pages))
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(os.path.join(OUT, "chunks"))
+    b.pass1()
+    b.pass2()
+    b.write_index()
+    b.search()
+    b.report(b.sizes())
+    if b.collisions:
+        raise AssertionError("duplicate entry ids: %s" % b.collisions[:10])
+    if b.unmapped:
+        print("WARNING: unmapped types:", dict(b.unmapped))
+    return b

@@ -42,5 +42,7 @@ input_dict/*.xml
 *.orig.csv
 review/
 scoreboard.jsonl
+# the web output (webber.py): chunks, search index, snippets - the full dictionary text
+webdata/
 # page-cutting lab (milonpage.sty experiments): builds of dictionary text
 lab/

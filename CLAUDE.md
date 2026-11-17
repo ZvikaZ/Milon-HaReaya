@@ -8,7 +8,8 @@ Monorepo for **Milon HaRe'aya (מילון הראיה)** — a Hebrew dictionary 
 
 ```
 DOCX ──parser/src/parse.py──▶ pages structure (pickled to dict_{percent}.pkl, dumped to debug.json)
-        ├── --web: db_updater.py ──▶ remote DB API ──▶ frontend (React, GitHub Pages) ──▶ android WebView app
+        ├── --web: webber.py ──▶ parser/webdata/ static files (chunks, search index; gitignored) ──▶ the next-phase site
+        │        (docs/next-phase-web-apps.md; the old db_updater.py → remote DB API → frontend/ React → android WebView is dead)
         └── --pdf: texer.py ──▶ tex/content.tex + input_tex/milon.tex ──▶ xelatex ──▶ tex/milon.pdf (print book)
 ```
 
@@ -22,7 +23,7 @@ Run from the `parser/` directory (all paths are CWD-relative):
 ```bash
 cd parser
 uv run src/main.py --pdf --percent 30     # PDF from first 30% of the DOCX (fast iteration)
-uv run src/main.py --web                  # parse + upload site data to the DB API
+uv run src/main.py --web                  # parse + write static site data to parser/webdata/ (webber.py)
 uv run src/main.py --pdf --load dict_30.pkl   # reuse a previous parse, skip DOCX reading
 uv run src/main.py --pdf --file dict_check.docx  # parse an alternative DOCX from input_dict/
 ```
@@ -33,7 +34,7 @@ uv run src/main.py --pdf --file dict_check.docx  # parse an alternative DOCX fro
 - `--file` is resolved relative to `input_dict/`; the default is the full `מילון הראיה.docx`.
 - `parse.py` prepends `C:\Zvika\PycharmProjects\python-docx` to `sys.path` — a patched python-docx checkout (szCs support) that must exist as a sibling project. Footnotes are read via the bundled `src/docx_fork_ludoo/` fork; the two readers' paragraphs/runs are `zip()`ed together and must stay aligned.
 - Logging: console shows INFO+, `parser.log` gets full DEBUG (overwritten each run); `PARSER_DEBUG=1` shows DEBUG on console. Per-run traces: `output/debug.txt` (raw run classification) and `output/debug_fix.txt` (after fixups).
-- `--web` requires `src/secret.py` (gitignored) defining `TOKEN_URL`, `WRITE_API_KEY`, `API_URL`.
+- `--web` needs no secrets any more (the old `db_updater.py` upload, which needed `src/secret.py`, is no longer called). Check it with `uv run python qa/web_check.py`.
 
 Key data files in `parser/`:
 - `styles.csv` — the DOCX-attributes → semantic-type mapping table (the heart of parsing). Unrecognized attribute combinations are written to `unknown_styles.csv` for triage.

@@ -6,7 +6,7 @@ Transpiles the Milon HaRe'aya DOCX (`input_dict/מילון הראיה.docx`) int
 
 ```bash
 uv run src/main.py --pdf --percent 30          # PDF from first 30% of paragraphs (fast iteration)
-uv run src/main.py --web                       # parse + upload to the DB API (needs src/secret.py)
+uv run src/main.py --web                       # parse + write the static site data to webdata/ (see Web path)
 uv run src/main.py --pdf --load dict_30.pkl    # skip parsing, reuse a saved parse
 uv run src/main.py --pdf --file dict_check.docx
 ```
@@ -36,7 +36,8 @@ main.py
  │    ├─ input_tex/milonpage.sty    page cutting: footnotes on the page of their mark (tests: qa/pagetest)
  │    ├─ input_tex/polythumbs.sty   side thumb tabs
  │    └─ sections_info.csv          per-section config
- └─ db_updater.py ────── pages → sections → upload to remote API (secret.py)
+ ├─ webber.py ────────── pages → webdata/ (chunks, toc, index, search, snippets)
+ └─ db_updater.py ────── old upload to the remote API (secret.py); no longer called
 ```
 
 `src/footnote_fixer.py` is an obsolete standalone pass (see below). Not part of the pipeline (nothing imports them): `src/search_index.py` (HTML-era search index, dead), `src/upload_google_play.py` (old Python-2-era APK uploader), `src/misc.py`, `src/temp.py` (needs `rftokenizer`, not installed), `test_logging.py` (StylesTable logging demo). `src/OLD-main.py`, `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` are legacy/saved runs.
@@ -170,7 +171,7 @@ Obsolete since milonpage.sty: multicol's "Footnotes on page X might be wrong" no
 
 ## Web path (--web)
 
-`db_updater.adapt_and_upload()`: each page is split into sections (`helpers.sectionize_in_pages` — a section ends at a multi-`\n` break; heading/subject text becomes the section title and key), `prepare_search()` adds `raw_subject/raw_text/raw_footnote` strings, then POSTs to `{API_URL}/update` the collections `pages` and `sections`, plus a doc `{key: "toc", data: [...]}` in collection `misc` (a fresh token is fetched per request). Upload failures are only printed, never raised. Auth values (`TOKEN_URL`, `WRITE_API_KEY`, `API_URL`) come from `src/secret.py` (gitignored). Note: sectionizing **deletes `items` from the page dicts**, so don't reuse the same parsed data for `--pdf` expectations after `--web` in-process changes.
+Since Nov 2026 `--web` calls `webber.build(pages)` (`src/webber.py`; design: `docs/next-phase-web-apps.md` 3.1-3.4): no upload, no secrets. It writes static files to `parser/webdata/` (wiped each run; gitignored, it holds the full text): `chunks/NNN.html` (pre-rendered entry HTML, one chunk per letter of a section, split at ~60 KB at entry boundaries; entries are `<article class="e" id=...>`, circle words are `<a class="x" data-to=id>` or `<span class="x0">`, footnote marks `<sup class="fn|fnr" data-fn>` with the bodies as `<template>`s at the chunk's end), `toc.json`, `index/entries.json` (`[id, headword, chunk, section, snippet file]`), `search/` (headword index `heads.json`, full-text shards by the first two letters of a term, with prefix variants, a spelling skeleton `~term` without ו/י, and `stop.json`), `snip/` (result snippets) and `report.txt`. Entry ids are `<section short name>/<headword, normalized>` (`~2`... for repeats in a section; headless entries `<short>/<letter or _>/#n`). It works on a deep copy (`helpers.sectionize_in_pages`, which deletes `items`, is no longer used; `db_updater.py` stays but isn't called). Check it with `uv run python qa/web_check.py` (against `debug.json`: no text lost, footnotes, links, ids, chunks, search files). A `--file X.docx` run overwrites `dict_100.pkl` (the pickle is named by `--percent`): keep a copy of the full one.
 
 ## Verifying changes
 

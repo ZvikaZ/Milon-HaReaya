@@ -28,7 +28,7 @@ import json
 
 from helpers import create_dirs
 from parse import parse
-from db_updater import adapt_and_upload
+from webber import build as build_web
 from texer import create_pdf
 
 
@@ -87,7 +87,7 @@ def main():
     )
 
     if args.web:
-        adapt_and_upload(parsed_data)
+        build_web(parsed_data)  # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
     if args.pdf:
         create_pdf(parsed_data)
 

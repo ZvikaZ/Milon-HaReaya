@@ -99,7 +99,11 @@ Two layers. In the 2021 setup, the whole index was loaded and parsed on every la
 
 Exact matches always come first.
 
-**Fallback (only if the test fails):** a Cloudflare Worker with D1 (SQLite FTS5), built from the same normalized data. It is free and HTTPS on `*.workers.dev`. Keep it to one function and one table so it is easy to drop.
+**Fallback (only if the test fails):** a server search over the same normalized data, kept to one function and one table so it is easy to drop. On Firebase, Cloud Functions need the pay-as-you-go (Blaze) plan. That plan keeps a free monthly quota, but it needs a billing account. Firestore has no full-text search. So the choice would be one of:
+- (a) Firebase Blaze plus a Cloud Function that searches an index file stored with it;
+- (b) a free Cloudflare Worker with D1 (SQLite FTS5) on `*.workers.dev`, called from the Firebase site (CORS).
+
+Decide only if it comes to that.
 
 Pagefind is a third option to compare in the test. It does on-demand chunk loading and supports Hebrew text, but has no Hebrew prefix handling, so our normalization would be needed anyway.
 
@@ -111,10 +115,13 @@ Pagefind is a third option to compare in the test. It does on-demand chunk loadi
 - **Routing:** hash or path routes `#/e/<id>`, `#/read/<section>/<letter>`, `#/search?q=`. Every sheet and tab change goes through `history.pushState`, so the Android back button and the iOS swipe close the sheet first, then step back through history.
 
 ### 3.6 Hosting (HTTPS, no domain)
+**Decision (2026-11-17): Firebase Hosting.** The user already has Firebase for other projects.
+
 | Option | URL | Notes |
 |---|---|---|
-| **GitHub Pages** (exists today) | `zvikaz.github.io/Milon-HaReaya/` | Free HTTPS. **But** Actions builds from the repo, and the repo is public and must not contain full-dictionary content, so the generated data has no clean way in. |
-| **Cloudflare Pages** (recommended) | `milon-hareaya.pages.dev` | Free HTTPS. Uploads straight from the local build (`wrangler pages deploy site/`) with **no git involved**. The site sits at the domain root. The fallback Worker search lives on the same account. A custom domain can be added later if ever wanted. |
+| **Firebase Hosting** (chosen) | `<project-id>.web.app` (and `.firebaseapp.com`), e.g. `milon-hareaya.web.app` if the ID is free | Free HTTPS on the free (Spark) plan: 10 GB stored, 360 MB/day transfer. The site is a few MB, so this is plenty. `firebase deploy --only hosting` uploads the local build with **no git involved**. The site sits at the domain root. A new project goes in the existing account. |
+| GitHub Pages (exists today) | `zvikaz.github.io/Milon-HaReaya/` | Ruled out. Actions builds from the repo, and the repo is public and must not contain full-dictionary content. |
+| Cloudflare Pages | `milon-hareaya.pages.dev` | Equivalent. Not needed now that Firebase is chosen. |
 
 The old EC2 site: once the app update has spread, Apache answers `301` to the new site. After a few months, terminate the instance and release the fixed IP. This needs the AWS console.
 
@@ -126,7 +133,7 @@ Keep the existing native WebView app, with the same package and signing key, so 
 - Open external links in the browser, and let the page set the toolbar/status-bar colour (light/dark).
 - Later, if offline is wanted: serve the site from the APK assets through `WebViewAssetLoader`, or rely on the service worker.
 
-A TWA is not needed. It would need `assetlinks.json` at the domain root, which Cloudflare Pages would allow, so the option stays open.
+A TWA is not needed. It would need `assetlinks.json` at the domain root, which Firebase Hosting allows, so the option stays open.
 
 ### 3.8 iPhone and desktop: PWA
 - Provide a manifest, icons and a theme colour, plus an "Add to Home Screen" hint on iOS Safari.
@@ -164,8 +171,9 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
 - **Position memory:** the last entry id and offset, saved after a pause and on `visibilitychange`. This feeds the "המשך מ-X" card. Each tab remembers its own place.
 - **Reader settings (an "Aa" popover):**
   - text size (stepper), line spacing, theme (light / sepia / dark / system);
-  - show or hide source chips ("plain reading");
-  - optionally, the print page number in the margin, so people can cite the book. This needs the PDF build to report each entry's page; with the two-volume book it is (volume, page).
+  - show or hide source chips ("plain reading").
+- **No print page numbers** in the reader (decided 2026-11-17).
+- **The intros and approbations are part of the continuous book,** in the book's order, and they appear in the TOC (decided 2026-11-17).
 
 ### 4.4 Lookup (dictionary mode)
 - **Search box at the top,** with an always-visible search icon in the reader too.
@@ -219,11 +227,12 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
 3. **Frontend skeleton:** the shell, reader with chunk loading, TOC and position memory. Test the full book on a weak profile.
 4. **Lookup:** suggestions, full-text search, preview and footnote sheets.
 5. **Tabs, saved, history, settings, share,** PWA and offline caching.
-6. **Deploy** to Cloudflare Pages, then the Android update (URL, SDK, back button) and a Play release.
+6. **Deploy** to Firebase Hosting, then the Android update (URL, SDK, back button) and a Play release.
 7. **Retire EC2:** redirect, then shut it down.
+8. **Announce:** tell the Vikisheva (Yeshiva.org.il wiki) maintainers, and שלומי פנסטר and קובי מלצר.
 
 ## 7. Research notes (summaries from the 2026-11-17 survey)
-- **An existing copy online:** the Yeshiva.org.il wiki (Vikisheva) has a `מילון הראי"ה:` namespace, e.g. `https://www.yeshiva.org.il/wiki/index.php/מילון_הראי%22ה:מלך`, with bracketed sources, ע"ע links and redirects (יונק → יניקה). Its origin hasn't been checked.
+- **An existing copy online:** the Yeshiva.org.il wiki (Vikisheva) has a `מילון הראי"ה:` namespace, e.g. `https://www.yeshiva.org.il/wiki/index.php/מילון_הראי%22ה:מלך`, with bracketed sources, ע"ע links and redirects (יונק → יניקה). It is an old version of this project (the user, 2026-11-17).
 - **Sefaria:** an "A/א" font popover; tapping text opens a bottom resources panel. Hebrew search goes to Dicta for morphology, and it sometimes returns odd top hits, so keep exact matches first.
 - **Otzaria:** text and commentary side by side (desktop). TorahApp: multiple tabs for sefarim. AlHaTorah: select a word for a menu.
 - **Hebrew Academy terms:** a dropdown while typing, plus a separate browse-dictionaries page.
@@ -240,8 +249,10 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
   - service workers work in Android WebView from API 24;
   - an installed iOS PWA has storage separate from Safari and can lose it after long non-use.
 
-## 8. Open questions
-1. **Hosting:** Cloudflare Pages (no git, root URL) or GitHub Pages (needs a way to get the generated data in without committing it to this public repo)?
-2. **Print page numbers in the reader:** wanted? (They depend on the PDF build and the two-volume split.)
-3. **The Vikisheva copy:** is it yours or the Rav's? Should anything link to it or replace it?
-4. **The intros and approbations** are part of the continuous book: confirm their order and whether they show in the TOC.
+## 8. Decisions (2026-11-17)
+1. **Hosting:** Firebase Hosting, as a new project in the user's existing account.
+2. **Print page numbers in the reader:** no.
+3. **The Vikisheva copy** is an old version of this project. When the new site is done, tell them, and שלומי פנסטר and קובי מלצר.
+4. **Intros and approbations:** yes, they are part of the continuous book and the TOC.
+
+Still open: the Firebase project ID, which sets the URL; the search test's verdict, static or server.

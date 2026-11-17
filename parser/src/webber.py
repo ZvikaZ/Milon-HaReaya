@@ -29,6 +29,7 @@ import csv
 import datetime
 import gzip
 import html
+import itertools
 import json
 import os
 import re
@@ -224,6 +225,8 @@ class Builder:
         self.pagelist = []          # dict(idx, sec, letter, events)
         self.dropped_empty = 0
         self.xref = [0, 0]
+        self.xrule = collections.Counter()   # resolved circle references by the rule that found them
+        self.loose = []                      # (rule, entry id, word, target id) of those found by a loose rule
         self.unresolved = []
         self.footrefs = 0
         self.note_cache = {}
@@ -316,11 +319,16 @@ class Builder:
         self.repeats = sum(1 for e in self.entries if "~" in e["id"])
         # headword -> entries, for the circle references
         self.hwmap = collections.defaultdict(list)
+        self.hwskel = collections.defaultdict(list)     # the same by spelling skeleton (ו/י dropped from each word)
         for e in self.entries:
+            e["key"] = None
             if e["hw_text"]:
-                k = " ".join(normalize(e["hw_text"]))
+                toks = normalize(e["hw_text"])
+                k = " ".join(toks)
                 if k:
+                    e["key"] = k
                     self.hwmap[k].append(e["idx"])
+                    self.hwskel[" ".join(skeleton(t) or t for t in toks)].append(e["idx"])
         self.general = next((i for i, s in enumerate(self.sections) if s["name"] == "ערכים כלליים"), -1)
 
     def new_entry(self, items, sec, pi, letter):
@@ -397,24 +405,107 @@ class Builder:
         return cands[0]
 
     def resolve(self, word, before, cur):
+        """The entry a circle word names, and the rule that found it (None, None when none does). The rules, from
+        the safest: the phrase as written; with the word(s) before it (a headword of 2-3 words whose last word
+        carries the circle); with a prefix letter off its first word or the article off a later one, or a word's
+        inflection undone (טהרת, גבורתה, הגיונים, רוחניים, עולמית → טהרה, גבורה, הגיון, רוחני, עולמי); the same
+        across ו/י spellings; last, the phrase shortened from its end (הרשעה־העולמית → רשעה)."""
         toks = normalize(word)
         if not toks:
-            return None
+            return None, None
         r = self.lookup(" ".join(toks), cur)
-        if r is None:
-            prev = normalize(before[-80:])
-            for n in (3, 2):
-                need = n - len(toks)
-                if need > 0 and len(prev) >= need:
-                    r = self.lookup(" ".join(prev[-need:] + toks), cur)
-                    if r is not None:
-                        break
-        if r is None:
-            for v in variants(toks[0]):
-                r = self.lookup(" ".join([v] + toks[1:]), cur)
+        if r is not None:
+            return r, "exact"
+        prev = normalize(before[-80:])
+        for n in (3, 2):
+            need = n - len(toks)
+            if need > 0 and len(prev) >= need:
+                r = self.lookup(" ".join(prev[-need:] + toks), cur)
                 if r is not None:
-                    break
-        return r
+                    return r, "context"
+        # an abbreviation or a word in quotes (כנס"י, היצה"ר, ד') is taken as written: its letters aren't a prefix
+        # and an ending
+        frozen = set()
+        for piece in re.split(r"[\s־]+", word):
+            if self.QUOTES & set(piece):
+                frozen.update(normalize(piece))
+        keys = self.loose_keys(toks, frozen=frozen)
+        for key, rule in keys:
+            r = self.lookup(key, cur)
+            if r is not None:
+                return r, rule
+        for key, rule in keys:
+            for i in self.hwskel.get(" ".join(skeleton(t) or t for t in key.split()), ()):
+                r = self.lookup(self.entries[i]["key"], cur)
+                if r is not None:
+                    return r, rule + "+spelling"
+        for n in range(len(toks) - 1, 0, -1):
+            for key, rule in self.loose_keys(toks[:n], exact=True, frozen=frozen):
+                r = self.lookup(key, cur)
+                if r is not None:
+                    return r, "shortened" + ("" if rule == "exact" else "+" + rule)
+        return None, None
+
+    # inflection endings (normalized: final letters folded), longest first, each with what may stand in its place,
+    # most likely first (מצותיה → מצות, מצוה before מצה; הפנימית → פנימי before פנים)
+    _PL_F = ("ות", "וה", "ה")
+    _POSS_F = ("ה", "ת")
+    SUFFIXES = (
+        ("ותיהמ", _PL_F), ("ותיהנ", _PL_F), ("ותיכמ", _PL_F), ("ותינו", _PL_F), ("ותיה", _PL_F), ("ותיו", _PL_F),
+        ("ותי", _PL_F), ("ותמ", _PL_F), ("ותנ", _PL_F), ("ות", ("וה", "ה")),
+        ("יימ", ("י",)), ("ימ", ("", "ה")),
+        ("יהמ", ("", "ה")), ("יהנ", ("", "ה")), ("ינו", ("", "ה")), ("יה", ("", "ה")), ("יו", ("", "ה")),
+        ("תנו", _POSS_F), ("תה", _POSS_F), ("תו", _POSS_F), ("תמ", _POSS_F), ("תנ", _POSS_F), ("תי", _POSS_F),
+        ("תכ", _POSS_F),
+        ("ית", ("י", "ה", "ות")), ("נו", ("",)), ("הו", ("",)),
+        ("ת", ("ה",)), ("י", ("", "ה")),
+        ("ו", ("",)), ("ה", ("",)), ("מ", ("",)), ("נ", ("",)), ("כ", ("",)),
+    )
+    QUOTES = set('"\'׳״')
+
+    def lemmas(self, t):
+        """forms a word may come from, by undoing one inflection ending. A form of 2 letters only from an ending of
+        2 or more (אביהם → אב, but not שני → שן)."""
+        out = []
+        for s, reps in self.SUFFIXES:
+            if not t.endswith(s):
+                continue
+            stem = t[:-len(s)]
+            for rep in reps:
+                f = stem + rep
+                if f != t and f not in out and len(f) >= (2 if len(s) >= 2 else 3):
+                    out.append(f)
+        return out
+
+    def loose_keys(self, toks, exact=False, frozen=()):
+        """the phrase's other forms, ordered by how far each is from the text, with the rule's name: a prefix letter
+        off the first word, the article off a later one, one inflection undone per word (none for a frozen word)"""
+        forms = []
+        for j, t in enumerate(toks):
+            f = [(t, 0, None)]
+            if t in frozen:
+                forms.append(f)
+                continue
+            if j == 0:
+                f += [(v, 1, "prefix") for v in variants(t)]
+            elif t.startswith("ה") and len(t) >= 4:
+                f.append((t[1:], 1, "article"))
+            f += [(m, c + 2, "inflection") for (b, c, _) in list(f) for m in self.lemmas(b)]
+            forms.append(f[:16])
+        combos = []
+        for combo in itertools.islice(itertools.product(*forms), 1500):
+            cost = sum(c for _, c, _ in combo)
+            if cost == 0 and not exact:
+                continue
+            rules = sorted(set(r for _, _, r in combo if r))
+            combos.append((cost, " ".join(x for x, _, _ in combo), "+".join(rules) or "exact"))
+        combos.sort(key=lambda x: x[0])
+        seen, out = set(), []
+        for _, key, rule in combos:
+            if key not in seen:
+                seen.add(key)
+                out.append((key, rule))
+        return out
 
     CIRC = re.compile(r"[^\s°]+°")
 
@@ -428,7 +519,7 @@ class Builder:
                 continue
             start = m.start() + k
             word = w[k:-1]
-            r = self.resolve(word, text[:start], cur)
+            r, rule = self.resolve(word, text[:start], cur)
             out.append(esc(text[pos:start]))
             if r is None:
                 self.xref[1] += 1
@@ -436,6 +527,9 @@ class Builder:
                 out.append('<span class="x0">%s°</span>' % esc(word))
             else:
                 self.xref[0] += 1
+                self.xrule[rule] += 1
+                if rule not in ("exact", "context"):
+                    self.loose.append((rule, cur["id"], word, self.entries[r]["id"]))
                 out.append('<a class="x" data-to="%s">%s°</a>' % (attr(self.entries[r]["id"]), esc(word)))
             pos = m.end()
         out.append(esc(text[pos:]))
@@ -735,6 +829,9 @@ class Builder:
         if self.warn:
             L.append("warnings (%d):" % len(self.warn))
             L += ["  " + w for w in self.warn[:200]]
+        L.append("circle references by rule: %s" % ", ".join("%s %d" % kv for kv in self.xrule.most_common()))
+        L.append("circle references found by a loose rule (%d), rule: entry id: word -> target id" % len(self.loose))
+        L += ["  %s: %s: %s -> %s" % u for u in sorted(self.loose)]
         L.append("unresolved circle references (%d), entry id: word" % len(self.unresolved))
         L += ["  %s: %s" % u for u in self.unresolved]
         text = "\n".join(L) + "\n"

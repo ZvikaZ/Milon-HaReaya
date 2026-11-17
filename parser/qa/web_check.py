@@ -13,9 +13,12 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
 - Every data-fn has its <template> in the same chunk, every data-to is an entry id, ids are unique and equal
   index/entries.json, every chunk of toc.json exists and holds the entries the index says.
 - The search files load, the headword index is sorted, postings point to real entries, snippets cover every entry.
+- qa/xref_cases.csv: circle references that must link to a given entry, or to none (cases from the user and from
+  wrong links found when webber.resolve's rules were written).
 """
 import argparse
 import collections
+import csv
 import json
 import os
 import re
@@ -55,6 +58,7 @@ class Chunk(HTMLParser):
         self.tpl = None
         self.sup = None
         self.head = None
+        self.xref = None
         self.tags = []
 
     def sink(self):
@@ -72,12 +76,17 @@ class Chunk(HTMLParser):
             self.tpl = []
             self.tpl_id = a.get("id")
         elif tag == "article":
-            self.art = dict(id=a.get("id"), text=[], sups=[], links=[], plain=[])
+            self.art = dict(id=a.get("id"), text=[], sups=[], links=[], plain=[], xrefs=[])
         elif tag == "sup" and self.art is not None:
             self.sup = [cls, a.get("data-fn"), []]
             self.art["sups"].append(self.sup)
         elif tag == "a" and self.art is not None:
             self.art["links"].append(a.get("data-to"))
+            self.xref = [a.get("data-to"), []]
+            self.art["xrefs"].append(self.xref)
+        elif tag == "span" and "x0" in cls.split() and self.art is not None:
+            self.xref = [None, []]          # a circle word that links nowhere
+            self.art["xrefs"].append(self.xref)
         elif (tag in ("h1", "h2", "h3") or (tag == "p" and "sec-sub" in cls.split())) and self.art is None:
             self.head = []
         elif tag == "p":
@@ -96,6 +105,9 @@ class Chunk(HTMLParser):
             self.art = None
         elif tag == "sup":
             self.sup = None
+        elif tag in ("a", "span") and self.xref is not None:
+            self.xref[1] = "".join(self.xref[1]).rstrip("°")
+            self.xref = None
         elif self.head is not None and tag in ("h1", "h2", "h3", "p"):
             self.headings.append(ws("".join(self.head)))
             self.head = None
@@ -112,6 +124,8 @@ class Chunk(HTMLParser):
                 self.art["plain"].append(data)
         if self.sup is not None and self.tpl is None:
             self.sup[2].append(data)
+        if self.xref is not None and self.tpl is None:
+            self.xref[1].append(data)
         if self.head is not None:
             self.head.append(data)
 
@@ -198,6 +212,31 @@ def check_front(args, front, arts, rows, fail, say):
         len(paras), pos, si, len(got)))
 
 
+def check_xref_cases(arts, fail):
+    """qa/xref_cases.csv: circle references that must link to a given entry, or ("-") to none. A case whose entry
+    isn't in this build (the spec book) is skipped and counted."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xref_cases.csv")
+    by_id = {a["id"]: a for a in arts}
+    ok = skipped = 0
+    with open(path, encoding="utf-8") as f:
+        for case in csv.DictReader(f):
+            a = by_id.get(case["entry"])
+            if a is None:
+                skipped += 1
+                continue
+            got = [to for to, word in a["xrefs"] if word == case["word"]]
+            want = None if case["target"] == "-" else case["target"]
+            if not got:
+                fail("xref case: %s holds no circle word %r" % (case["entry"], case["word"]))
+            elif any(to != want for to in got):
+                fail("xref case: %s: %r links to %s, should be %s (%s)" % (
+                    case["entry"], case["word"], got, want or "nothing", case["note"]))
+            else:
+                ok += 1
+    say("circle reference cases (qa/xref_cases.csv): %d pass, %d skipped (their entry isn't in this build)" % (
+        ok, skipped))
+
+
 def note_text(note):
     return "".join("\n" if c["style"] == "new_line" else c["text"] for c in note["content"])
 
@@ -272,6 +311,8 @@ def main():
 
     if front is not None:
         check_front(args, front, arts, rows, fail, say)
+
+    check_xref_cases(arts, fail)
 
     # text
     exp, exp_heads = expected_entries(pages)

@@ -4,7 +4,8 @@ import { entryHash, go, isReader, quietHash, route, type Route } from './route';
 import { byNum, chunks, entryIndex, entryRow, loadIndex, loadToc, sections } from './data';
 import { Reader } from './reader';
 import {
-  addVisit, immersive, openSheet, place, sheet, tabs, updateTab, type Place,
+  activeTab, addVisit, closeTab, immersive, openEntryInNewTab, openSheet, openTab, place, sheet, switchTab, tabs,
+  updateTab, type Place,
 } from './state';
 import { Icon, TabsIcon } from './icons';
 import { SheetHost, letterStarts } from './sheets';
@@ -19,6 +20,7 @@ export function App() {
   return (
     <div class={'app' + (imm && reading ? ' imm' : '') + (reading ? ' reading' : '')}>
       <Header r={r} />
+      <TabStrip />
       <main class="main">
         {reading ? <ReaderView r={r} /> :
           r.name === 'search' ? <SearchView q={r.q} /> :
@@ -57,6 +59,23 @@ function Header({ r }: { r: Route }) {
         <button aria-label="לשוניות" onClick={() => openSheet({ kind: 'tabs' })}><TabsIcon count={t.length} /></button>
       </div>
     </header>
+  );
+}
+
+// wide screens: the open tabs, always in sight, as in a browser (on phones they are behind the counter button)
+function TabStrip() {
+  const list = useStore(tabs);
+  const act = useStore(activeTab);
+  return (
+    <nav class="tabstrip" aria-label="לשוניות">
+      {list.map((t) => (
+        <div key={t.key} class={'ts-tab' + (t.key === act ? ' on' : '')}>
+          <button class="ts-go" onClick={() => switchTab(t.key)} title={t.title}>{t.title}</button>
+          {list.length > 1 && <button class="ts-x" aria-label={'סגור את ' + t.title} onClick={() => closeTab(t.key)}><Icon n="x" size={14} /></button>}
+        </div>
+      ))}
+      <button class="ts-new" aria-label="לשונית חדשה" title="לשונית חדשה" onClick={() => openTab('#/', 'בית')}><Icon n="plus" size={16} /></button>
+    </nav>
   );
 }
 
@@ -124,6 +143,12 @@ function ReaderView({ r }: { r: Route }) {
         }, 250);
       },
       ref(id, el) { openSheet({ kind: 'ref', id, anchor: el.getBoundingClientRect() }); },
+      refNewTab(id) {
+        entryIndex(id).then((i) => {
+          const row = i === undefined ? undefined : entryRow(i);
+          openEntryInNewTab(id, row ? row[1] : null);
+        });
+      },
       note(html, num, el) { openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect() }); },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
       tap() { if (!sheet.get()) immersive.set(!immersive.get()); },

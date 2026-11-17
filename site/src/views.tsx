@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash } from './route';
 import { loadToc, sections } from './data';
-import { place, saved, searches, visits } from './state';
+import { place, saved, searches, switchTab, tabs, visits } from './state';
 
 const when = (t: number) => {
   const d = new Date(t);
@@ -17,6 +17,7 @@ export function Home() {
   const p = useStore(place);
   const v = useStore(visits);
   const s = useStore(searches);
+  const open = useStore(tabs);
   const [, setReady] = useState(0);
   useEffect(() => { loadToc().then(() => setReady(1)); }, []);
   return (
@@ -27,6 +28,12 @@ export function Home() {
         {p ? <><span class="c-label">המשך מ־</span><span class="c-hw">{p.hw || p.sec}</span><span class="c-sec">{p.sec}</span></>
           : <><span class="c-label">התחל לקרוא</span><span class="c-hw">מראשית הספר</span></>}
       </a>
+      {open.length > 1 && (
+        <section><h2>לשוניות פתוחות</h2>
+          <ul class="list">{open.map((t) => (
+            <li key={t.key}><a href={t.hash} onClick={(e) => { e.preventDefault(); switchTab(t.key); }}><b>{t.title}</b></a></li>))}</ul>
+        </section>
+      )}
       {s.length > 0 && (
         <section><h2>חיפושים אחרונים</h2>
           <div class="chips">{s.slice(0, 8).map((x) => <a key={x.q} href={'#/search?q=' + encodeURIComponent(x.q)}>{x.q}</a>)}</div>

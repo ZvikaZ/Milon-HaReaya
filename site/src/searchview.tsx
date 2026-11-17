@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from './store';
 import { entryHash, go, parse, route } from './route';
 import { loadIndex, loadToc } from './data';
-import { addSearch, searches } from './state';
+import { addSearch, openEntryInNewTab, searches } from './state';
 import { Icon } from './icons';
 import { loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
 
@@ -109,7 +109,19 @@ export function SearchView({ q }: { q: string }) {
 
   const t = q.trim();
   const empty = ready && found && !busy && t && found.groups.length === 0 && found.hits.length === 0;
-  const open = (id: string) => (e: MouseEvent) => { e.preventDefault(); openResult(id, q); };
+  // a click opens the entry here; Ctrl/⌘+click or the middle button in a new tab
+  const open = (id: string, hw: string) => ({
+    onClick: (e: MouseEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) { addSearch(q); openEntryInNewTab(id, hw); } else openResult(id, q);
+    },
+    onAuxClick: (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      addSearch(q);
+      openEntryInNewTab(id, hw);
+    },
+  });
   return (
     <div class="page search">
       <div class="results">
@@ -127,7 +139,7 @@ export function SearchView({ q }: { q: string }) {
           <section>
             <h2>ערכים</h2>
             <ul class="sugg">{found.groups.map((g) => (
-              <li key={g.id}><a href={entryHash(g.id)} onClick={open(g.id)}>
+              <li key={g.id}><a href={entryHash(g.id)} {...open(g.id, g.hw)}>
                 <span class="t"><Head hw={g.hw} q={t} /></span>
                 <span class="s">{g.sec}{g.n > 1 ? ', ' + g.n + ' ערכים' : ''}</span>
               </a></li>))}</ul>
@@ -137,7 +149,7 @@ export function SearchView({ q }: { q: string }) {
           <section>
             <h2>בכל הטקסט{found.total > found.hits.length ? ` (${found.hits.length} הראשונים מתוך ${found.total})` : ` (${found.total})`}</h2>
             {found.hits.map((h) => (
-              <a key={h.id} class="hit" href={entryHash(h.id)} onClick={open(h.id)}>
+              <a key={h.id} class="hit" href={entryHash(h.id)} {...open(h.id, h.hw)}>
                 <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
                 <span class="p"><Marked text={h.snip} match={found.match} /></span>
               </a>))}

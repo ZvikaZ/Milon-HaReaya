@@ -6,12 +6,18 @@ import { byId, byNum, chunkHtml, chunks, loadToc, sectionOf, totalEntries, type 
 
 const KEEP = 5;          // chunks kept in the page
 const AHEAD = 1600;      // px before an end at which the next chunk loads
-export const HEAD = 64;  // px under the fixed header where the "current" entry is read
+// px under the fixed bars (header, and the tab strip on wide screens) where the "current" entry is read: the page's
+// top padding, which the stylesheet keeps equal to the bars' height
+function headOffset(): number {
+  const m = document.querySelector('.main');
+  return (m && parseFloat(getComputedStyle(m).paddingTop)) || 64;
+}
 
 export type PlaceInfo = { id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
 export type ReaderEvents = {
   place(p: PlaceInfo): void;
   ref(id: string, el: HTMLElement): void;
+  refNewTab(id: string): void;          // Ctrl/⌘+click or the middle button on a reference
   note(html: string, num: string, el: HTMLElement): void;
   entry(id: string, hw: string | null, sec: string): void;
   tap(): void;
@@ -45,6 +51,7 @@ export class Reader {
     this.io.observe(this.top);
     this.io.observe(this.bottom);
     root.addEventListener('click', this.click);
+    root.addEventListener('auxclick', this.aux);
     window.addEventListener('scroll', this.scroll, { passive: true });
   }
 
@@ -52,6 +59,7 @@ export class Reader {
     this.gen++;
     this.io.disconnect();
     this.root.removeEventListener('click', this.click);
+    this.root.removeEventListener('auxclick', this.aux);
     window.removeEventListener('scroll', this.scroll);
   }
 
@@ -72,7 +80,7 @@ export class Reader {
     const chunkEl = this.list.querySelector<HTMLElement>(`.chunk[data-n="${c.n}"]`);
     const el = (id && chunkEl && byId(chunkEl, id)) || chunkEl;
     if (el) {
-      window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - HEAD - 8 + offset);
+      window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - headOffset() - 8 + offset);
       if (flash && id && el !== chunkEl) {
         el.classList.remove('flash');
         void el.offsetWidth;
@@ -153,8 +161,9 @@ export class Reader {
   // the entry at the top of the screen
   private atTop(): HTMLElement | null {
     const x = Math.round(window.innerWidth / 2);
+    const top = headOffset();
     for (const dy of [12, 48, 96, 160]) {
-      const hit = document.elementFromPoint(x, HEAD + dy);
+      const hit = document.elementFromPoint(x, top + dy);
       const a = hit && (hit.closest('article.e') as HTMLElement | null);
       if (a && this.list.contains(a)) return a;
     }
@@ -187,10 +196,20 @@ export class Reader {
     });
   };
 
+  private aux = (e: MouseEvent) => {
+    if (e.button !== 1) return;
+    const x = (e.target as HTMLElement).closest<HTMLElement>('a.x');
+    if (x && x.dataset.to) { e.preventDefault(); this.ev.refNewTab(x.dataset.to); }
+  };
+
   private click = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
     const x = t.closest<HTMLElement>('a.x');
-    if (x && x.dataset.to) { e.preventDefault(); this.ev.ref(x.dataset.to, x); return; }
+    if (x && x.dataset.to) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) this.ev.refNewTab(x.dataset.to); else this.ev.ref(x.dataset.to, x);
+      return;
+    }
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
     if (fn && fn.dataset.fn) {
       const chunkEl = fn.closest('.chunk');

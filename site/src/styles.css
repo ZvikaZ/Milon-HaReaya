@@ -78,6 +78,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 
 .rail { display: none; }
+.tabstrip { display: none; }
 
 /* ---------- the reader ---------- */
 .main { padding-top: calc(var(--top) + env(safe-area-inset-top)); padding-bottom: calc(var(--tb) + var(--hz) + 24px + env(safe-area-inset-bottom)); }
@@ -229,7 +230,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* ---------- wide screens ---------- */
 @media (min-width: 960px) {
-  :root { --top: 64px; --tb: 0px; }
+  :root { --top: 64px; --tb: 0px; --strip: 38px; }
+  .main { padding-top: calc(var(--top) + var(--strip)); }
+  .reader article.e { scroll-margin-top: calc(var(--top) + var(--strip) + 8px); }
+  .tabstrip {
+    display: flex; align-items: flex-end; gap: 2px; position: fixed; top: var(--top); right: 0; left: 0; z-index: 19;
+    height: var(--strip); padding: 0 28px; background: var(--paper); border-bottom: 1px solid var(--line); overflow: hidden;
+  }
+  .ts-tab { display: flex; align-items: center; max-width: 210px; min-width: 0; height: 32px; padding: 0 12px 0 6px; border-radius: 10px 10px 0 0; color: var(--muted); }
+  .ts-tab.on { background: var(--card); color: var(--night); box-shadow: 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); }
+  .ts-go { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 17px "Bellefair", serif; color: inherit; padding: 4px 2px; }
+  .ts-x { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 11px; margin-right: 4px; color: var(--muted); }
+  .ts-x:hover { background: var(--line); }
+  .ts-new { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 15px; color: var(--muted); margin: 0 6px 2px 0; }
+  .ts-new:hover { background: var(--line); color: var(--night); }
   .tabbar { display: none; }
   .top { padding: 0 28px; gap: 22px; }
   .reading .top, .top { background: var(--paper); }

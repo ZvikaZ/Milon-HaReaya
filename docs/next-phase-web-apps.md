@@ -241,7 +241,21 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
 - Tabs persist on the device. Search can be a tab of its own.
 
 ### 4.7 Look
-- System Hebrew font stack, comfortable size (~18 px base), line height ~1.7, and a line length capped on wide screens.
+**It must not look like every other generated app** (the user, 2026-11-17). Many AI-built apps share one look, and this one must have its own identity.
+
+What to avoid:
+- the default Tailwind/shadcn look: Inter or Heebo everywhere, a purple or blue gradient hero, identical rounded cards with soft shadows, emoji as icons;
+- a stock component library's defaults;
+- the "landing page" pattern.
+
+How to get there:
+- **The identity comes from the content:** a sefer of Rav Kook's thought, a quiet study companion. That means a typographic voice of its own, with a deliberately chosen Hebrew text face (e.g. Frank Ruhl Libre or David Libre, subset to Hebrew, one file) and a distinct face for headwords. Not a skin of the print book.
+- **A small palette of its own,** drawn from a place rather than a framework (e.g. Jerusalem stone, ink, a single warm accent). Real dark and sepia variants.
+- **Details people remember:** how a headword opens an entry, the ◊ divider, how the sheet rises, how the "you are here" header reads.
+- **Before building, the design phase makes 2–3 visibly different directions** (static mockups of the reader, the search and an entry sheet), and the user picks one. Load the `frontend-design` skill for that work.
+
+The remaining points are a baseline under whichever direction is picked:
+- Comfortable size (~18 px base), line height ~1.7, and a line length capped on wide screens.
 - Neutral light background, one accent colour, real dark and sepia themes.
 - The headword is bold and slightly larger. Sources are in a muted smaller style; footnote markers are small and accented.
 - Sticky, translucent bars; rounded bottom sheets; nothing that imitates the printed page.

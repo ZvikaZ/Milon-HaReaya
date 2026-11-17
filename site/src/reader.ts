@@ -4,7 +4,7 @@ import { byId, byNum, chunkHtml, chunks, loadToc, sectionOf, totalEntries, type 
 // loaded as the reader nears either end and dropped far from it, so a weak phone holds a few hundred entries at most.
 // The window scrolls (not an inner box), so the mobile address bar and the bars' hiding behave natively.
 
-const KEEP = 5;          // chunks kept in the page
+const KEEP = 5;          // chunks kept in the page (more while they are small: see trim())
 const AHEAD = 1600;      // px before an end at which the next chunk loads
 // px under the fixed bars (header, and the tab strip on wide screens) where the "current" entry is read: the page's
 // top padding, which the stylesheet keeps equal to the bars' height
@@ -152,9 +152,29 @@ export class Reader {
       this.list.prepend(this.render(c, html));
       this.lo--;
       this.keepAnchor(a);
-      while (this.hi - this.lo + 1 > KEEP) { this.list.lastElementChild!.remove(); this.hi--; }
+      this.trim();
     } catch { this.later(gen); return; } finally { if (gen === this.gen) this.busy.up = false; }
     this.fill();
+  }
+
+  // Past KEEP chunks, drop those out of reach: more than twice the loading margin beyond the screen. A chunk dropped
+  // within reach would load again at once, and with small chunks (a letter of a few entries) both ends are within
+  // reach: the reader loaded on top, dropped at the bottom, loaded the bottom again, dropped on top, without end.
+  private trim() {
+    const far = 2 * AHEAD;
+    while (this.hi - this.lo + 1 > KEEP) {
+      const last = this.list.lastElementChild!;
+      if (last.getBoundingClientRect().top > window.innerHeight + far) { last.remove(); this.hi--; continue; }
+      const first = this.list.firstElementChild!;
+      if (first.getBoundingClientRect().bottom < -far) {
+        const a = this.anchor();
+        first.remove();
+        this.lo++;
+        this.keepAnchor(a);
+        continue;
+      }
+      break;
+    }
   }
 
   // a chunk that failed to load (no signal): try again in a while; the observer won't tell us, the sentinel is
@@ -176,12 +196,7 @@ export class Reader {
       if (gen !== this.gen) return;
       this.list.append(this.render(c, html));
       this.hi++;
-      while (this.hi - this.lo + 1 > KEEP) {
-        const a = this.anchor();
-        this.list.firstElementChild!.remove();
-        this.lo++;
-        this.keepAnchor(a);
-      }
+      this.trim();
     } catch { this.later(gen); return; } finally { if (gen === this.gen) this.busy.down = false; }
     this.fill();
   }

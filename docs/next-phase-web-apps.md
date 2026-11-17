@@ -278,7 +278,7 @@ The remaining points are a baseline under whichever direction is picked:
 3. **Frontend skeleton:** the shell, reader with chunk loading, TOC and position memory. Test the full book on a weak profile.
 4. **Lookup:** suggestions, live full-text search, Hebrew-aware fuzzy search (level 1), preview and footnote sheets.
 5. **Tabs, saved, history, settings, share,** PWA and offline caching.
-6. **Deploy** to Firebase Hosting, then the Android update (URL, SDK, back button) and a Play release.
+6. **Deploy** to Firebase Hosting, then the Android update (URL, SDK, back button) and a Play release. **Refresh the Google Play listing:** its screenshots are ancient. Take new ones of the new design (phone, plus tablet if listed), and update the description, the feature graphic and, if the look changed, the icon.
 7. **Retire EC2:** redirect, then shut it down.
 8. **Related entries:** build-time embeddings (search level 2).
 9. **Later, optional:** the "ask" tab (search level 3).

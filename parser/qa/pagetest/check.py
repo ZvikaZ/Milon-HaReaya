@@ -681,7 +681,8 @@ def check_p10(R, pages, lay):
     next page (C, D) when it is more. C/D pages: by the package's figure (what keeping it whole would have left).
     S pages: by the white measured in the PDF (the rule's distance from the last line, less the constant that
     an N page shows between it and its band), which must also agree with the package's figure. A big gap that
-    is not split: listed for the Rav when the package says no split was possible (nosplit, NOSPLIT_WHY); a
+    is not split: listed for the Rav when the package says no split was possible (nosplit, NOSPLIT_WHY), but for
+    nosplit 1, two lines can't stay on each page, which his answer 11 settled (the whole note on the next page); a
     failure when the next page opens with a footnote mark (the line that went on with its footnote), and also
     despite a nosplit when that page splits the footnote anyway (G) and this page has room for the mark's line
     and two lines of it (UNDER_ROOM): the split belongs here, under the line of its mark - unless only the club
@@ -740,7 +741,12 @@ def check_p10(R, pages, lay):
             R.fail("P10", msg + ", and the next page opens with the footnote's mark and splits it (G): it should "
                                 "be split here, under that line")
             continue
-        if r["nosplit"]:
+        if r["nosplit"] == 1:
+            # the Rav's answer 11 (17/11/2026, A: "עדיף"): a footnote that can't leave two lines on each page goes
+            # whole to the next page, and the page stays short; for a longer one too, not cut a line earlier
+            R.note("P10", msg + " - the footnote can't leave two lines on each page, so it goes whole to the next "
+                                "page: the Rav's answer 11 (A)")
+        elif r["nosplit"]:
             why = NOSPLIT_WHY.get(r["nosplit"], f"nosplit {r['nosplit']}")
             R.decide("P10", msg + f" - the footnote could not go on to the next page: {why}, says the package")
         elif cause:

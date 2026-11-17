@@ -1520,3 +1520,28 @@ new_line:
  new_line:
 .
  
+---------------
+subject_normal:תפארת.
+ footnote:16.
+ definition_normal: .
+ definition_normal:- התכנסות כל .
+ definition_normal:הגוונים°.
+ definition_normal: .
+ definition_normal:בחטיבה°.
+ definition_normal: נאותה, שכולם עושים יחד את .
+ definition_normal:הציור°.
+ definition_normal: היותר נאה ומלבב .
+ definition_small:.
+ source_normal:[קבצ' ב קלג (פנק' ד שסב)].
+ definition_small:..
+ new_line:
+.
+ ---------------
+definition_normal:האמונה בהשפעתה המעשית .
+ definition_small:.
+ source_normal:[א"א 90].
+ definition_small:.
+ source_small:..
+ new_line:
+.
+ 

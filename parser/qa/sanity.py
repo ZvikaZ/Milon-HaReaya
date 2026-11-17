@@ -18,8 +18,11 @@ DOCX, for the Rav (output/sanity.txt holds every case):
   spacing  a space before a closing mark or after an opening bracket ("כלב ,", "( כמו"), a paragraph that ends
            with an opening bracket or opens with a closing mark.
   brackets a paragraph or a note whose ( ) or [ ] don't pair up ("[עפ"י מ"ר 461-462.[").
-  sections "במדור X" whose words are in no section or sub-section heading of the book (each name once).
+  sections "במדור X" whose words are in no section or sub-section heading of the book (each name once). Spelled with
+           or without ו/י ("תאורים" for "תיאורים", "מות" for "מוות"), a one-word section and the entry without the comma
+           ("במדור משה נבואה עליונה") and another book's section in quotes ("במדור 'ארחות הלכה'") are names.
   doubled  a particle twice in a row ("של של"): Rav Kook's doubled words ("למעלה למעלה", "הוא הוא") are his style.
+  pictures a picture in the body: the book prints none (parse.py warns of each too).
 (Tried and dropped, Nov 2026: a word marked ° with no headword it leads to, the Rav's "אינו מקפיץ לערך" on the
 website: 4414 of the book's marked words match no headword, nearly all inflected forms, "השפעתו°" for the entry
 "השפעה": a list that long says nothing.)
@@ -45,7 +48,7 @@ CLOSERS, OPENERS = ".,:;?!)]", "(["
 NIKUD = re.compile(r"[֑-ׇ]")
 # particles: twice in a row is a slip of the keyboard (a content word twice is the style: "למעלה למעלה")
 PARTICLES = {"של", "את", "על", "כי", "אשר", "גם", "אם", "או", "עם", "מן", "אבל", "רק", "כמו", "אך", "ולא", "וגם",
-             "בו", "בה"}  # (not "הוא הוא", "הם הם": emphatic; nor "אל אל חי"; nor "לה", "לו": "שמות לה לה" is 35:35)
+             "בו", "בה", "במדור"}  # (not "הוא הוא", "הם הם": emphatic; nor "אל אל חי"; nor "לה", "לו": "שמות לה לה" is 35:35)
 NOT_A_NAME = ("זה", "הנל", "הקודם", "הבא", "הזה")  # "במדור זה": this section
 SPACE_BEFORE = re.compile(r"\s+([" + re.escape(CLOSERS) + r"])")
 SPACE_AFTER = re.compile(r"([" + re.escape(OPENERS) + r"])\s+")
@@ -101,19 +104,52 @@ def plain(word: str) -> str:
     return NIKUD.sub("", unicodedata.normalize("NFC", word)).replace("״", "").replace("׳", "").replace('"', "")
 
 
-def heading_words(debug_json: str) -> List[Set[str]]:
-    """The words of every section and sub-section heading (with and without a leading ו or ה)."""
+def skeleton(word: str) -> str:
+    """A word without its matres lectionis after the first letter: "תאורים" and "תיאורים", "מות" and "מוות", "ענינו" and
+    "עניינו" are one name (the book spells a section's name both ways)."""
+    return word[:1] + re.sub("[וי]", "", word[1:])
+
+
+def heading_words(debug_json: str) -> List[Tuple[int, Set[str]]]:
+    """Every section and sub-section heading: (its number of words, its words' skeletons, with and without a leading
+    ו or ה)."""
     out = []
     for page in json.load(open(debug_json, encoding="utf-8")):
         for kind, text in page["items"]:
             if kind.startswith("heading") and kind != "heading_letter" and text.strip():
-                words = set(plain(bidi.strip(text).replace("־", " ")).split())
-                out.append(words | {w[1:] for w in words if w[:1] in "וה" and len(w) > 2})
+                words = plain(bidi.strip(text).replace("־", " ")).split()
+                out.append((len(words), {skeleton(v) for w in words
+                                         for v in (w, w[1:] if w[:1] in "וה" and len(w) > 2 else w)}))
     return out
 
 
-def docx_checks(paragraphs, headings: List[Set[str]], explained: Set[tuple]) -> Dict[str, List[str]]:
-    out = {"spacing": [], "brackets": [], "sections": [], "doubled": []}
+def names_a_section(ref: List[str], headings: List[Tuple[int, Set[str]]]) -> bool:
+    """"במדור X Y": X Y are words of one heading; or X is a heading of one word, and Y the entry in it, the comma left
+    out ("במדור משה נבואה עליונה", "במדור אותיות עי"ן")."""
+    def has(h, w):
+        return skeleton(w) in h or (w[:1] in "וה" and skeleton(w[1:]) in h)
+    return any(all(has(h, w) for w in ref[:2]) or (n == 1 and has(h, ref[0])) for n, h in headings)
+
+
+def pictures(docx_path: str, percent: int) -> List[str]:
+    """A picture in the body (w:drawing, w:pict, w:object): the book prints none, so it's for the Rav to say whether
+    it belongs in the book (the DOCX of Nov 2026: one, a page of "אילמה רבתי" after "אתרא דיראה עילאה")."""
+    z = zipfile.ZipFile(docx_path)
+    paras = list(etree.fromstring(z.read("word/document.xml")).find(W + "body").iterchildren(W + "p"))
+    out, before = [], ""
+    for k, p in enumerate(paras[:(len(paras) * percent) // 100 + 2]):
+        for pic in p.iter(W + "drawing", W + "pict", W + "object"):
+            ext = next((e for e in pic.iter() if e.tag.endswith("}extent")), None)
+            size = (f" {int(ext.get('cx')) / 360000:.1f}x{int(ext.get('cy')) / 360000:.1f}cm"
+                    if ext is not None else "")
+            out.append(f"body #{k}: a picture{size} after «…{before[-60:]}»")
+        text = "".join(t.text or "" for t in p.iter(W + "t")).strip()
+        before = text or before
+    return out
+
+
+def docx_checks(paragraphs, headings: List[Tuple[int, Set[str]]], explained: Set[tuple]) -> Dict[str, List[str]]:
+    out = {"spacing": [], "brackets": [], "sections": [], "doubled": [], "pictures": []}
     refs = collections.Counter()
     for where, text in paragraphs:
         out["spacing"] += spacing(where, text, explained)
@@ -131,11 +167,12 @@ def docx_checks(paragraphs, headings: List[Set[str]], explained: Set[tuple]) -> 
             if k and w == words[k - 1] and plain(w) in PARTICLES:
                 out["doubled"].append(f"{where}: «{w} {w}» in …{' '.join(words[max(0, k - 6):k + 5])}…")
         for m in re.finditer(r"במדור ((?:[א-ת\"'״׳]+ ){0,3}[א-ת\"'״׳]+)", text):
+            if m.group(1)[:1] in "'׳\"״":
+                continue  # a section of another book: "הליכות שלמה... במדור 'ארחות הלכה' הערה 18"
             ref = [plain(w) for w in m.group(1).split()]
-            if ref[0] in NOT_A_NAME:
+            if ref[0] in NOT_A_NAME or ref[0] == "במדור":  # "במדור במדור זה": under "doubled"
                 continue
-            key = ref[:2]
-            if not any(all(w in h or (w[:1] in "וה" and w[1:] in h) for w in key) for h in headings):
+            if not names_a_section(ref, headings):
                 refs[" ".join(m.group(1).split()[:3])] += 1
     out["sections"] = [f"«במדור {r}…» ×{n}" for r, n in refs.most_common()]
     return out
@@ -210,6 +247,7 @@ def main(argv=None) -> int:
     explained: Set[tuple] = set()
     content = docx_checks(docx_paragraphs(os.path.join("input_dict", args.docx), args.percent),
                           heading_words(args.debug_json), explained)
+    content["pictures"] = pictures(os.path.join("input_dict", args.docx), args.percent)
     fails = 0
     print("print:")
     for what, n in log_check(args.log).items():

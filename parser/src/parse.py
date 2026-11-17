@@ -16,8 +16,11 @@ import hyperlinks  # noqa: E402
 import bidi  # noqa: E402
 
 import docx_fork_ludoo
+import logging
 import re
 import os
+
+logger = logging.getLogger(__name__)
 
 from fixers import (
     fix_sz_cs,
@@ -102,6 +105,22 @@ def small_subheading(para):
             k += 1
         if k < len(para) and dash9(para[k]):
             para[i] = ("fake_lead_sub-subject_small" if type.startswith("fake") else "lead_sub-subject_small", text)
+
+
+def glue_open_bracket(para):
+    """A source's "[" that Word left at the end of the text before it moves to the item it opens: "...ומלבב [" at
+    10pt, then "קבצ' ב קלג (פנק' ד שסב)]." at 9pt. Step 4 below sees a source only in a whole bracket, so until Nov
+    2026 the source was typed as text and its "[" printed at the text's size (about 25 places in the book). Only
+    when the next item is text or a source and closes the bracket: "(ומתארגן) [" before a bold "ומתארגנים" and an
+    editor's "[אצ"ל: ...]" whose "]" comes later stay as in Word. In place."""
+    for i in range(len(para) - 1):
+        type, text = para[i]
+        ntype, ntext = para[i + 1]
+        stripped = text.rstrip()
+        if (stripped.endswith("[") and ("definition" in ntype or "source" in ntype)
+                and "]" in ntext and "[" not in ntext.split("]", 1)[0]):
+            para[i] = (type, stripped[:-1] + text[len(stripped):])
+            para[i + 1] = (ntype, "[" + ntext)
 
 
 def analyze_and_fix(para, brackets=None, where=""):
@@ -212,10 +231,14 @@ def analyze_and_fix(para, brackets=None, where=""):
 
     # fix missing 'source's
     para = new_para
+    glue_open_bracket(para)
     new_para = []
     source_pattern = re.compile(r"(.*)(\[.*\])(\..*)")
-    for type, text in para:
+    closing = re.compile(r"(.*)(\[.*\])(\s*)")  # the bracket ends its item, the period opens the next one
+    for i, (type, text) in enumerate(para):
         g = source_pattern.match(text)
+        if not g and i + 1 < len(para) and para[i + 1][1].startswith("."):
+            g = closing.fullmatch(text)
         if g and "source" not in type:
             before, bracket, after = g.group(1), g.group(2), g.group(3)
             depth, opened = 0, -1  # nested: [… … … … (… … … […])] - split the outer one
@@ -528,6 +551,10 @@ def parse(doc_file_name, percent, legacy_styles=False):
     noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
     directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
 
+    # pictures in the body (w:drawing, w:pict, w:object): the book prints none of them, so say where they are (the
+    # DOCX of Nov 2026 holds one, a page of "אילמה רבתי" after the entry "אתרא דיראה עילאה"; qa/sanity.py lists it)
+    pictures, last_text = [], ""
+
     with open("output/debug.txt", "w", encoding="utf-8") as debug_file:
         limit = (len(word_doc.paragraphs) * percent) // 100 + 1
 
@@ -539,6 +566,11 @@ def parse(doc_file_name, percent, legacy_styles=False):
                     f"Stopping parsing after {idx} paragraphs out of {len(word_doc.paragraphs)}"
                 )
                 break
+
+            if paragraph._p.xpath(".//w:drawing | .//w:pict | .//w:object"):
+                pictures.append(f"paragraph {idx}, after «…{last_text[-50:]}»")
+            if paragraph.text.strip():
+                last_text = paragraph.text.strip()
 
             if paragraph.text.strip():
                 # print "Paragraph:", paragraph.text, "$"
@@ -644,6 +676,8 @@ def parse(doc_file_name, percent, legacy_styles=False):
     if unknown_list:
         print("\n\nMissing:")
         print(unknown_list)
+    for where in pictures:
+        logger.warning(f"a picture in the DOCX that the book does not print: {where}")
 
     for ind, page in enumerate(pages):
         pages[ind]["items"] = merge_paras(page["items"])

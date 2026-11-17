@@ -37,6 +37,19 @@ describe('entry ids in the address', () => {
     expect(h).toContain('/');
   });
 
+  // the user, 17/11/2026: "a link to a footnote, not only to an entry"
+  it('a note\'s link: the entry and the note\'s number, for every kind of id', async () => {
+    const R = await load();
+    for (const id of IDS) {
+      expect(R.parse(R.noteHash(id, '3'))).toEqual({ name: 'entry', id, note: '3' });
+      location.hash = R.noteHash(id, '12');
+      expect(R.parse(location.hash)).toEqual({ name: 'entry', id, note: '12' });
+    }
+    expect(R.parse('#/e/abc?n=')).toEqual({ name: 'entry', id: 'abc' });
+    expect(R.parse('#/e/abc?x=1&n=4')).toEqual({ name: 'entry', id: 'abc', note: '4' });
+    expect(R.isReader(R.parse(R.noteHash('a/b', '1')))).toBe(true);
+  });
+
   it('survives a real trip through location.hash', async () => {
     const R = await load();
     for (const id of IDS) {

@@ -203,6 +203,34 @@ test('wide screens: the mouse resting on a reference opens its card, kept while 
   await expect(page.locator('.sheet-ref')).toBeVisible();
 });
 
+// the user, 17/11/2026: "a link to a footnote, not only to an entry"
+test('a link to a footnote, opened afresh, shows the entry with that note\'s card; closing it stays closed', async ({ page }) => {
+  await page.goto('/#/read');
+  await page.waitForTimeout(600);
+  await onScreen(page, '.reader article.e sup.fn[data-fn]');
+  const want = await page.evaluate(() => {
+    const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
+    const sup = Array.from(document.querySelectorAll<HTMLElement>('.reader article.e sup.fn[data-fn]'))
+      .find((s) => s.getBoundingClientRect().top > pad)!;
+    const tpl = sup.closest('.chunk')!.querySelector<HTMLTemplateElement>(`template[id="fn-${sup.dataset.fn}"]`)!;
+    const div = document.createElement('div');
+    div.innerHTML = tpl.innerHTML;
+    return { id: sup.closest('article')!.id, num: sup.textContent!.trim(), text: div.textContent!.trim().slice(0, 40) };
+  });
+  // the card's own link, as its button copies it
+  const link = '/#/e/' + encodeURIComponent(want.id).replace(/%2F/g, '/') + '?n=' + want.num;
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page.locator('.sheet-note .sh-sec')).toHaveText('הערה ' + want.num, { timeout: 8000 });
+  await expect(page.locator('.sheet-note .sh-text')).toContainText(want.text);
+  await expect(page.locator('.sheet-note').getByRole('button', { name: 'העתק עם קישור' })).toBeVisible();
+  await expect(page.locator('#' + (await page.evaluate((id) => CSS.escape(id), want.id)))).toBeVisible();
+  expect(page.url()).not.toContain('?n=');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  await expect(page.locator('.sheethost')).toHaveCount(0);
+});
+
 // the user, 17/11/2026: "the tabs aren't communicated well enough in phone. maybe like Chrome, with a plus sign"
 test('phones: a + beside the tabs\' counter; wide screens: the tab strip\'s own + instead', async ({ page }, info) => {
   await page.goto('/#/');

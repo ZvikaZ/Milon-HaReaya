@@ -100,7 +100,7 @@ export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entr
 // doesn't cover the page, and goes when the mouse leaves (peek.ts). A click turns it into an ordinary card.
 export type SheetState =
   | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean }
-  | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean }
+  | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean; entry?: string }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
 export const sheet = store<SheetState | null>(null);

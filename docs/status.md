@@ -9,7 +9,7 @@
 
 ## Now
 
-- **Working on:** the footnote link (#53).
+- **Working on:** webber: the punctuation (#46) and the cut at a line-opening headword. The footnote link (#53) ✅.
 - **Done after the login change:** hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
   1. webber:
@@ -139,7 +139,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 49 | 20:30 | Fixes the site finds may change the PDF too, and that's good | standing |
 | 50 | 20:32 | **Letter rail:** too small on the phone; not always there | ✅ tested (`6468095`) |
 | 51 | 20:33 | Plan + status: everything, kept current | ✅ this file |
-| 53 | 23:10 | **A link to a footnote**, not only to an entry ("אם לא מסובך"). Not complicated: the entry's address plus the note's number (`#/e/<entry>?n=3`), stable across rebuilds; the note card gets a copy-link button; opening the link shows the entry with the note's card open | ⬜ next, after #34 |
+| 53 | 23:10 | **A link to a footnote**, not only to an entry ("אם לא מסובך"). The entry's address plus the note's number (`#/e/<entry>?n=3`), stable across rebuilds. The note card has "שתף" and "העתק עם קישור". The link opens the entry, then the note's card; closing the card stays closed | ✅ tested (unit + browser, phone and wide) |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. The plan: a word or phrase in quotes ("תקון העולם") = those words exactly, in that order (no other spellings, no completion, no typo; prefix letters ו/ה/ב/ל/מ/ש/כ still allowed). Plus an "מדויק" switch on the search screen, for anyone who doesn't know about the quotes. With #9, so the fuzzy search never takes exactness away | ⬜ Polish, with #9 |
 
 ## Found along the way (not requested)

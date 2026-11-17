@@ -13,14 +13,21 @@ function headOffset(): number {
   return (m && parseFloat(getComputedStyle(m).paddingTop)) || 64;
 }
 
-export type PlaceInfo = { id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
+// the id of the entry an element of the text is in
+const articleOf = (el: Element) => {
+  const a = el.closest<HTMLElement>('article.e');
+  return a ? a.id : undefined;
+};
+
+export type PlaceInfo ={ id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
 export type ReaderEvents = {
   place(p: PlaceInfo): void;
   ref(id: string, el: HTMLElement): void;
   refNewTab(id: string): void;          // Ctrl/⌘+click or the middle button on a reference
-  note(html: string, num: string, el: HTMLElement): void;
+  note(html: string, num: string, el: HTMLElement, entry?: string): void;   // entry: the article's id, for a link
   // the mouse resting on a reference or a note mark (null: it left); wide screens open a card (peek.ts)
-  hover(h: { kind: 'ref'; id: string; el: HTMLElement } | { kind: 'note'; html: string; num: string; el: HTMLElement } | null): void;
+  hover(h: { kind: 'ref'; id: string; el: HTMLElement }
+    | { kind: 'note'; html: string; num: string; el: HTMLElement; entry?: string } | null): void;
   entry(id: string, hw: string | null, sec: string): void;
   tap(): void;
   scrollDir(down: boolean): void;
@@ -312,8 +319,22 @@ export class Reader {
     if (x && x.dataset.to) { this.ev.hover({ kind: 'ref', id: x.dataset.to, el: x }); return; }
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
     const html = this.noteOf(fn);
-    if (fn && html !== null) this.ev.hover({ kind: 'note', html, num: fn.textContent || '', el: fn });
+    if (fn && html !== null) this.ev.hover({ kind: 'note', html, num: fn.textContent || '', el: fn, entry: articleOf(fn) });
   };
+
+  /** A link to a note (#/e/<id>?n=3): the note numbered `num` in entry `id`, when the entry is in the page, opens
+   *  as if its mark were tapped. The entry's own mark first (sup.fn), else a mention of the note (sup.fnr). */
+  openNote(id: string, num: string): boolean {
+    const art = document.getElementById(id);
+    if (!art || !this.list.contains(art)) return false;
+    const marks = Array.from(art.querySelectorAll<HTMLElement>('sup.fn, sup.fnr'))
+      .filter((s) => (s.textContent || '').trim() === num);
+    const fn = marks.find((s) => s.classList.contains('fn')) || marks[0] || null;
+    const html = this.noteOf(fn);
+    if (!fn || html === null) return false;
+    this.ev.note(html, num, fn, id);
+    return true;
+  }
   private hoverOut = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     const from = (e.target as HTMLElement).closest('a.x, sup.fn, sup.fnr');
@@ -333,7 +354,7 @@ export class Reader {
     }
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
     const html = this.noteOf(fn);
-    if (fn && html !== null) { this.ev.note(html, fn.textContent || '', fn); return; }
+    if (fn && html !== null) { this.ev.note(html, fn.textContent || '', fn, articleOf(fn)); return; }
     const hw = t.closest<HTMLElement>('.hw');
     const art = t.closest<HTMLElement>('article.e');
     if (hw && art) {

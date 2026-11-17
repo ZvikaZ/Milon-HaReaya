@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
-import { entryHash } from './route';
+import { entryHash, noteHash } from './route';
 import {
   byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo,
   type EntryRow, type Section,
@@ -90,7 +90,7 @@ function cardClick(anchor: DOMRect | undefined) {
 function SheetBody({ s }: { s: SheetState }) {
   switch (s.kind) {
     case 'ref': return <RefPreview id={s.id} anchor={s.anchor} />;
-    case 'note': return <Note html={s.html} num={s.num} anchor={s.anchor} />;
+    case 'note': return <Note html={s.html} num={s.num} anchor={s.anchor} entry={s.entry} />;
     case 'entry': return <EntryMenu id={s.id} hw={s.hw} sec={s.sec} />;
     case 'toc': return <Toc />;
     case 'settings': return <SettingsPanel />;
@@ -134,11 +134,40 @@ function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
   );
 }
 
-function Note({ html, num, anchor }: { html: string; num: string; anchor?: DOMRect }) {
+// A note's card. With its entry known (a mark in the reader), its own link can be shared or copied: the entry's
+// address and the note's number (route.ts noteHash; the user, 17/11/2026: "a link to a footnote, not only to an entry")
+function Note({ html, num, anchor, entry }: { html: string; num: string; anchor?: DOMRect; entry?: string }) {
+  const [copied, setCopied] = useState(false);
+  const hwOf = () => {
+    const a = entry ? document.getElementById(entry) : null;
+    const h = a && a.querySelector('.hw');
+    return h ? h.textContent!.trim() : '';
+  };
+  const text = () => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    const head = (hwOf() ? hwOf() + ', ' : '') + 'הערה ' + num;
+    return head + '\n' + (div.textContent || '').trim() + '\n' + location.origin + location.pathname + noteHash(entry!, num);
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text()); setCopied(true); } catch { setCopied(false); }
+  };
+  const share = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ title: 'מילון הראיה', text: text() }); return; }
+    } catch { /* cancelled */ }
+    copy();
+  };
   return (
     <div class="sheet-body">
       <div class="sh-sec">הערה {num}</div>
       <div class="sh-text note" onClick={cardClick(anchor)} onAuxClick={cardClick(anchor)} dangerouslySetInnerHTML={{ __html: html }} />
+      {entry && (
+        <div class="btns">
+          <button onClick={share}><Icon n="share" size={18} />שתף</button>
+          <button onClick={copy}><Icon n="copy" size={18} />{copied ? 'הועתק' : 'העתק עם קישור'}</button>
+        </div>
+      )}
     </div>
   );
 }

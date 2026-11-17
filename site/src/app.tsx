@@ -196,12 +196,12 @@ function ReaderView({ r }: { r: Route }) {
       },
       ref(id, el) { hoverReset(); openSheet({ kind: 'ref', id, anchor: el.getBoundingClientRect() }); },
       refNewTab: openRefInNewTab,
-      note(html, num, el) { hoverReset(); openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect() }); },
+      note(html, num, el, entry) { hoverReset(); openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect(), entry }); },
       hover(h) {
         if (!h) { hoverOff(); return; }
         hoverOn(h.el, () => h.kind === 'ref'
           ? { kind: 'ref', id: h.id, anchor: h.el.getBoundingClientRect(), peek: true }
-          : { kind: 'note', html: h.html, num: h.num, anchor: h.el.getBoundingClientRect(), peek: true });
+          : { kind: 'note', html: h.html, num: h.num, anchor: h.el.getBoundingClientRect(), peek: true, entry: h.entry });
       },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
       // B hid the bars while reading; A keeps them in sight (a tap and the scrolling direction are not used now)
@@ -221,13 +221,21 @@ function ReaderView({ r }: { r: Route }) {
       const e = eng.current;
       if (!e || !live) return;
       if (r.name === 'entry') {
-        if (place.get() && place.get()!.id === r.id && e) { await e.open(place.get()!.n, r.id); return; }
+        // a link to a note (#/e/<id>?n=3): the entry, then its note's card. The address drops the note first, so
+        // closing the card (history.back() to this step) doesn't come back to the link and open it again.
+        const note = () => {
+          if (!r.note || !live) return;
+          quietHash(entryHash(r.id));
+          e.openNote(r.id, r.note);
+        };
+        if (place.get() && place.get()!.id === r.id && e) { await e.open(place.get()!.n, r.id); note(); return; }
         const i = await entryIndex(r.id);
         const row = i === undefined ? undefined : entryRow(i);
         if (!live) return;
         if (row) {
           addVisit({ id: row[0], hw: row[1], sec: sections[row[3]] ? sections[row[3]].short : '' });
           await e.open(row[2], row[0], 0, true);
+          note();
         } else await e.open(startChunk().n);
       } else if (r.name === 'chunk') {
         await e.open(r.n);

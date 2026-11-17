@@ -351,6 +351,27 @@ describe('the reader', () => {
     expect(ev.entry).toHaveBeenCalledWith(hw.closest('article')!.id, hw.textContent!.trim(), expect.any(String));
   });
 
+  // the user, 17/11/2026: "a link to a footnote, not only to an entry"
+  it('a link to a note opens the note of that number in that entry, and says when it can\'t', async () => {
+    const { R, D, root, ev } = await mount();
+    for (const c of D.chunks) { await R.open(c.n); await settle(); if (root.querySelector('article.e sup.fn[data-fn]')) break; }
+    const sup = root.querySelector<HTMLElement>('article.e sup.fn[data-fn]')!;
+    const art = sup.closest<HTMLElement>('article.e')!;
+    const num = sup.textContent!.trim();
+    const tpl = sup.closest('.chunk')!.querySelector<HTMLTemplateElement>(`template[id="fn-${sup.dataset.fn}"]`)!;
+    expect(R.openNote(art.id, num)).toBe(true);
+    expect(ev.note).toHaveBeenLastCalledWith(tpl.innerHTML, num, sup, art.id);
+    // the click on a mark tells its entry too (the card's link needs it)
+    ev.note.mockClear();
+    sup.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(ev.note).toHaveBeenLastCalledWith(tpl.innerHTML, sup.textContent, sup, art.id);
+    // no such number in the entry, or the entry not in the page: nothing opens
+    ev.note.mockClear();
+    expect(R.openNote(art.id, '999')).toBe(false);
+    expect(R.openNote('אין/כזה', num)).toBe(false);
+    expect(ev.note).not.toHaveBeenCalled();
+  });
+
   // the user, 17/11/2026: "when hovering over a note or a reference, can it open the popup window?"
   it('the mouse on a reference or a note mark says so, and when it leaves; a finger or a pen doesn\'t', async () => {
     const { R, D, root, ev } = await mount();

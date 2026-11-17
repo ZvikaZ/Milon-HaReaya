@@ -16,6 +16,7 @@ const ctl = vi.hoisted(() => ({
   results: new Map<string, { hits: { id: string }[]; total: number }>(),
   gate: null as Map<string, () => void> | null,
   opened: [] as number[],
+  notes: [] as [string, string][],
 }));
 vi.mock('../src/search', async (importOriginal) => {
   const m = await importOriginal<typeof import('../src/search')>();
@@ -32,7 +33,11 @@ vi.mock('../src/search', async (importOriginal) => {
 });
 // the reader needs layout; here it only has to exist, and say which chunk it was asked to open
 vi.mock('../src/reader', () => ({
-  Reader: class { open(n: number) { ctl.opened.push(n); return Promise.resolve(); } destroy() {} },
+  Reader: class {
+    open(n: number) { ctl.opened.push(n); return Promise.resolve(); }
+    openNote(id: string, num: string) { ctl.notes.push([id, num]); return true; }
+    destroy() {}
+  },
 }));
 
 // the screen's width: (min-width: 960px) matches when `wide`
@@ -109,6 +114,7 @@ beforeEach(() => {
   ctl.results.clear();
   ctl.gate = null;
   ctl.opened = [];
+  ctl.notes = [];
   vi.stubGlobal('matchMedia', (q: string) => ({
     media: q,
     get matches() { return /min-width:\s*960px/.test(q) ? media.wide : false; },
@@ -456,6 +462,39 @@ describe('sheets', () => {
     await until(() => $('.sheet-note'), 'the note');
     expect(text('.sheet-note .sh-sec')).toBe('הערה 7');
     expect($('.sheet-note .sh-text.note')!.innerHTML).toBe('<p>גוף <b>ההערה</b></p>');
+  });
+
+  // the user, 17/11/2026: "a link to a footnote, not only to an entry"
+  it('a note\'s card copies the note with its own link; a link to a note opens the entry and then the note', async () => {
+    const id = ROWS.find((r) => r[1] === HW)![0];
+    const m = await app('#/saved');
+    // the entry in the page, as the reader would have it (the reader is a stub here)
+    const art = document.createElement('article');
+    art.className = 'e';
+    art.id = id;
+    art.innerHTML = `<p><b class="hw">${HW}</b> - טקסט<sup class="fn" data-fn="1-3">3</sup></p>`;
+    document.body.appendChild(art);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    m.S.openSheet({ kind: 'note', html: '<p>גוף <b>ההערה</b></p>', num: '3', entry: id });
+    await until(() => button('העתק עם קישור'), 'the copy button');
+    expect(button('שתף')).not.toBeNull();
+    click(button('העתק עם קישור')!);
+    await until(() => button('הועתק'), 'the copied label');
+    expect(writeText).toHaveBeenCalledWith(`${HW}, הערה 3\nגוף ההערה\n` + location.origin + location.pathname + m.R.noteHash(id, '3'));
+    art.remove();
+    // a note whose entry isn't known (a note opened from elsewhere) has no link to give
+    m.S.openSheet({ kind: 'note', html: '<p>א</p>', num: '1' });
+    await until(() => text('.sheet-note .sh-text') === 'א', 'the other note');
+    expect(button('העתק עם קישור')).toBeNull();
+    m.S.closeSheet();
+
+    // opening the link: the reader goes to the entry, then the note opens; the address keeps the entry only, so
+    // closing the card doesn't open it again
+    location.hash = m.R.noteHash(id, '3');
+    await until(() => ctl.notes.length === 1, 'the note opened');
+    expect(ctl.notes[0]).toEqual([id, '3']);
+    expect(location.hash).toBe(m.R.entryHash(id));
   });
 
   it('the entry menu saves and unsaves, and copies the text with its link', async () => {

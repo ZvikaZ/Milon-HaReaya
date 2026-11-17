@@ -3,14 +3,24 @@ import { store } from './store';
 // Hash routes (static hosting needs no rewrites, and the Android WebView keeps its history):
 //   #/            home              #/read        the reader at the saved place
 //   #/e/<id>      the reader at an entry          #/c/<n>      the reader at a chunk's start
+//   #/e/<id>?n=3  the entry with its note 3 open (a link to a footnote: the user, 17/11/2026)
 //   #/search?q=   search            #/saved, #/history
+// A note is named by the number the reader sees in the entry, not by webber's keys (they hold the DOCX's page
+// numbers, which a new version of the book moves).
 export type Route =
-  | { name: 'home' } | { name: 'read' } | { name: 'entry'; id: string } | { name: 'chunk'; n: number }
+  | { name: 'home' } | { name: 'read' } | { name: 'entry'; id: string; note?: string } | { name: 'chunk'; n: number }
   | { name: 'search'; q: string } | { name: 'saved' } | { name: 'history' };
 
 export function parse(hash: string): Route {
   const h = hash.replace(/^#/, '');
-  if (h.startsWith('/e/')) return { name: 'entry', id: decodeURIComponent(h.slice(3)) };
+  if (h.startsWith('/e/')) {
+    // an id never holds a raw "?" (entryHash encodes it), so the first one starts the query
+    const rest = h.slice(3);
+    const q = rest.indexOf('?');
+    const id = decodeURIComponent(q < 0 ? rest : rest.slice(0, q));
+    const m = q < 0 ? null : /[?&]n=([^&]+)/.exec(rest.slice(q));
+    return m ? { name: 'entry', id, note: decodeURIComponent(m[1]) } : { name: 'entry', id };
+  }
   if (h.startsWith('/c/')) return { name: 'chunk', n: parseInt(h.slice(3), 10) || 0 };
   if (h.startsWith('/search')) {
     const m = /[?&]q=([^&]*)/.exec(h);
@@ -23,6 +33,7 @@ export function parse(hash: string): Route {
 }
 
 export const entryHash = (id: string) => '#/e/' + encodeURIComponent(id).replace(/%2F/g, '/');
+export const noteHash = (id: string, num: string) => entryHash(id) + '?n=' + encodeURIComponent(num);
 export const isReader = (r: Route) => r.name === 'read' || r.name === 'entry' || r.name === 'chunk';
 
 export const route = store<Route>(parse(location.hash));

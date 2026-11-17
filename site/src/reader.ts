@@ -1,0 +1,210 @@
+import { byId, byNum, chunkHtml, chunks, loadToc, sectionOf, totalEntries, type ChunkInfo } from './data';
+
+// The continuous reader: the book's chunks (pre-rendered HTML from the parser) one after another in the page,
+// loaded as the reader nears either end and dropped far from it, so a weak phone holds a few hundred entries at most.
+// The window scrolls (not an inner box), so the mobile address bar and the bars' hiding behave natively.
+
+const KEEP = 5;          // chunks kept in the page
+const AHEAD = 1600;      // px before an end at which the next chunk loads
+export const HEAD = 64;  // px under the fixed header where the "current" entry is read
+
+export type PlaceInfo = { id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
+export type ReaderEvents = {
+  place(p: PlaceInfo): void;
+  ref(id: string, el: HTMLElement): void;
+  note(html: string, num: string, el: HTMLElement): void;
+  entry(id: string, hw: string | null, sec: string): void;
+  tap(): void;
+  scrollDir(down: boolean): void;
+};
+
+export class Reader {
+  private list: HTMLDivElement;
+  private top: HTMLDivElement;
+  private bottom: HTMLDivElement;
+  private io: IntersectionObserver;
+  private lo = 0;
+  private hi = -1;
+  private gen = 0;
+  private busy = { up: false, down: false };
+  private lastY = 0;
+  private ticking = false;
+  private current = '';
+
+  constructor(private root: HTMLElement, private ev: ReaderEvents) {
+    root.innerHTML = '';
+    this.top = document.createElement('div');
+    this.bottom = document.createElement('div');
+    this.list = document.createElement('div');
+    this.top.className = this.bottom.className = 'sentinel';
+    root.append(this.top, this.list, this.bottom);
+    this.io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      if (e.target === this.top) this.prev(); else this.next();
+    }), { rootMargin: AHEAD + 'px 0px' });
+    this.io.observe(this.top);
+    this.io.observe(this.bottom);
+    root.addEventListener('click', this.click);
+    window.addEventListener('scroll', this.scroll, { passive: true });
+  }
+
+  destroy() {
+    this.gen++;
+    this.io.disconnect();
+    this.root.removeEventListener('click', this.click);
+    window.removeEventListener('scroll', this.scroll);
+  }
+
+  /** Show chunk n, at entry id (or at the chunk's start), `offset` px below the header. */
+  async open(n: number, id?: string, offset = 0, flash = false) {
+    const gen = ++this.gen;
+    await loadToc();
+    const c = byNum.get(n) || chunks[0];
+    if (!c) return;
+    if (c.pos < this.lo || c.pos > this.hi) {
+      const html = await chunkHtml(c.n);
+      if (gen !== this.gen) return;
+      this.list.innerHTML = '';
+      this.list.append(this.render(c, html));
+      this.lo = this.hi = c.pos;
+      this.busy.up = this.busy.down = false;
+    }
+    const chunkEl = this.list.querySelector<HTMLElement>(`.chunk[data-n="${c.n}"]`);
+    const el = (id && chunkEl && byId(chunkEl, id)) || chunkEl;
+    if (el) {
+      window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - HEAD - 8 + offset);
+      if (flash && id && el !== chunkEl) {
+        el.classList.remove('flash');
+        void el.offsetWidth;
+        el.classList.add('flash');
+      }
+    }
+    this.current = '';
+    this.lastY = window.pageYOffset;
+    this.fill();
+    this.read();
+  }
+
+  private render(c: ChunkInfo, html: string): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'chunk';
+    el.dataset.n = String(c.n);
+    el.innerHTML = html;
+    let i = c.e0;
+    el.querySelectorAll<HTMLElement>('article.e').forEach((a) => { a.dataset.i = String(i++); });
+    return el;
+  }
+
+  // load neighbours while an end is within reach (the observer only reports changes)
+  private fill() {
+    requestAnimationFrame(() => {
+      if (this.top.getBoundingClientRect().bottom > -AHEAD) this.prev();
+      if (this.bottom.getBoundingClientRect().top < window.innerHeight + AHEAD) this.next();
+    });
+  }
+
+  private anchor(): { el: Element; top: number } | null {
+    const el = this.atTop() || this.list.firstElementChild;
+    return el ? { el, top: el.getBoundingClientRect().top } : null;
+  }
+
+  private keepAnchor(a: { el: Element; top: number } | null) {
+    if (a && a.el.isConnected) window.scrollBy(0, a.el.getBoundingClientRect().top - a.top);
+    this.lastY = window.pageYOffset;   // our own jump, not the reader's scrolling
+  }
+
+  private async prev() {
+    if (this.busy.up || this.lo <= 0 || this.hi < this.lo) return;
+    this.busy.up = true;
+    const gen = this.gen;
+    const c = chunks[this.lo - 1];
+    try {
+      const html = await chunkHtml(c.n);
+      if (gen !== this.gen) return;
+      const a = this.anchor();
+      this.list.prepend(this.render(c, html));
+      this.lo--;
+      this.keepAnchor(a);
+      while (this.hi - this.lo + 1 > KEEP) { this.list.lastElementChild!.remove(); this.hi--; }
+    } finally { if (gen === this.gen) this.busy.up = false; }
+    this.fill();
+  }
+
+  private async next() {
+    if (this.busy.down || this.hi >= chunks.length - 1 || this.hi < this.lo) return;
+    this.busy.down = true;
+    const gen = this.gen;
+    const c = chunks[this.hi + 1];
+    try {
+      const html = await chunkHtml(c.n);
+      if (gen !== this.gen) return;
+      this.list.append(this.render(c, html));
+      this.hi++;
+      while (this.hi - this.lo + 1 > KEEP) {
+        const a = this.anchor();
+        this.list.firstElementChild!.remove();
+        this.lo++;
+        this.keepAnchor(a);
+      }
+    } finally { if (gen === this.gen) this.busy.down = false; }
+    this.fill();
+  }
+
+  // the entry at the top of the screen
+  private atTop(): HTMLElement | null {
+    const x = Math.round(window.innerWidth / 2);
+    for (const dy of [12, 48, 96, 160]) {
+      const hit = document.elementFromPoint(x, HEAD + dy);
+      const a = hit && (hit.closest('article.e') as HTMLElement | null);
+      if (a && this.list.contains(a)) return a;
+    }
+    return null;
+  }
+
+  private read() {
+    const a = this.atTop();
+    if (!a || a.id === this.current) return;
+    this.current = a.id;
+    const chunkEl = a.closest<HTMLElement>('.chunk');
+    const c = chunkEl && byNum.get(Number(chunkEl.dataset.n));
+    if (!c) return;
+    const hw = a.querySelector('.hw');
+    this.ev.place({
+      id: a.id, n: c.n, hw: hw ? hw.textContent!.trim() : null, sec: sectionOf(c).short || sectionOf(c).title,
+      letter: c.letter, frac: Number(a.dataset.i || 0) / totalEntries,
+    });
+  }
+
+  private scroll = () => {
+    if (this.ticking) return;
+    this.ticking = true;
+    requestAnimationFrame(() => {
+      this.ticking = false;
+      const y = window.pageYOffset;
+      const dy = y - this.lastY;
+      if (Math.abs(dy) > 6) { this.ev.scrollDir(dy > 0 && y > 80); this.lastY = y; }
+      this.read();
+    });
+  };
+
+  private click = (e: MouseEvent) => {
+    const t = e.target as HTMLElement;
+    const x = t.closest<HTMLElement>('a.x');
+    if (x && x.dataset.to) { e.preventDefault(); this.ev.ref(x.dataset.to, x); return; }
+    const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
+    if (fn && fn.dataset.fn) {
+      const chunkEl = fn.closest('.chunk');
+      const tpl = chunkEl && chunkEl.querySelector<HTMLTemplateElement>(`template[id="fn-${fn.dataset.fn}"]`);
+      if (tpl) { this.ev.note(tpl.innerHTML, fn.textContent || '', fn); return; }
+    }
+    const hw = t.closest<HTMLElement>('.hw');
+    const art = t.closest<HTMLElement>('article.e');
+    if (hw && art) {
+      const c = byNum.get(Number(art.closest<HTMLElement>('.chunk')!.dataset.n));
+      this.ev.entry(art.id, hw.textContent!.trim(), c ? sectionOf(c).short : '');
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) this.ev.tap();
+  };
+}

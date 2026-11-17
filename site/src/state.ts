@@ -1,0 +1,122 @@
+import { persisted, store } from './store';
+import { entryHash, go, parse, route } from './route';
+
+// ---- reader settings (CSS variables on <html>, no re-render) ----
+export type Settings = { size: number; spacing: number; theme: 'system' | 'light' | 'sepia' | 'dark'; sources: boolean };
+export const SIZES = [16, 17.5, 19, 21, 23.5];
+export const SPACINGS = [1.6, 1.85, 2.1];
+export const settings = persisted<Settings>('settings', { size: 2, spacing: 1, theme: 'system', sources: true });
+
+function applySettings(s: Settings) {
+  const d = document.documentElement;
+  d.style.setProperty('--fs', SIZES[s.size] + 'px');
+  d.style.setProperty('--lh', String(SPACINGS[s.spacing]));
+  const dark = s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  d.dataset.theme = s.theme === 'sepia' ? 'sepia' : dark ? 'dark' : 'light';
+  d.dataset.sources = s.sources ? 'on' : 'off';
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.setAttribute('content', getComputedStyle(d).getPropertyValue('--paper').trim() || '#F5F7FB');
+}
+applySettings(settings.get());
+settings.sub(applySettings);
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySettings(settings.get())); } catch { /* old Safari */ }
+
+// ---- the reading place: the entry at the top of the screen ----
+export type Place = { id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
+export const place = persisted<Place | null>('place', null);
+
+// ---- history and saved entries ----
+export type Visit = { id: string; hw: string | null; sec: string; t: number };
+export const visits = persisted<Visit[]>('visits', []);
+export function addVisit(v: Omit<Visit, 't'>) {
+  const list = visits.get().filter((x) => x.id !== v.id);
+  list.unshift({ ...v, t: Date.now() });
+  visits.set(list.slice(0, 200));
+}
+export const searches = persisted<{ q: string; t: number }[]>('searches', []);
+export function addSearch(q: string) {
+  q = q.trim();
+  if (!q) return;
+  searches.set([{ q, t: Date.now() }, ...searches.get().filter((x) => x.q !== q)].slice(0, 50));
+}
+export type Saved = { id: string; hw: string | null; sec: string; note?: string; t: number };
+export const saved = persisted<Saved[]>('saved', []);
+export const isSaved = (id: string) => saved.get().some((s) => s.id === id);
+export function toggleSaved(s: Omit<Saved, 't'>) {
+  const list = saved.get();
+  saved.set(list.some((x) => x.id === s.id) ? list.filter((x) => x.id !== s.id) : [{ ...s, t: Date.now() }, ...list]);
+}
+
+// ---- tabs: each one a place in the book (a hash) ----
+export type Tab = { key: string; hash: string; title: string };
+export const tabs = persisted<Tab[]>('tabs', [{ key: 't1', hash: '#/read', title: 'קריאה' }]);
+export const activeTab = persisted<string>('tab', 't1');
+export const MAX_TABS = 6;
+
+export function currentTab(): Tab {
+  const list = tabs.get();
+  return list.find((t) => t.key === activeTab.get()) || list[0];
+}
+export function updateTab(hash: string, title: string) {
+  const key = activeTab.get();
+  tabs.set(tabs.get().map((t) => (t.key === key ? { ...t, hash, title } : t)));
+}
+export function openTab(hash: string, title: string) {
+  let list = tabs.get();
+  const key = 't' + Date.now().toString(36);
+  list = [...list, { key, hash, title }];
+  while (list.length > MAX_TABS) {   // the oldest tab that isn't the one being read goes
+    const i = list.findIndex((t) => t.key !== key && t.key !== activeTab.get());
+    list.splice(i < 0 ? 0 : i, 1);
+  }
+  tabs.set(list);
+  activeTab.set(key);
+  navigate(hash);
+}
+export function switchTab(key: string) {
+  const t = tabs.get().find((x) => x.key === key);
+  if (!t) return;
+  activeTab.set(key);
+  navigate(t.hash);
+}
+export function closeTab(key: string) {
+  let list = tabs.get().filter((t) => t.key !== key);
+  if (!list.length) list = [{ key: 't' + Date.now().toString(36), hash: '#/read', title: 'קריאה' }];
+  tabs.set(list);
+  if (activeTab.get() === key) switchTab(list[list.length - 1].key);
+}
+export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entryHash(id), hw || 'קריאה');
+
+// ---- sheets (one at a time) and the immersive reading mode ----
+export type SheetState =
+  | { kind: 'ref'; id: string; anchor?: DOMRect }
+  | { kind: 'note'; html: string; num: string; anchor?: DOMRect }
+  | { kind: 'entry'; id: string; hw: string | null; sec: string }
+  | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
+export const sheet = store<SheetState | null>(null);
+export const immersive = store(false);
+
+// Back (the Android button, a swipe) closes the sheet before it leaves the page.
+let sheetPushed = false;
+export function openSheet(s: SheetState) {
+  if (!sheetPushed) { history.pushState({ sheet: 1 }, ''); sheetPushed = true; }
+  sheet.set(s);
+}
+export function closeSheet() {
+  if (sheetPushed) { sheetPushed = false; history.back(); }
+  sheet.set(null);
+}
+window.addEventListener('popstate', () => {
+  if (sheetPushed) { sheetPushed = false; sheet.set(null); }
+});
+
+// Going somewhere from inside a sheet: the sheet's history step becomes the new place (going back from it with
+// history.back() would race the new hash).
+export function navigate(hash: string) {
+  if (sheetPushed) {
+    sheetPushed = false;
+    sheet.set(null);
+    history.replaceState(null, '', hash);
+    route.set(parse(hash));
+  } else go(hash);
+}

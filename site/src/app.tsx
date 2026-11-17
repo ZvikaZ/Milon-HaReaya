@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useStore } from './store';
+import { entryHash, go, isReader, quietHash, route, type Route } from './route';
+import { byNum, chunks, entryIndex, entryRow, loadIndex, loadToc, sections } from './data';
+import { Reader } from './reader';
+import {
+  addVisit, immersive, openSheet, place, sheet, tabs, updateTab, type Place,
+} from './state';
+import { Icon, TabsIcon } from './icons';
+import { SheetHost, letterStarts } from './sheets';
+import { Home, SavedView, HistoryView } from './views';
+import { SearchView } from './searchview';
+
+export function App() {
+  const r = useStore(route);
+  const imm = useStore(immersive);
+  const reading = isReader(r);
+  useEffect(() => { if (!reading) immersive.set(false); }, [reading]);
+  return (
+    <div class={'app' + (imm && reading ? ' imm' : '') + (reading ? ' reading' : '')}>
+      <Header r={r} />
+      <main class="main">
+        {reading ? <ReaderView r={r} /> :
+          r.name === 'search' ? <SearchView q={r.q} /> :
+          r.name === 'saved' ? <SavedView /> :
+          r.name === 'history' ? <HistoryView /> : <Home />}
+      </main>
+      {reading && <LetterRail />}
+      {reading && <Horizon />}
+      <TabBar r={r} />
+      <SheetHost />
+    </div>
+  );
+}
+
+function Header({ r }: { r: Route }) {
+  const p = useStore(place);
+  const t = useStore(tabs);
+  const reading = isReader(r);
+  return (
+    <header class="top">
+      <a class="brand" href="#/">מילון הראיה</a>
+      {reading && p ? (
+        <button class="where" onClick={() => openSheet({ kind: 'toc' })} aria-label="תוכן">
+          {p.sec}{p.letter ? <><em>/</em>{p.letter}</> : null}
+        </button>
+      ) : <span class="where-title">{titleOf(r)}</span>}
+      <nav class="topnav">
+        <a href="#/read" class={reading ? 'on' : ''}>קריאה</a>
+        <a href="#/saved" class={r.name === 'saved' ? 'on' : ''}>שמורים</a>
+        <a href="#/history" class={r.name === 'history' ? 'on' : ''}>היסטוריה</a>
+      </nav>
+      <a class="searchpill" href="#/search"><Icon n="search" size={18} /><span>חיפוש ערך או מילה</span></a>
+      <div class="acts">
+        <button class="act-search" aria-label="חיפוש" onClick={() => go('#/search')}><Icon n="search" /></button>
+        <button aria-label="תצוגה" onClick={() => openSheet({ kind: 'settings' })}><Icon n="aa" /></button>
+        <button aria-label="לשוניות" onClick={() => openSheet({ kind: 'tabs' })}><TabsIcon count={t.length} /></button>
+      </div>
+    </header>
+  );
+}
+
+const titleOf = (r: Route) =>
+  r.name === 'search' ? 'חיפוש' : r.name === 'saved' ? 'שמורים' : r.name === 'history' ? 'היסטוריה' : '';
+
+function TabBar({ r }: { r: Route }) {
+  const items: [string, string, string, boolean][] = [
+    ['#/', 'home', 'בית', r.name === 'home'],
+    ['#/read', 'read', 'קריאה', isReader(r)],
+    ['#/search', 'search', 'חיפוש', r.name === 'search'],
+    ['#/saved', 'saved', 'שמורים', r.name === 'saved'],
+    ['#/history', 'hist', 'היסטוריה', r.name === 'history'],
+  ];
+  return (
+    <nav class="tabbar">
+      {items.map(([h, i, t, on]) => (
+        <a key={h} href={h} class={on ? 'on' : ''} aria-current={on ? 'page' : undefined}><Icon n={i} /><span>{t}</span></a>
+      ))}
+    </nav>
+  );
+}
+
+function Horizon() {
+  const p = useStore(place);
+  const frac = p ? Math.min(1, Math.max(0, p.frac)) : 0;
+  return (
+    <div class="horizon" aria-hidden="true">
+      <span class="h-now">{p ? p.hw || p.sec : ''}</span>
+      <div class="line"><i style={{ right: (frac * 100).toFixed(2) + '%' }} /></div>
+    </div>
+  );
+}
+
+// wide screens: the current section's letters beside the text
+function LetterRail() {
+  const p = useStore(place);
+  const [, setReady] = useState(0);
+  useEffect(() => { loadToc().then(() => setReady(1)); }, []);
+  const c = p ? byNum.get(p.n) : undefined;
+  if (!c || !sections[c.sec]) return null;
+  const letters = letterStarts(sections[c.sec]).filter(([l]) => l !== 'פתח');
+  if (letters.length < 2) return null;
+  return (
+    <nav class="rail" aria-label="אותיות">
+      {letters.map(([l, n]) => <a key={l} href={'#/c/' + n} class={l === c.letter ? 'cur' : ''}>{l}</a>)}
+    </nav>
+  );
+}
+
+function ReaderView({ r }: { r: Route }) {
+  const box = useRef<HTMLDivElement>(null);
+  const eng = useRef<Reader | null>(null);
+  const saveT = useRef(0);
+
+  useEffect(() => {
+    eng.current = new Reader(box.current!, {
+      place(pl) {
+        const p: Place = pl;
+        quietHash(entryHash(p.id));
+        window.clearTimeout(saveT.current);
+        saveT.current = window.setTimeout(() => {
+          place.set(p);
+          updateTab(entryHash(p.id), p.hw || p.sec);
+        }, 250);
+      },
+      ref(id, el) { openSheet({ kind: 'ref', id, anchor: el.getBoundingClientRect() }); },
+      note(html, num, el) { openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect() }); },
+      entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
+      tap() { if (!sheet.get()) immersive.set(!immersive.get()); },
+      scrollDir(down) { immersive.set(down); },
+    });
+    return () => { eng.current!.destroy(); eng.current = null; };
+  }, []);
+
+  const key = r.name === 'entry' ? 'e:' + r.id : r.name === 'chunk' ? 'c:' + r.n : 'read';
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      await loadToc();
+      const e = eng.current;
+      if (!e || !live) return;
+      if (r.name === 'entry') {
+        if (place.get() && place.get()!.id === r.id && e) { await e.open(place.get()!.n, r.id); return; }
+        const i = await entryIndex(r.id);
+        const row = i === undefined ? undefined : entryRow(i);
+        if (!live) return;
+        if (row) {
+          addVisit({ id: row[0], hw: row[1], sec: sections[row[3]] ? sections[row[3]].short : '' });
+          await e.open(row[2], row[0], 0, true);
+        } else await e.open(chunks[0].n);
+      } else if (r.name === 'chunk') {
+        await e.open(r.n);
+      } else {
+        const p = place.get();
+        await e.open(p ? p.n : chunks[0].n, p ? p.id : undefined);
+      }
+    })();
+    loadIndex();
+    return () => { live = false; };
+  }, [key]);
+
+  return <div class="reader" ref={box} />;
+}

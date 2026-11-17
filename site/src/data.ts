@@ -1,0 +1,90 @@
+// The book's data, as written by the parser's webber.py (see its docstring): toc.json, index/entries.json,
+// chunks/NNN.html, search/, snip/. Everything is fetched lazily and cached.
+
+export type ChunkInfo = {
+  file: string; letter: string | null; first: string | null; last: string | null; count: number; e0: number;
+  n: number;      // the chunk's number (its file name), the entries index's "chunk" column
+  pos: number;    // its place in book order
+  sec: number;
+};
+export type Section = { sec: number; title: string; short: string; kind: string; chunks: ChunkInfo[] };
+export type EntryRow = [string, string | null, number, number, number];   // id, headword, chunk, section, snippet file
+
+export const DATA = '/data/';
+
+export let sections: Section[] = [];
+export let chunks: ChunkInfo[] = [];          // book order
+export const byNum = new Map<number, ChunkInfo>();
+export let totalEntries = 1;
+
+let tocP: Promise<void> | null = null;
+export function loadToc(): Promise<void> {
+  if (!tocP) {
+    tocP = fetch(DATA + 'toc.json').then((r) => r.json()).then((t: { sections: Section[] }) => {
+      sections = t.sections;
+      chunks = [];
+      for (const s of sections) for (const c of s.chunks) {
+        c.sec = s.sec;
+        c.pos = chunks.length;
+        c.n = parseInt(c.file.replace(/\D/g, ''), 10);
+        chunks.push(c);
+        byNum.set(c.n, c);
+      }
+      const last = chunks[chunks.length - 1];
+      totalEntries = last ? last.e0 + last.count : 1;
+    });
+  }
+  return tocP;
+}
+
+let rows: EntryRow[] | null = null;
+const rowById = new Map<string, number>();
+let indexP: Promise<EntryRow[]> | null = null;
+export function loadIndex(): Promise<EntryRow[]> {
+  if (!indexP) {
+    indexP = fetch(DATA + 'index/entries.json').then((r) => r.json()).then((r: EntryRow[]) => {
+      rows = r;
+      r.forEach((row, i) => rowById.set(row[0], i));
+      return r;
+    });
+  }
+  return indexP;
+}
+export function entryRow(idx: number): EntryRow | undefined { return rows ? rows[idx] : undefined; }
+export async function entryIndex(id: string): Promise<number | undefined> {
+  await loadIndex();
+  return rowById.get(id);
+}
+
+const chunkText = new Map<number, Promise<string>>();
+export function chunkHtml(n: number): Promise<string> {
+  let p = chunkText.get(n);
+  if (!p) {
+    const c = byNum.get(n);
+    p = fetch(DATA + (c ? c.file : 'chunks/' + String(n).padStart(3, '0') + '.html')).then((r) => {
+      if (!r.ok) throw new Error('chunk ' + n);
+      return r.text();
+    });
+    p.catch(() => chunkText.delete(n));
+    chunkText.set(n, p);
+  }
+  return p;
+}
+
+const esc = (s: string) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&'));
+export const byId = (root: ParentNode, id: string) => root.querySelector<HTMLElement>(`[id="${esc(id)}"]`);
+
+// One entry's article, out of its chunk (for previews).
+export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk: ChunkInfo; tpl: DocumentFragment } | null> {
+  const i = await entryIndex(id);
+  if (i === undefined || !rows) return null;
+  const n = rows[i][2];
+  await loadToc();
+  const t = document.createElement('template');
+  t.innerHTML = await chunkHtml(n);
+  const el = byId(t.content, id);
+  const chunk = byNum.get(n);
+  return el && chunk ? { el, chunk, tpl: t.content } : null;
+}
+
+export function sectionOf(c: ChunkInfo): Section { return sections[c.sec]; }

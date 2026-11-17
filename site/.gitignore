@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# the book's data is copied from parser/webdata at build time: the full dictionary text, never in git
+public/data/
+.firebase/

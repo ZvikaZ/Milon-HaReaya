@@ -1,12 +1,18 @@
 // The service worker: the app keeps working on a bad connection, and what was read stays readable offline.
 //   the page itself and toc.json: network first, the cached copy when offline
-//   /assets/* (hashed names) and /data/*?v=<build>: cache first; a new build's stamp drops the old build's files
+//   /assets/* (hashed names) and /data/*?v=<build>: cache first; a new build's stamp drops the old build's files,
+//   a page fetched from the network drops the old builds' assets
 //   anything else: the network
+// Tested in site/test/sw.test.ts.
 const SHELL = 'shell-v1';
 const DATA = 'data-v1';
+const SHELL_FILES = ['/', '/manifest.webmanifest', '/icon-192.png'];
 
+// each file on its own: one missing (an icon renamed) must not leave the worker uninstalled
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => Promise.all(SHELL_FILES.map((u) =>
+    fetch(u).then((r) => (r.ok ? c.put(u, r) : undefined)).catch(() => undefined))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -14,11 +20,14 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-async function networkFirst(req, cacheName) {
+async function networkFirst(req, cacheName, fresh) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
+    if (res.ok) {
+      cache.put(req, res.clone());
+      if (fresh) fresh(res.clone());
+    }
     return res;
   } catch (err) {
     const hit = await cache.match(req, { ignoreSearch: true });
@@ -47,12 +56,40 @@ async function dropOldBuild(v) {
   }
 }
 
+// The page as fetched from the network names this build's assets: drop the others (old builds' hashed files),
+// keeping too whatever a kept script or style names (a split chunk is named in the script that loads it).
+const ASSET_NAME = /[\w.-]+\.(?:js|css|woff2?|ttf|png|svg|webp|jpg)\b/g;
+async function dropOldAssets(html) {
+  const cache = await caches.open(SHELL);
+  const assets = (await cache.keys()).filter((r) => new URL(r.url).pathname.startsWith('/assets/'));
+  const base = (r) => new URL(r.url).pathname.slice('/assets/'.length);
+  const keep = new Set(html.match(ASSET_NAME) || []);
+  const read = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const r of assets) {
+      const name = base(r);
+      if (!keep.has(name) || !/\.(?:js|css)$/.test(name) || read.has(name)) continue;
+      read.add(name);
+      const hit = await cache.match(r);
+      for (const n of (hit ? await hit.text() : '').match(ASSET_NAME) || []) if (!keep.has(n)) { keep.add(n); grew = true; }
+    }
+  }
+  await Promise.all(assets.filter((r) => !keep.has(base(r))).map((r) => cache.delete(r)));
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (req.mode === 'navigate') { e.respondWith(networkFirst(new Request('/'), SHELL)); return; }
+  if (req.mode === 'navigate') {
+    let fresh;
+    const got = new Promise((r) => { fresh = r; });
+    e.respondWith(networkFirst(new Request('/'), SHELL, fresh).finally(() => fresh(null)));
+    e.waitUntil(got.then((res) => res && res.text().then(dropOldAssets)));
+    return;
+  }
   if (url.pathname.startsWith('/assets/')) { e.respondWith(cacheFirst(req, SHELL)); return; }
   if (url.pathname === '/data/toc.json') { e.respondWith(networkFirst(req, DATA)); return; }
   if (url.pathname.startsWith('/data/')) {

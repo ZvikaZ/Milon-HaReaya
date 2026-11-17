@@ -737,6 +737,12 @@ class Builder:
                     for v in variants(tok):
                         if not (fc and v in stop):
                             add(v, k, 0.5 * f)
+                        # the spelling behind a prefix letter too: הרושם under ~רשמ, so "רשם" finds it (until Nov
+                        # 2026 only the word as written had its skeleton, ~הרשמ: "רשם" missed 28 of the 72 entries
+                        # of רושם, site/test/search.test.ts)
+                        skv = skeleton(v)
+                        if skv:
+                            add("~" + skv, k, 0.2 * f)
                     sk = skeleton(tok)
                     if sk:
                         add("~" + sk, k, 0.4 * f)

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { FULL_DATA, SPEC_DATA, hasFull, net } from './setup';
 
 type HeadRow = [string, string, number, number];
@@ -47,7 +47,8 @@ async function engine(root: string) {
 const ids = (hits: { idx: number }[]) => new Set(hits.map((h) => h.idx));
 const shardsFetched = () => net.log.filter((u) => /\/search\/[0-9a-f]+\.json/.test(u)).length;
 
-function suite(name: string, root: string, nHeads: number, nTerms: number) {
+// maxKB: the bytes of shards a one- and a two-word query may fetch (today's + about 25%)
+function suite(name: string, root: string, nHeads: number, nTerms: number, maxKB: [number, number]) {
   describe('search: ' + name + ' (seed ' + SEED + ')', () => {
     const B = book(root);
     const keys = sample([...B.idxOfKey.keys()], nHeads, SEED);
@@ -164,22 +165,87 @@ function suite(name: string, root: string, nHeads: number, nTerms: number) {
       }
     });
 
-    it('fetches few shards per word (deterministic cost)', async () => {
+    it('a word only in a source is found', async () => {
       const S = await engine(root);
-      let worst = 0;
-      for (const [t] of bodyTerms) {
-        const before = shardsFetched();
-        await S.searchText(t);
-        worst = Math.max(worst, shardsFetched() - before);
+      const srcOnly = sample([...B.terms.entries()].filter(([t, ps]) =>
+        t[0] !== '~' && t.length >= 3 && !B.stop.includes(t) && ps.length <= 60 && ps.every((p) => p[1] === 3)), 15, SEED + 5);
+      expect(srcOnly.length).toBeGreaterThan(0);
+      for (const [t, ps] of srcOnly) {
+        const got = ids((await S.searchText(t, 100000)).hits);
+        expect(ps.every((p) => got.has(p[0])), t).toBe(true);
       }
-      console.log('  ' + name + ': at most ' + worst + ' shard files fetched for a one-word query');
-      expect(worst).toBeLessThanOrEqual(5);
+    });
+
+    it('the other ו/י spelling of a word of the text finds it, both ways', async () => {
+      const S = await engine(root);
+      const bad: string[] = [];
+      // a word with ו/י inside, asked without them; a word without, asked with a ו after its first letter
+      const withVY = sample(body.filter(([t]) => /[וי]/.test(t.slice(1)) && !/^[וי]/.test(t)
+        && t.replace(/[וי]/g, '').length >= 2), 25, SEED + 6);
+      const without = sample(body.filter(([t]) => !/[וי]/.test(t) && t.length >= 3), 25, SEED + 7);
+      for (const [t, ps] of withVY) {
+        const q = t.replace(/[וי]/g, '');
+        const got = ids((await S.searchText(q, 100000)).hits);
+        const missed = ps.filter((p) => !got.has(p[0])).length;
+        if (missed) bad.push(t + ' as ' + q + ': ' + missed + ' of ' + ps.length);
+      }
+      for (const [t, ps] of without) {
+        const q = t[0] + 'ו' + t.slice(1);
+        const got = ids((await S.searchText(q, 100000)).hits);
+        const missed = ps.filter((p) => !got.has(p[0])).length;
+        if (missed) bad.push(t + ' as ' + q + ': ' + missed + ' of ' + ps.length);
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it('a short prefix that begins hundreds of words still gives results, the walk capped', async () => {
+      const S = await engine(root);
+      const count = new Map<string, number>();
+      for (const t of B.terms.keys()) if (t[0] !== '~' && t.length >= 3) count.set(t.slice(0, 3), (count.get(t.slice(0, 3)) || 0) + 1);
+      const wide = [...count].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      for (const [p, n] of wide) {
+        const t0 = performance.now();
+        const r = await S.searchText(p);
+        console.log('  ' + name + ': "' + p + '" begins ' + n + ' words: ' + r.total + ' entries, '
+          + Math.round(performance.now() - t0) + ' ms');
+        expect(r.total, p).toBeGreaterThan(0);
+      }
+      const two = [...new Set([...B.idxOfKey.keys()].map((k) => k.slice(0, 2)))].slice(0, 10);
+      for (const p of two) expect(S.suggest(p).length, p).toBeGreaterThan(0);
+    });
+
+    // Search cost, deterministic: the shard files and bytes a query fetches on a fresh page (nothing cached)
+    it('a query fetches few shard files', async () => {
+      const size = (u: string) => fs.statSync(path.join(root, u.replace(/^\/data\//, '').replace(/\?.*/, ''))).size;
+      const cost = async (q: string) => {
+        vi.resetModules();
+        const S = await engine(root);
+        const from = net.log.length;
+        await S.searchText(q);
+        const got = net.log.slice(from).filter((u) => /\/search\/[0-9a-f]+\.json/.test(u));
+        return { files: got.length, bytes: got.reduce((s, u) => s + size(u), 0) };
+      };
+      const worst = (cs: { files: number; bytes: number }[]) =>
+        ({ files: Math.max(...cs.map((c) => c.files)), bytes: Math.max(...cs.map((c) => c.bytes)) });
+      const one: { files: number; bytes: number }[] = [];
+      for (const [t] of bodyTerms) one.push(await cost(t));
+      const pairs = sample(bodyTerms, 20, SEED + 8);
+      const two: { files: number; bytes: number }[] = [];
+      for (let i = 0; i + 1 < pairs.length; i += 2) two.push(await cost(pairs[i][0] + ' ' + pairs[i + 1][0]));
+      const w1 = worst(one), w2 = worst(two);
+      console.log('  ' + name + ': one word at most ' + w1.files + ' shards, ' + Math.round(w1.bytes / 1024) + ' KB; two words at most '
+        + w2.files + ' shards, ' + Math.round(w2.bytes / 1024) + ' KB');
+      // today (17/11/2026), spec / full book: one word 4 / 3 shards, 10 / 475 KB; two words 6 / 5 shards, 15 / 520 KB
+      expect(w1.files).toBeLessThanOrEqual(5);
+      expect(w2.files).toBeLessThanOrEqual(8);
+      expect(w1.bytes).toBeLessThanOrEqual(maxKB[0] * 1024);
+      expect(w2.bytes).toBeLessThanOrEqual(maxKB[1] * 1024);
     });
   });
 }
 
-suite('the spec book', SPEC_DATA, 1000, 60);
-if (hasFull) suite('the full book', FULL_DATA, 300, 80);
+suite('the spec book', SPEC_DATA, 1000, 60, [16, 24]);
+if (hasFull) suite('the full book', FULL_DATA, 300, 80, [600, 650]);
 
 // A book of six entries holding one word in known places: the ranking rule alone, without the real book's prefix
 // expansions (on the real book nearly every word's results also come through its expansions).

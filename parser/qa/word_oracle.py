@@ -8,8 +8,9 @@ reports where the PDF rendering departs from the Word formatting.
 
 Pass/fail (Nov 2026: the Rav's answers settled the departures, "as in Word" for 11pt bold, 8pt bold and 7pt):
 exit code 1 on any phrase whose look differs from Word's beyond the deliberate rules below (expected(): Miriam a
-step up; רצי"ה headwords 10B -> 11B; Word's odd sizes and other fonts as body text) and ACCEPTED. With
---footnotes: the footnotes' weight.
+step up; רצי"ה headwords 10B -> 11B; Word's odd sizes and other fonts as body text; RULES, from the Rav's answers
+of 17/11/2026: a 10B sub-heading after a רצי"ה headword -> 9B, a Stam letter of its own at 11pt) and ACCEPTED.
+With --footnotes: the footnotes' weight.
 
 Word side: for Hebrew, Word uses the complex-script properties (szCs, bCs, rFonts/@cs), resolved
 run -> character style chain -> paragraph style chain -> document defaults.
@@ -44,6 +45,7 @@ class Tok:
     size: float
     bold: bool
     where: object = None  # docx paragraph index, or pdf (page, bbox)
+    rule: str = ""        # Word side: a deliberate departure from Word's look (RULES)
 
     @property
     def key(self) -> Tuple[str, float, bool]:
@@ -65,12 +67,65 @@ def word_tokens(docx_path: str, percent: int) -> List[Tok]:
         chars = [(c, run) for run in p.runs for c in run.text if c == "־" or not NIKUD.fullmatch(c)]
         text = "".join(c for c, _ in chars)
         fmt = {}
-        for m in WORD.finditer(text):
-            run = chars[m.start()][1]
+        for _, run in chars:
             if id(run) not in fmt:
                 fmt[id(run)] = res.format(run, p)
-            font, size, bold = fmt[id(run)]
-            out.append(Tok(m.group(), font, size, bold, idx))
+        looks = [fmt[id(run)] for _, run in chars]
+        rules = char_rules(text, looks)
+        for m in WORD.finditer(text):
+            font, size, bold = looks[m.start()]
+            out.append(Tok(m.group(), font, size, bold, idx, rules[m.start()]))
+    return out
+
+
+# Departures from Word's look the Rav asked for, by context (Word side: char_rules marks the characters)
+RULES = {
+    # his answer 14 (17/11/2026, option C): Word's 10pt bold between a headword and 9pt text, with a 9pt dash on
+    # either side ("אורות" - (עניינו של ספר אורות) - ...), prints 9pt bold; after a 10pt dash, or with a 10pt dash
+    # after it ("אור וכלים - אור - ..."), it stays 10pt bold
+    "subheading": ("Times", 9.0, True),
+    # his answer 16 (17/11/2026, option C): a Stam letter of its own, "(ם)", prints in Stam at 11pt
+    "stam-letter": ("Stam", 11.0, False),
+}
+LETTER = re.compile(r"[א-תA-Za-z0-9]")
+
+
+def char_rules(text: str, looks: List[Tuple[str, float, bool]]) -> List[str]:
+    """For each character of a paragraph, the RULES entry that sets its look ("" for none)."""
+    out = [""] * len(text)
+    n = len(text)
+    # a Stam letter of its own: no letter right before or after it
+    for i, c in enumerate(text):
+        if "Stam" in looks[i][0] and LETTER.match(c) and not (i > 0 and LETTER.match(text[i - 1])) \
+                and not (i + 1 < n and (LETTER.match(text[i + 1]) or text[i + 1] in "\"'״׳")):
+            out[i] = "stam-letter"
+    def dash9(lo, hi):  # a 9pt regular dash among text[lo:hi]
+        return any(text[k] == "-" and looks[k][1] == 9 and not looks[k][2] for k in range(lo, hi))
+
+    # the sub-heading: on each line, a headword (bold, 10pt or more), a 9pt dash, a 10pt bold phrase, a 9pt dash
+    start = 0
+    while start < n:
+        end = text.find("\n", start)
+        end = n if end < 0 else end
+        i = start
+        while i < end and not LETTER.match(text[i]):
+            i += 1
+        if i < end and looks[i][2] and looks[i][1] >= 10:
+            while i < end and (not LETTER.match(text[i]) or (looks[i][2] and looks[i][1] >= 10)) and text[i] != "-":
+                i += 1
+            gap = i
+            while i < end and not LETTER.match(text[i]):
+                i += 1
+            if dash9(gap, i) and i < end and looks[i][2] and looks[i][1] == 10:
+                phrase = last = i
+                while i < end and (not LETTER.match(text[i]) or looks[i][2] and looks[i][1] == 10):
+                    if LETTER.match(text[i]):
+                        last = i
+                    i += 1
+                if dash9(last + 1, i):
+                    for k in range(phrase, last + 1):
+                        out[k] = "subheading"
+        start = end + 1
     return out
 
 
@@ -175,7 +230,10 @@ MIRIAM_UP = {7.0: 8.0, 8.0: 9.0, 9.0: 11.0}  # the תלמידים (Miriam) mater
 
 
 def expected(w: Tok) -> Tuple[str, float, bool]:
-    """How a Word run should look in the PDF: Times keeps its size and weight; Miriam goes one step up."""
+    """How a Word run should look in the PDF: Times keeps its size and weight; Miriam goes one step up; the
+    Rav's RULES."""
+    if w.rule:
+        return RULES[w.rule]
     if w.font == "Miriam":
         return ("Miriam", MIRIAM_UP.get(w.size, w.size + 1), w.bold)
     return ("Times", w.size, w.bold)
@@ -212,12 +270,10 @@ def expected_size(font, size):
 
 
 # phrases (their words, as listed) checked and accepted although their look differs from Word's -> why
-Q7 = "a source at its text's size in this DOCX; the Rav fixed it in Word (answer 7, 16/11/2026): goes with his new DOCX"
-MIRIAM9 = ("one Miriam 9pt phrase in 8pt תלמידים text, a Word slip, printed like the text around it (formats.csv); "
+MIRIAM9 =("one Miriam 9pt phrase in 8pt תלמידים text, a Word slip, printed like the text around it (formats.csv); "
            "for the Rav's list of Word fixes")
-T10 = ("Times", 10.0, False)
 ACCEPTED = {  # (the phrase's words, Word's look of them) -> why
-    ("מ ש שיט", T10): Q7, ("פנק ד רכ", T10): Q7, ("ע ר א סו", T10): Q7, ("פנק א תקטז תקיז", T10): Q7,
+    # (until 17/11/2026 also the 4 sources at their text's size that the Rav fixed in Word, his answer 7)
     ("דבר ד", ("Miriam", 9.0, False)): MIRIAM9,
 }
 NEAR = 12  # words: how far another occurrence of a word may be for the aligner to have taken it instead
@@ -245,8 +301,9 @@ def word_key(w: Tok) -> Tuple[str, float, bool]:
 def departs(w: Tok, p: Tok) -> bool:
     """Whether the PDF word p departs from how the Word word w should print."""
     if "Stam" in w.font:
-        # a letter Word sets in Stam (section אותיות) prints in Stam, at \stamletter's size whatever Word's
-        return "Stam" not in p.font
+        # a letter Word sets in Stam (section אותיות) prints in Stam: a headword's first letter at \stamletter's
+        # size whatever Word's, a letter of its own at 11pt (RULES)
+        return "Stam" not in p.font or (w.rule == "stam-letter" and abs(p.size - RULES[w.rule][1]) > .5)
     if w.font not in ("Miriam",) and w.size in IGNORE_WORD_SIZES and w.bold in IGNORE_WORD_SIZES[w.size]:
         return False
     if w.font not in ("Times New Roman", "Miriam", "?"):

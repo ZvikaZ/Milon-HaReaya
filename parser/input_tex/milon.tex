@@ -403,6 +403,9 @@
 % in a group: the old \mystamsize\hebrewfontstam{#1}\hebrewfont left the rest of the paragraph at 14pt, so
 % the spaces between its parts (outside \ערך, \הגדרה...) were 14pt spaces and its leading 14pt's
 \newcommand{\stamletter}[1]{{\mystamsize\hebrewfontstam #1}}
+% a Stam letter of its own in section אותיות, the final letter in brackets after its headword ("מ״ם סתומה - (ם)"):
+% 11pt, the headword's size (the Rav's answer 16, 17/11/2026: "11, כגודל הכותרת"; it was \stamletter's 14pt)
+\newcommand{\stamletterinline}[1]{{\mylarge\hebrewfontstam #1}}
 
 
 %\newcommand{\תקלה}[1]{\הגדרה{#1}}
@@ -412,6 +415,9 @@
 \AddToHook{env/multicols/begin}{\mynormalsize}
 
 \begin{document}
+% one space after a period, as after any word: as in Word (the Rav's answer 13, 17/11/2026). Until then TeX's
+% English custom made it wider (1.5 times a word space on average)
+\frenchspacing
 \begin{multicols}{2}
 
 \include{content}

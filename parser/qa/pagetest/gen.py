@@ -22,6 +22,9 @@ import os
 import random
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src"))
+import widowmarks  # noqa: E402
+
 WORDS = ("… … … … … … … … … … … … … … … "
          "… … … … … … … … … … … … … … … … "
          "העליון הכחות הנפשיים התחתון שבגוף הגופניים השפלים שמורה אמנם היחש החזק והקדושה להתאחד ולהתקרב "
@@ -94,11 +97,14 @@ class Doc:
 
     # ------------------------------------------------------------------ entries
     def entry(self, lines=None, items=None, fns=None, gap=True, label="", fnmode="lines", short=False,
-              per_line_tokens=1):
+              per_line_tokens=1, last_nw=None):
         """One entry = one paragraph.
         lines: exact number of lines (lines mode); items: free mode, number of words+tokens.
         fns: {token_index: [size, ...]} footnotes glued after the token with that index (0 = headword token,
              -1 = the last token, the one in the source); several sizes = adjacent marks.
+        last_nw: lines mode, the words before the last line's token (2 by default): the line then has
+             last_nw + 2 words, as widowmarks counts them (the token printed glued to the source's "[", and the
+             source's second).
         """
         fns = dict(fns or {})
         pool = SHORT if short else MID
@@ -108,6 +114,8 @@ class Doc:
                 seg = []
                 if per_line_tokens == 1:
                     nw = 2 if i == 0 or i == lines - 1 else 3
+                    if i == lines - 1 and last_nw is not None and lines > 1:
+                        nw = last_nw
                     seg += [("w", self.word(pool)) for _ in range(nw)]
                     seg.append(("t", None))
                 else:
@@ -207,7 +215,8 @@ class Doc:
         d = os.path.join(outdir, self.name)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "content.tex"), "w", encoding="utf-8", newline="\n") as f:
-            f.write("\n\n".join(self.tex) + "\n")
+            # with texer's marks for the widow rule (src/widowmarks.py), as the book's content.tex
+            f.write(widowmarks.mark_all("\n\n".join(self.tex) + "\n"))
         man = dict(name=self.name, paras=self.paras, footnotes=self.footnotes, headings=self.headings,
                    notes=self.notes)
         with open(os.path.join(d, "manifest.json"), "w", encoding="utf-8") as f:
@@ -276,6 +285,50 @@ def sc_club(d):
             d.entry(lines=1, gap=False, label=f"three-v{v}")
         for i in range(50):
             d.entry(lines=3, gap=v % 3 == 0, fns={0: [1]} if i % 4 == 3 else None, label=f"three-v{v}")
+
+
+def sc_widow(d):
+    d.notes.append("the widow rule (the Rav, question 12): a paragraph's last line may open the left column, when "
+                   "it has four words or more (a source's words counted), never the right column or a page. One-line "
+                   "entries adding up to v lines, then a 4-line entry whose last line has w = 3, 4, 5 words, then more "
+                   "entries: its last line walks through the foot of the right column (v = 30..48: a heading page, "
+                   "and a full page after \\newpage) and of the left one (v = 70..92, a full page); every other "
+                   "variant with a 2-line footnote on its first line; the whole sweep twice, the second shifted by a "
+                   "page (both kinds of page)")
+    for shift in (0, 1):
+        if shift:
+            d.title()
+            d.entry(lines=2, label="shift")
+        for w in (3, 4, 5):
+            for full, vs in ((False, range(30, 41)), (True, range(36, 49)), (True, range(78, 93))):
+                for v in vs:
+                    lab = f"s{shift}w{w}{'F' if full else 'H'}v{v}"
+                    d.title()
+                    if full:
+                        d.entry(lines=2, label=lab)
+                        d.newpage()
+                    for _ in range(v):
+                        d.entry(lines=1, gap=False, label=lab)
+                    d.entry(lines=4, gap=False, last_nw=w - 2, fns={0: [2]} if v % 2 else None,
+                            label=f"{lab}-probe")
+                    for n in TRAIL[:6]:
+                        d.entry(lines=n, gap=False, label=lab)
+    d.notes.append("then sections that end on their page (the next \\mylettertitle: columns balanced at their "
+                   "natural height, the right one the longer - the pages of question 12): k = 0..5 one-line entries "
+                   "and m = 6, 7, 8 three-line entries whose last line has w = 3, 4, 5 words, so that the middle of "
+                   "the section falls on every line of a three-line entry; a widow of w >= 4 evens the columns, "
+                   "one of 3 words may not")
+    for w in (3, 4, 5):
+        for k in range(6):
+            for m in (6, 7, 8):
+                lab = f"end-w{w}k{k}m{m}"
+                d.title()
+                for _ in range(k):
+                    d.entry(lines=1, gap=False, label=lab)
+                for _ in range(m):
+                    d.entry(lines=3, gap=False, last_nw=w - 2, label=lab)
+    d.title()
+    d.entry(lines=2, label="end")
 
 
 def make_gap(sizes):
@@ -623,6 +676,8 @@ SCENARIOS.update({
     "gapfine": (sc_gapfine, 94),
     "longend": (sc_longend, 95),
     "splitlines": (sc_splitlines, 96),
+    # the Rav's answers of 17/11/2026 (question 12)
+    "widow": (sc_widow, 97),
 })
 for s in range(1, 6):
     SCENARIOS[f"random{s}"] = (make_random(s), 1000 + s)

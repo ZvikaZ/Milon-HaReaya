@@ -62,6 +62,48 @@ def make_sub_subject(subj):
         return subj
 
 
+LETTERED = re.compile(r"[א-תA-Za-z0-9]")
+
+
+def small_subheading(para):
+    """A 10pt bold phrase between a headword and 9pt text, with a 9pt dash on either side of it (in Word the dashes
+    belong to the entry's 9pt text: "אורות" - "(עניינו של ספר אורות)" - שלמות...; "יעקב - מדתו של יעקב - מזג..."),
+    prints 9pt bold, the text's size: the Rav's answer to question 14 (17/11/2026, option C, "תת־כותרת שאחרי
+    כותרת הערך"). A 10pt bold phrase followed by a 10pt dash is a sub-headword, defined like the ones later in
+    the entry ("אור וכלים - אור - משמעות... כלים - הגילויים"; his answer to the same question: 10pt bold, as in
+    Word), and so is one after a 10pt dash. Until Nov 2026 every 10pt bold printed 10pt bold (his answer 6 of
+    16/11/2026). Its own type, lead_sub-subject_small, or fake_lead_sub-subject_small for a fake one (\\צמשנה;
+    the website shows them as in Word, sub-subject_normal and fake_sub-subject_normal). In place."""
+    def dash9(item):
+        return item[0] == "definition_small" and item[1].strip().startswith("-")
+
+    def aside(item):  # footnotes and spaces, on the same line
+        return item[0] != "new_line" and (item[0] in ("footnote", "footnote_recurrence") or not item[1].strip())
+
+    for i, (type, text) in enumerate(para):
+        # (a footnote mark on the headword makes the phrase a fake sub-headword, step 3: "ירושלים מקודשת מכל
+        # ארץ־ישראל°¹ - ירושלים מקודשת מכל ומתוך כל ארץ־ישראל - ..."; it stays fake, for the website)
+        if type not in ("sub-subject_normal", "fake_sub-subject_normal"):
+            continue
+        # before it: a 9pt dash, then the line's headword
+        j = i - 1
+        while j >= 0 and aside(para[j]):
+            j -= 1
+        if not (j >= 1 and dash9(para[j]) and not LETTERED.search(para[j][1])):
+            continue
+        j -= 1
+        while j >= 0 and aside(para[j]):
+            j -= 1
+        if not (j >= 0 and para[j][0] in ("subject_normal", "subject_small")):
+            continue
+        # after it: a 9pt dash
+        k = i + 1
+        while k < len(para) and aside(para[k]):
+            k += 1
+        if k < len(para) and dash9(para[k]):
+            para[i] = ("fake_lead_sub-subject_small" if type.startswith("fake") else "lead_sub-subject_small", text)
+
+
 def analyze_and_fix(para, brackets=None, where=""):
     # unite splitted adjacent similar types
     prev_type, prev_text = None, ""
@@ -165,6 +207,8 @@ def analyze_and_fix(para, brackets=None, where=""):
                 new_para.append((new_type, text))
         else:
             new_para.append((type, text))
+
+    small_subheading(new_para)
 
     # fix missing 'source's
     para = new_para

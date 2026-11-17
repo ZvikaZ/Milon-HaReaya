@@ -40,7 +40,10 @@ def upload(collection, docs):
 # types the print has (Nov 2026: 8pt bold and 7pt as in Word, the Rav's answers) and the website doesn't know: the
 # site gets the type it showed them as before
 WEB_TYPE = {"sub-subject_tiny": "sub-subject_small", "fake_sub-subject_tiny": "fake_sub-subject_small",
-            "source_tiny": "source_small", "stam_letter": "fake_sub-subject_normal"}
+            "source_tiny": "source_small", "stam_letter": "fake_sub-subject_normal",
+            # the 10pt bold sub-heading after a רצי"ה headword prints 9pt bold (the Rav's answer 14, 17/11/2026);
+            # the website shows it as in Word, as before
+            "lead_sub-subject_small": "sub-subject_normal", "fake_lead_sub-subject_small": "fake_sub-subject_normal"}
 
 
 def web_types(page):

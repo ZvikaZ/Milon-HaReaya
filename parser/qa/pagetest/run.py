@@ -2,7 +2,7 @@
 
     uv run python qa/pagetest/run.py [--lab input_tex] [--out lab/pagetest] [--only a,b] [--keep-going]
                                      [--no-ref] [--ref-template DIR] [--ref-from DIR] [--once]
-                                     [--mutate a|b|c|relax|widow|club|clubside|gap0|gapinf|giant|evenright|
+                                     [--mutate a|b|c|relax|widow|widow4|club|clubside|gap0|gapinf|giant|evenright|
                                                giantcols|under|underlast|giantfirst|lfound|endrest|
                                                lines|rest1|first3|oddcut]
                                      [--jobs 4] [--timeout 300] [--check-only]
@@ -21,10 +21,12 @@ skips P8, --ref-from takes the reference builds of an earlier run: DIR/<name>/re
   b      \\milonbandmin=27pt -> 5pt
   c      swap the two columns in the re-contribution of round A
   relax  the template's \\milonleading without its final \\relax (the space-eating bug)
-  widow  the template without \\setnowidow (proves that P7 can fail)
   the Rav's answers of 16/11/2026: club (no club rule: P9), clubside (the rule on right-hand pages: P9),
   gap0 / gapinf (\\milonsplitgap 0pt / 1000pt: P10), giant (no text atop a page that carries a long
   footnote's rest: P11), evenright (the right column not stretched where gbal = 1: P3)
+  and of 17/11/2026: widow (a paragraph's last line alone wherever TeX cuts: P7), widow4 (atop the left
+  column with fewer than four words: P7). Until Nov 2026 widow took \\setnowidow out of the template; the
+  package now sets the body's \\widowpenalties itself (\\ifmilonleftwidow)
 Exit code 1 if any property fails. Without --keep-going it stops after the first scenario that fails.
 """
 import hashlib
@@ -98,7 +100,9 @@ def ref_template(lab, dest):
     dest.mkdir(parents=True, exist_ok=True)
     tex = (lab / "milon.tex").read_text(encoding="utf-8")
     assert tex.count("\\usepackage{milonpage}") == 1, "the template must load milonpage exactly once"
-    tex = tex.replace("\\usepackage{milonpage}", "\\newcommand\\milonfootnote[1]{#1}  % (P8 reference: no milonpage)")
+    # (\milonw: texer's marks for the widow rule do nothing there, so P8 also shows they change no line)
+    tex = tex.replace("\\usepackage{milonpage}", "\\newcommand\\milonfootnote[1]{#1}\\newcommand\\milonw[1]{}"
+                                                 "  % (P8 reference: no milonpage)")
     with open(dest / "milon.tex", "w", encoding="utf-8", newline="\n") as f:
         f.write(tex)
     shutil.copy(lab / "polythumbs.sty", dest / "polythumbs.sty")
@@ -128,8 +132,11 @@ def mutate(lab, kind, m):
                    "    \\unvbox\\milon@Rgood\n  \\fi\n")
     elif kind == "relax":
         tex = swap(tex, "minus 0.1pt\\relax}", "minus 0.1pt}")
-    elif kind == "widow":
-        tex = swap(tex, "\n\\setnowidow\n", "\n% \\setnowidow\n")
+    elif kind == "widow":  # question 12: a paragraph's last line alone wherever TeX cuts (atop either column, a page)
+        sty = swap(sty, "\\ifnum\\lastpenalty<\\count@ \\global\\milon@widowtrue \\else",
+                   "\\ifnum\\lastpenalty<\\count@ \\else")
+    elif kind == "widow4":  # question 12 without its four words: any last line atop the left column
+        sty = swap(sty, "    \\else\\ifx\\milon@wR\\milon@wzero\n", "    \\else\\iftrue\n")
     # the Rav's answers of 16/11/2026
     elif kind == "club":  # question 5: no club rule
         sty = swap(sty, "\\ifodd\\c@page \\milon@leftpagetrue", "\\iffalse \\milon@leftpagetrue")

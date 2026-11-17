@@ -1466,3 +1466,57 @@ subject_small:"מטטרון שר הפָּנים".
  new_line:
 .
  
+---------------
+subject_normal:"אורות" .
+ definition_small:- .
+ lead_sub-subject_small:(עניינו של ספר אורות) .
+ definition_small:- שלמות גילוי אמתת קדושת עצמיותם של ישראל וערכם האלהי העליון הנצחי.
+ source_small: [א' קפז]..
+ ---------------
+subject_normal:אור וכלים .
+ definition_small:- .
+ sub-subject_normal:אור.
+ definition_normal: - .
+ definition_small:משמעות עמוקה, תוכן .
+ definition_small:רוחני°.
+ definition_small:. .
+ fake_sub-subject_normal:כלים .
+ definition_normal:- .
+ definition_small:הגילויים של האור .
+ source_small:[פנק' א תרלז (שי' 6, 25)]..
+ new_line:
+.
+ new_line:
+.
+ subject_normal:אור .
+ definition_normal:- .
+ sub-subject_normal:(לעומת חיים°) .
+ definition_normal:- .
+ definition_normal:דעה°.
+ definition_normal:, רוח־הבטה .
+ definition_small:.
+ source_normal:[עפ"י א' יא].
+ definition_small:. .
+ new_line:
+.
+ new_line:
+.
+ ---------------
+new_line:
+.
+ subject_normal:מ"ם סתומה .
+ definition_normal:- (.
+ stam_letter:ם.
+ definition_normal:) - הכח .
+ definition_normal:הסתום°.
+ definition_normal: שביסוד המאמר, שלילת ההכרה שביסוד הביטוי, תעלומתה של ההכרה, שהביטוי, .
+ definition_normal:המאמר־הפתוח°.
+ definition_normal:, הוא מיוסד עליה בצורתו המתגלה, "מי"ם סתומה, מאמר .
+ definition_normal:סתום"°.
+ definition_normal: .
+ definition_small:.
+ source_normal:[ר"מ כט].
+ definition_small:..
+ new_line:
+.
+ 

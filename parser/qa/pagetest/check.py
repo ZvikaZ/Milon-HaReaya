@@ -61,6 +61,25 @@ FOOT_STRUT = 8.4  # the height of a footnote's first line, at least (\myfootnote
 FOOT_DP = 3.6  # ... and the depth of its last line (.3 of 12pt)
 ROOM_TOL = 0.5  # pt: a short page's white that would still hold its next line (P10, check_room)
 PT = 72.27 / 72  # TeX points in a PDF point
+WIDOW_WORDS = 4  # question 12 (17/11/2026): a paragraph's last line may open the left column with this many words
+WORD_GAP = 1.2  # pt: characters further apart than this are in two words (a space is 1.7pt at the least)
+WORD_RE = re.compile(r"[א-תA-Za-z0-9]")
+
+
+def line_words(line):
+    """The words of a printed line (marks aside): runs of characters parted by a space's width, holding a
+    letter or a digit (a lone dash is not a word), as src/widowmarks.py counts them."""
+    cs = sorted((c for c in line.chars if not c.c.isspace()), key=lambda c: c.x0)
+    words, cur, x1 = [], "", None
+    for c in cs:
+        if x1 is not None and c.x0 - x1 > WORD_GAP:
+            words.append(cur)
+            cur = ""
+        cur += c.c
+        x1 = c.x1 if x1 is None or c.x0 - x1 > WORD_GAP else max(x1, c.x1)
+    if cur:
+        words.append(cur)
+    return sum(1 for w in words if WORD_RE.search(w))
 # milon.lay nosplit: why a footnote that left more than two lines of white could not go on to the next page
 NOSPLIT_WHY = {1: "no room for the footnote's first two lines under the columns, or less than its last two lines "
                   "would go on",
@@ -69,12 +88,14 @@ NOSPLIT_WHY = {1: "no room for the footnote's first two lines under the columns,
                4: "the section ends with its lines (what follows would put its footnotes before the rest)",
                5: "the lines that would fill the page bring more footnotes than one split can hold",
                6: "it could be split under the line of its mark, but that line opens a paragraph and would stand "
-                  "alone at the foot of this left-hand page (the rule of question 5)"}
+                  "alone at the foot of this left-hand page (the rule of question 5), or its paragraph's last line "
+                  "would open the next page alone (question 12), or it would part a two-line paragraph"}
 PROPS = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11"]
 NAMES = {"P1": "footnote on its mark's page, once, in order", "P2": "no body line lost/duplicated/reordered",
          "P3": "columns end together; fixed page bottom; no overfull", "P4": "small adjustment; band 27..41pt",
          "P5": "no errors, no plan warnings, terminates", "P6": "deterministic milon.lay",
-         "P7": "no widow at a column top", "P8": "line identity with the committed template",
+         "P7": "no widow at a column top (but a 4-word one atop the left, Rav Q12)",
+         "P8": "line identity with the committed template",
          "P9": "no paragraph's first line alone at the foot of a left-hand page (Rav Q5)",
          "P10": "a long footnote splits only where keeping it whole leaves > 2 lines (Rav Q2)",
          "P11": "text atop every page of a footnote longer than a page (Rav Q3)"}
@@ -273,7 +294,9 @@ def check_p1_p2_p7(R, pages, man, limit, lay=()):
             R.fail("P1", "   " + m)
     R.note("P1", f"{len(man['footnotes'])} footnotes, {nbad} misplaced")
 
-    # ---------------- P7: widows (last line of a multi-line paragraph alone at the top of a column)
+    # ---------------- P7: widows (last line of a multi-line paragraph alone at the top of a column). The Rav's
+    # answer 12 (17/11/2026): it may open the left column, when it has four words or more (a source's counted);
+    # never the right column, nor a page.
     colstart = {}  # (page, seg, col) -> first line baseline
     for f in found:
         if f["area"] == "B":
@@ -281,7 +304,7 @@ def check_p1_p2_p7(R, pages, man, limit, lay=()):
             colstart[k] = min(colstart.get(k, 1e9), f["base"])
     order = sorted(colstart, key=lambda k: (k[0], k[1], k[2] != "R"))
     colidx = {k: i for i, k in enumerate(order)}
-    nwid = 0
+    nwid = nleft = 0
     for i, para in enumerate(man["paras"]):
         first, last = occ.get(para["tokens"][0]), occ.get(para["tokens"][-1])
         if not first or not last or len(first) != 1 or len(last) != 1:
@@ -291,11 +314,17 @@ def check_p1_p2_p7(R, pages, man, limit, lay=()):
         if ka == kb or ka not in colidx or kb not in colidx:
             continue
         if abs(b["base"] - colstart[kb]) < 1.0:
-            # the paragraph's last line opens column kb; is it the only line of the paragraph there?
+            # the paragraph's last line opens column kb
+            n = line_words(b["line"])
+            lab = (f"page {b['page']} column {b['col']}: last line of paragraph {para['tokens'][0]} ({para['label']},"
+                   f" {para['lines'] or '~'} lines, {n} words in it) starts the column")
+            if kb[2] == "L" and (kb[0], kb[1], "R") in colidx and n >= WIDOW_WORDS:
+                nleft += 1
+                continue
             nwid += 1
-            R.fail("P7", f"page {b['page']} column {b['col']}: widow - last line of paragraph {para['tokens'][0]}"
-                         f" ({para['label']}, {para['lines'] or '~'} lines) starts the column")
-    R.note("P7", f"{len(man['paras'])} paragraphs checked")
+            R.fail("P7", "widow - " + lab)
+    R.note("P7", f"{len(man['paras'])} paragraphs checked, {nleft} last lines of {WIDOW_WORDS} words or more "
+                 f"opening a left column (allowed)")
 
 
 def decompose(s, cands):
@@ -818,12 +847,16 @@ def check_fnl(R, pages, lay, d, synthetic=False):
     """Part of P10: a footnote goes on to the next page only with at least SPLIT_LINES of its lines on each
     page, and the package reads its lines right. From the PDF: a footnote opens at the line with its number
     (pdftext.label_of); lines above the first such line continue a footnote from the page before. From
-    milon.fnl (the package, when it makes each footnote): id, lines, fa (the room its first two lines take),
-    fb (the room from which less than its last two lines go on). Every footnote printed whole on one page is
-    compared with it: the same number of lines, and fb - fa = the distance from its second baseline to its
-    line before last (the page's footnotes are matched to the ids of milon.lay's first..last; a page where the
+    milon.fnl (the package, when it makes each footnote): id, lines, fa (the room the lines above its first cut
+    that leaves two lines take), fb (the room from which less than its last two lines go on), ka kb (the lines,
+    from its top, whose baselines fa and fb reach: 2 and lines-1 where TeX may cut below them; 0 0 when not
+    read or not cut; a fnl of 4 fields, before Nov 2026: 2 and lines-1). Every footnote printed whole on one
+    page is compared with it: the same number of lines, and fb - fa = the distance from its line ka's baseline
+    to its line kb's (the page's footnotes are matched to the ids of milon.lay's first..last; a page where the
     count differs is skipped). Until Nov 2026 the package cut by \\milonsplitmin (24pt) against the whole
-    height, which refused cuts that leave exactly two lines."""
+    height, which refused cuts that leave exactly two lines; and, until 17/11/2026, it took every gap between
+    a footnote's lines for a cut: TeX may not cut before a paragraph's last line in a footnote (nowidow), and a
+    footnote whose first paragraph has three lines went on with one line on its mark's page."""
     rows = page_rows(lay)
     feet = {}
     for p in pages:
@@ -852,8 +885,10 @@ def check_fnl(R, pages, lay, d, synthetic=False):
     got = {}
     for line in fnl.read_text(encoding="utf-8").splitlines():
         f = line.split()
-        if len(f) == 4:
-            got[int(f[0])] = (int(f[1]), float(f[2][:-2]), float(f[3][:-2]))
+        if len(f) in (4, 6):
+            n = int(f[1])
+            ka, kb = (int(f[4]), int(f[5])) if len(f) == 6 else (2, n - 1)
+            got[int(f[0])] = (n, float(f[2][:-2]), float(f[3][:-2]), ka, kb)
     guess = sum(1 for v in got.values() if v[0] == 0)
     if guess:
         # (a synthetic footnote holds nothing that could stop the reading; the book's may: noted)
@@ -879,15 +914,15 @@ def check_fnl(R, pages, lay, d, synthetic=False):
             whole[fid] = [ln.base for ln in lines]
             if fid not in got or got[fid][0] == 0:
                 continue
-            n, fa, fb = got[fid]
+            n, fa, fb, ka, kb = got[fid]
             n_cmp += 1
             if n != len(lines):
                 R.fail("P10", f"page {p.number}: footnote id {fid} has {len(lines)} lines, the package read {n}")
-            elif n >= 4:
-                printed = (lines[n - 2].base - lines[1].base) * 72.27 / 72
+            elif n >= 4 and ka:
+                printed = (lines[kb - 1].base - lines[ka - 1].base) * 72.27 / 72
                 if abs((fb - fa) - printed) > 0.1:
-                    R.fail("P10", f"page {p.number}: footnote id {fid}: the package puts its line before last "
-                                  f"{fb - fa:.2f}pt below its second, the PDF {printed:.2f}pt")
+                    R.fail("P10", f"page {p.number}: footnote id {fid}: the package puts its line {kb} "
+                                  f"{fb - fa:.2f}pt below its line {ka}, the PDF {printed:.2f}pt")
     R.note("P10", f"the lines of {n_cmp} whole footnotes compared with the package's reading"
                   + (f" ({n_skip} pages skipped: numbers not matched)" if n_skip else ""))
     # a footnote kept whole for want of room (nosplit 1/2, milon.lay rid room): the room must hold less than its
@@ -907,9 +942,13 @@ def check_fnl(R, pages, lay, d, synthetic=False):
             if n < 2 * SPLIT_LINES:
                 continue
             g = got.get(r["rid"])
-            ht1 = g[1] - (base[1] - base[0]) * PT if g and g[0] else FOOT_STRUT
-            lo = ht1 + (base[SPLIT_LINES - 1] - base[0]) * PT
-            hi = ht1 + (base[n - SPLIT_LINES] - base[0]) * PT
+            if g and g[0] and not g[3]:
+                continue  # the package read no cut that leaves two lines on each page (TeX may not cut there)
+            # (the lines TeX may cut below: as the package read them, else the second and the one before last)
+            ka, kb = (g[3], g[4]) if g and g[0] and g[3] else (SPLIT_LINES, n - SPLIT_LINES + 1)
+            ht1 = g[1] - (base[ka - 1] - base[0]) * PT if g and g[0] and g[3] else FOOT_STRUT
+            lo = ht1 + (base[ka - 1] - base[0]) * PT
+            hi = ht1 + (base[kb - 1] - base[0]) * PT
             if lo + 0.05 <= r["room"] < hi - 0.05:
                 R.fail("P10", f"page {p.number}: footnote id {r['rid']} ({n} lines) kept whole (nosplit "
                               f"{r['nosplit']}), but the room under the columns, {r['room']:.1f}pt, holds its first "

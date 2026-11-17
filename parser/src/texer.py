@@ -8,6 +8,7 @@ import subprocess
 import re
 
 import bidi
+import widowmarks
 from logger_config import get_logger
 
 logger = get_logger(__name__)
@@ -140,7 +141,10 @@ class LatexProcessor:
             return "הגדרה"
         elif type == "source_normal":
             return "מקור"
-        elif type == "sub-subject_small":
+        elif type in ("sub-subject_small", "lead_sub-subject_small", "fake_lead_sub-subject_small"):
+            # (fake_)lead_sub-subject_small: Word's 10pt bold between a רצי"ה headword and its text, 9pt bold (the Rav's
+            # answer 14, 17/11/2026; parse.small_subheading). (Its name must not hold "heading": texer and parse
+            # take every such type for a heading, and the phrase was lost)
             return "צמשנה"
         elif type in "fake_sub-subject_small":
             return "צהגדרהמודגשת"
@@ -153,9 +157,10 @@ class LatexProcessor:
         elif type == "source_tiny":
             return "צצמקור"  # 7pt, as in Word (the Rav's answer, 16/11/2026; was 8pt)
         elif type == "stam_letter":
-            # a letter Word sets in Stam on its own, in section אותיות: "(ם)" after מ"ם סתומה. In Stam like a
-            # headword's first letter (until Nov 2026 in Times, by its size and weight)
-            return "stamletter"
+            # a letter Word sets in Stam on its own, in section אותיות: "(ם)" after מ"ם סתומה. In Stam (until Nov
+            # 2026 in Times, by its size and weight), at 11pt, the headword's size (the Rav's answer 16,
+            # 17/11/2026; it was at \stamletter's 14pt, like a headword's first letter)
+            return "stamletterinline"
         elif type == "subject_light":
             return "תערך"
         elif type == "sub-subject_light":
@@ -512,6 +517,9 @@ class LatexProcessor:
         self.latex_data = self.latex_data.replace("'", "׳")
         self.latex_data = re.sub(r"־+", r"\\hebrewmakaf ", self.latex_data)
         self.latex_data = direction_commands(self.latex_data)
+        # every body paragraph's fourth word from the end, for milonpage's widow rule (the Rav's answer 12,
+        # 17/11/2026: a paragraph's last line may open the left column when it has four words or more)
+        self.latex_data = widowmarks.mark_all(self.latex_data)
 
         os.chdir("tex")
         with open("content.tex", "a", encoding="utf-8") as latex_file:

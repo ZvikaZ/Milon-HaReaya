@@ -77,6 +77,22 @@
 % lines in each column where the content allows (question 3: B, and his note on page 682: no column of a
 % single line). Counted by height (\topskip and a \baselineskip a line): right for a few lines.
 \newcount\milongiantlines  \milongiantlines=2
+% The last line of a paragraph alone at the top of the left column, where that helps the page: a full page
+% instead of a short one, less stretch, the right column the longer one. Only atop the left column (never
+% atop a page), and only a line of four words or more, a source's words counted (question 12 of 17/11/2026: D;
+% review/2026-11-17-rav-answers/answers.md). Until then the template's nowidow forbade it everywhere (a widow
+% cost 10000), and pages stayed short or ended with the left column the longer one. In the body such a cut
+% costs \milonwidowpenalty (TeX's \widowpenalties, set at the start of every multicols), so \vsplit takes it
+% only where the cut a line higher would stretch the column by that much more (TeX's badness: 1000 is about
+% 2.15 times the stretch the template gives, +0.43pt a line) or not fill it at all. Every cut is then
+% checked (\milon@rtest, \milon@clubtest): at the foot of the right column it stands when the line after it
+% has four words or more (texer marks the fourth word from a paragraph's end, \milonw), at the foot of a page
+% never; a cut that may not stand is moved a line up (or, with nothing above it, down to the paragraph's
+% end, as TeX cuts where it may not). A two-line paragraph is not parted (its one cut costs \clubpenalty
+% more: it is told from a widow by that). Footnotes keep the template's rule (\milon@fnwidow). False: no
+% widow anywhere, as before.
+\newif\ifmilonleftwidow  \milonleftwidowtrue
+\newcount\milonwidowpenalty  \milonwidowpenalty=1000
 
 % ---------------------------------------------------------------- registers
 \newmarks\milon@fnmarks
@@ -127,6 +143,21 @@
 \newdimen\milon@clubh
 \def\milon@clubcut{0}           % the last trial's left column ends with such a line (it could not be helped)
 \def\milon@clubkept{0}          % ... the kept cut's
+\newif\ifmilon@widow    % the last \vsplit cut right before the last line of a paragraph (\ifmilonleftwidow)
+\newif\ifmilon@twol     % ... between the two lines of a two-line paragraph
+\newif\ifmilon@wcut     % (\milon@noclub: the cut it moves is one of these two)
+\newif\ifmilon@bad      % the right column's cut may not stand (\milon@rtest)
+\newif\ifmilon@Rend     % the right column is the page's only one: its foot is the page's
+\newif\ifmilon@rgo
+\newcount\milon@wpen    % round A: a penalty from this on (below 10000) is a widow's (10000: none)
+\newbox\milon@Rfirst  \newbox\milon@Rrest  \newdimen\milon@rh
+\def\milon@wzero{0}
+% texer marks the paragraphs of the body: \milonw{1} before the fourth word from a paragraph's end (after its
+% first word when it has fewer words: its last line never stands alone), \milonw{0} after its last word. At a
+% cut before a paragraph's last line, the right column's last such mark is that paragraph's 1 when the line
+% has fewer than four words. (Not in a box, and only inside a paragraph: a mark is not a cut there.)
+\newmarks\milon@wmarks
+\def\milonw#1{\ifhmode\ifinner\else\marks\milon@wmarks{#1}\fi\fi}
 \newdimen\milon@gap             % S, X, C, D: the white beyond \milonbandnom if the footnote stays whole
 \def\milon@nosplit{0}           % >0: that white is more than \milonsplitgap, and no split was possible (why: lay)
 \newcount\milon@jlimit          % G: the last footnote the lines atop the page may hold
@@ -152,7 +183,16 @@
 \let\milon@insert\insert
 \newcommand\milonfootnote[1]{\begingroup\let\insert\milon@catchinsert#1\endgroup}
 \def\milon@catchinsert#1{\afterassignment\milon@catchstart\global\setbox\milon@fnbox\vbox}
-\def\milon@catchstart{\aftergroup\milon@catchdone}
+\def\milon@catchstart{\milon@fnwidow\aftergroup\milon@catchdone}
+% the template's widow rule for footnotes (\ifmilonleftwidow changes the body's): \widowpenalties as it was
+% where the multicols began -> \milon@fnwidow
+\def\milon@fnwidow{}
+\def\milon@savewidow{%
+  \edef\milon@fnwidow{\widowpenalties\the\widowpenalties\z@}%
+  \count@\z@
+  \@whilenum\count@<\widowpenalties\z@\do{%
+    \advance\count@\@ne \edef\milon@fnwidow{\milon@fnwidow\space\the\widowpenalties\count@}}%
+  \edef\milon@fnwidow{\milon@fnwidow\relax}}
 \def\milon@catchdone{%
   \global\advance\milon@fnid\@ne
   \expandafter\xdef\csname milon@fn@\the\milon@fnid\endcsname
@@ -165,64 +205,96 @@
   \marks\milon@fnmarks{\the\milon@fnid}}
 
 % A footnote goes on to the next page only with at least two of its lines on each page. Where it may be cut
-% is read off its lines when it is made: \milon@fa@<id> = the room its first two lines take (from its top to
-% their second baseline, as \vsplit measures them), \milon@fb@<id> = the room from which less than its last
-% two lines would go on (to the baseline of its line before last). It is cut in a room r only where
-% fa <= r < fb; a footnote of fewer than four lines never (fa = \maxdimen). Until Nov 2026 the test was
+% is read off its lines when it is made: \milon@fa@<id> = the room the lines above its first cut that leaves
+% two lines or more take (from its top to that line's baseline, as \vsplit measures them: its second line,
+% or its third where TeX may not cut below the second, and so on), \milon@fb@<id> = the room from which less
+% than its last two lines would go on (to the baseline of its line before last; of its last where TeX may not
+% cut below the line before last). It is cut in a room r only where fa <= r < fb; a footnote of fewer than
+% four lines never (fa = \maxdimen). TeX may not cut between two lines with a penalty of 10000 between them:
+% inside a footnote's paragraph, before its last line (the template's nowidow); until Nov 2026 the package
+% took every gap for a cut, and a footnote whose first paragraph has three lines went on to the next page
+% with one line on its mark's page (TeX cut below its first). Until Nov 2026, before that, the test was
 % \milonsplitmin (24pt) against its whole height, which refused cuts that leave exactly two lines (a page left
 % short against question 2). The lines are taken off a copy from the bottom up with \lastbox; where an item
 % cannot be taken off between them (a whatsit, say) the old test stays (fa = \milonsplitmin, fb its height
 % less \milonsplitmin; counted in \milon@fnguess, a warning at the end). \jobname.fnl lists every footnote:
-% id, lines (0 not counted), fa, fb - qa/pagetest checks them against the printed lines.
+% id, lines (0 not counted), fa, fb, and the numbers of the lines (from its top) fa and fb end with (0 0 not
+% counted, or a footnote not cut) - qa/pagetest checks them against the printed lines.
 \newcount\milon@ln  \newdimen\milon@lr  \newdimen\milon@la  \newdimen\milon@lb  \newdimen\milon@lnb
 \newdimen\milon@lh  \newif\ifmilon@lpast  \newif\ifmilon@lcounted  \newcount\milon@fnguess
+% (the cuts TeX may make, read on the way up: \ifmilon@lglue the item taken off last is glue, \ifmilon@lleg a
+% cut is allowed between the next line taken off and the one below it; \milon@lcA, \milon@lcB the baselines (as
+% \milon@la) of the two highest lines read so far with a cut allowed below them, \milon@lcAn, \milon@lcBn their
+% numbers from the bottom; \ifmilon@ltwo a cut allowed below the line before last)
+\newif\ifmilon@lglue  \newif\ifmilon@lleg  \newif\ifmilon@ltwo
+\newdimen\milon@lcA  \newdimen\milon@lcB  \newcount\milon@lcAn  \newcount\milon@lcBn
 \newdimen\milon@ftwo
 \newwrite\milon@fnl
 \immediate\openout\milon@fnl=\jobname.fnl
 \def\milon@fnlinesof{%
   \setbox\z@\vbox{\unvcopy\milon@fnbox
     \milon@ln\z@ \milon@lr\z@ \milon@la\z@ \milon@lb\z@ \milon@lnb\z@ \milon@lh\z@ \milon@lpastfalse
+    \milon@lgluefalse \milon@llegfalse \milon@ltwofalse
+    \milon@lcA\z@ \milon@lcB\z@ \milon@lcAn\z@ \milon@lcBn\z@
     \milon@fnlines@
     % all of it taken off: the top line's baseline is its own height below the top of the footnote
     \milon@lcountedfalse
     \dimen@\ht\milon@fnbox \advance\dimen@-\milon@la \advance\dimen@-\milon@lh
     \ifnum\milon@ln>\z@ \ifdim\dimen@<.01pt \ifdim\dimen@>-.01pt \milon@lcountedtrue \fi\fi\fi
+    \def\milon@kab{0 0}%
     \ifmilon@lcounted
-      \ifnum\milon@ln<4
+      % the highest cut below the first line (from the bottom: below the top line is no cut that leaves two
+      % lines above it), and two lines or more below it (its line three or more from the bottom)
+      \ifnum\milon@lcAn=\milon@ln \milon@lcA\milon@lcB \milon@lcAn\milon@lcBn \fi
+      \ifnum\milon@ln<4 \milon@lcAn\z@ \fi
+      \ifnum\milon@lcAn<\thr@@
         \milon@setfab{\the\maxdimen}{0pt}%
       \else
-        \milon@setfab{\the\dimexpr\ht\milon@fnbox-\milon@lb\relax}{\the\dimexpr\ht\milon@fnbox-\milon@lnb\relax}%
+        \ifmilon@ltwo
+          \milon@setfab{\the\dimexpr\ht\milon@fnbox-\milon@lcA\relax}{\the\dimexpr\ht\milon@fnbox-\milon@lnb\relax}%
+          \edef\milon@kab{\the\numexpr\milon@ln-\milon@lcAn+\@ne\relax\space\the\numexpr\milon@ln-\@ne\relax}%
+        \else
+          \milon@setfab{\the\dimexpr\ht\milon@fnbox-\milon@lcA\relax}{\the\ht\milon@fnbox}%
+          \edef\milon@kab{\the\numexpr\milon@ln-\milon@lcAn+\@ne\relax\space\the\milon@ln}%
+        \fi
       \fi
     \else
       \global\advance\milon@fnguess\@ne \milon@ln\z@
       \milon@setfab{\the\milonsplitmin}{\the\dimexpr\ht\milon@fnbox+\dp\milon@fnbox-\milonsplitmin+.01pt\relax}%
     \fi
     \immediate\write\milon@fnl{\the\milon@fnid\space\the\milon@ln\space
-      \csname milon@fa@\the\milon@fnid\endcsname\space\csname milon@fb@\the\milon@fnid\endcsname}}}
+      \csname milon@fa@\the\milon@fnid\endcsname\space\csname milon@fb@\the\milon@fnid\endcsname\space
+      \milon@kab}}}
 \def\milon@setfab#1#2{%
   \expandafter\xdef\csname milon@fa@\the\milon@fnid\endcsname{#1}%
   \expandafter\xdef\csname milon@fb@\the\milon@fnid\endcsname{#2}}
-% one item off the bottom: glue, kern, penalty, or a line (a recursion: no \loop)
+% one item off the bottom: glue, kern, penalty, or a line (a recursion: no \loop). TeX may cut at a penalty
+% below 10000, at glue right after a line (or another item that is not glue, kern or penalty), and at a kern
+% followed by glue.
 \def\milon@fnlines@{%
   \milon@gotrue
-  \ifnum\lastnodetype=11 \advance\milon@lr\lastskip \unskip \milon@lpasttrue
+  \ifnum\lastnodetype=11 \advance\milon@lr\lastskip \unskip \milon@lpasttrue \milon@lgluetrue
   \else\ifnum\lastnodetype=12 \advance\milon@lr\lastkern \unkern \milon@lpasttrue
-  \else\ifnum\lastnodetype=13 \unpenalty
+    \ifmilon@lglue \milon@llegtrue \fi \milon@lgluefalse
+  \else\ifnum\lastnodetype=13 \ifnum\lastpenalty<\@M \milon@llegtrue \fi \unpenalty \milon@lgluefalse
   \else\ifnum\lastnodetype=\@ne \milon@fnline
   \else\ifnum\lastnodetype=\tw@ \milon@fnline
   \else \milon@gofalse \fi\fi\fi\fi\fi
   \ifmilon@go \expandafter\milon@fnlines@ \fi}
 % a line: its baseline lies \milon@lr above the last one (and its depth, but for the last line when nothing
 % follows it: that depth hangs below the footnote's baseline). \milon@la, \milon@lb: the last two lines taken
-% (at the end the first and second), \milon@lnb: the line before last.
+% (at the end the first and second), \milon@lnb: the line before last. A cut below it: the end of the
+% footnote, or one allowed in what lies between it and the line below (\ifmilon@lleg, \ifmilon@lglue).
 \def\milon@fnline{%
+  \ifnum\milon@ln=\z@ \milon@llegtrue \else \ifmilon@lglue \milon@llegtrue \fi\fi
   \setbox\tw@\lastbox
   \advance\milon@ln\@ne
   \ifmilon@lpast \advance\milon@lr\dp\tw@ \fi
-  \ifnum\milon@ln=\tw@ \milon@lnb\milon@lr \fi
+  \ifnum\milon@ln=\tw@ \milon@lnb\milon@lr \ifmilon@lleg \milon@ltwotrue \fi \fi
   \milon@lb\milon@la \milon@la\milon@lr \milon@lh\ht\tw@
+  \ifmilon@lleg \milon@lcB\milon@lcA \milon@lcBn\milon@lcAn \milon@lcA\milon@la \milon@lcAn\milon@ln \fi
   \advance\milon@lr\ht\tw@
-  \milon@lpasttrue}
+  \milon@lpasttrue \milon@llegfalse \milon@lgluefalse}
 % the part of footnote #1 that stays on its mark's page when it goes on: its first two lines (all of it when
 % it cannot be cut) -> \milon@ftwo
 \def\milon@twolines#1{%
@@ -269,6 +341,8 @@
     \count\footins\z@ \skip\footins\z@skip \dimen\footins\maxdimen
     \global\holdinginserts\@ne
     \set@mult@vsize\relax
+    % a paragraph's last line may open the left column (\ifmilonleftwidow): its cut costs \milonwidowpenalty
+    \ifmilonleftwidow \milon@savewidow \widowpenalties\tw@\milonwidowpenalty\z@ \fi
   \fi}
 \def\set@mult@vsize#1{%
   \@tempdima\@colroom \multiply\@tempdima\col@number
@@ -297,17 +371,15 @@
 % a box of the height asked for), \milon@rest; \milon@jact = the last footnote in the two columns
 \def\milon@split#1{%
   \advance\milon@iter\@ne
-  \setbox\milon@rest\copy\milon@galley
-  \setbox\milon@R\vsplit\milon@rest to#1\relax
-  \edef\milon@markR{\splitbotmarks\milon@fnmarks}%
+  \milon@cutR{#1}\milon@rest
   \setbox\milon@R\vbox{\unvbox\milon@R}%
   \def\milon@clubcut{0}%
   \ifvoid\milon@rest
     \setbox\milon@L\box\voidb@x \let\milon@markL\@empty
   \else
-    \ifmilon@leftpage \setbox\milon@restL\copy\milon@rest \fi
+    \setbox\milon@restL\copy\milon@rest
     \setbox\milon@L\vsplit\milon@rest to#1\relax
-    \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
+    \milon@clubtest
     \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
     \setbox\milon@L\vbox{\unvbox\milon@L}%
     \ifmilon@club \milon@noclub \fi
@@ -323,39 +395,117 @@
     \setbox\z@\vbox to#1{\unvcopy\milon@L}\ifnum\badness>\@M \milon@fitfalse \fi
   \fi}
 
-% The club rule (\ifmilonnoclub). After a \vsplit: was the cut right after the first line of a paragraph
-% that goes on? Then TeX's \clubpenalty stood at the cut (150, or 250 with \brokenpenalty; the template
-% has no other penalty from 150 to 9999 between lines: \interlinepenalty is 0, a widow costs 10000), and
-% \vsplit discarded it (\savingvdiscards, set in round A, keeps what it discards). -> \ifmilon@club
-\def\milon@clubtest{%
-  \global\milon@clubfalse
+% After a \vsplit, the penalty at its cut (\vsplit discards it; \savingvdiscards, set in round A, keeps what
+% it discards): right after the first line of a paragraph that goes on, TeX's \clubpenalty (150, or 250 with
+% \brokenpenalty) -> \ifmilon@club, only where the club rule applies (\ifmilonnoclub, a left-hand page,
+% \ifmilon@leftpage); right before its last line, \milonwidowpenalty (+\brokenpenalty) -> \ifmilon@widow
+% (\ifmilonleftwidow); between the two lines of a two-line paragraph, both -> \ifmilon@twol. The template has
+% no other penalty below 10000 between lines (\interlinepenalty is 0).
+\def\milon@cuttest{%
+  \global\milon@clubfalse \global\milon@widowfalse \global\milon@twolfalse
   \setbox\z@\vbox{\splitdiscards \milon@scan}}
 \def\milon@scan{%
   \loop
     \milon@gotrue
     \ifnum\lastnodetype=11 \unskip
     \else\ifnum\lastnodetype=12 \unkern
-    \else\ifnum\lastnodetype=13
-      \ifnum\lastpenalty<\@M \ifnum\lastpenalty<\@clubpenalty\else \global\milon@clubtrue \fi\fi
-      \unpenalty
+    \else\ifnum\lastnodetype=13 \milon@scanpen \unpenalty
     \else \milon@gofalse \fi\fi\fi
   \ifmilon@go \repeat}
-% The left column ends with such a line: it is cut lower, so that the line goes to the next page with its
-% paragraph (\milon@restL: the galley after the right column). Where nothing is left above the line (the
-% column is that line) it stays: \milon@clubcut 1.
+\def\milon@scanpen{%
+  \ifnum\lastpenalty<\@M
+    \ifnum\lastpenalty<\milon@wpen
+      \ifnum\lastpenalty<\@clubpenalty\else \ifmilon@leftpage \global\milon@clubtrue \fi\fi
+    \else
+      \count@\milon@wpen \advance\count@\@clubpenalty
+      \ifnum\lastpenalty<\count@ \global\milon@widowtrue \else \global\milon@twoltrue \fi
+    \fi
+  \fi}
+% A cut at the foot of a page (the left column; the right one where it is alone, or the last of the lines):
+% none right after a paragraph's first line on a left-hand page (the club rule, question 5), none before a
+% paragraph's last line (question 12: only atop the left column), and a two-line paragraph not parted.
+% -> \ifmilon@club (the name of the club rule's flag, which the callers read)
+\def\milon@clubtest{%
+  \milon@cuttest
+  \ifmilon@widow \global\milon@clubtrue \fi
+  \ifmilon@twol \global\milon@clubtrue \fi}
+% A cut at the foot of the right column, before the left one: a widow where the line has four words or more
+% (texer's \milonw marks: \milon@wR, the right column's last one, is 0 - or there is none: the column is then
+% all in the paragraph, before its mark 1, which is in the line), a two-line paragraph not parted; a club may
+% stand (question 5). Where the right column is the page's only one (\ifmilon@Rend), as at the foot of a
+% page. -> \ifmilon@bad
+\def\milon@rtest{%
+  \milon@cuttest
+  \milon@badfalse
+  \ifmilon@twol \milon@badtrue \fi
+  \ifmilon@widow
+    \ifmilon@Rend \milon@badtrue
+    \else\ifx\milon@wR\milon@wzero
+    \else\ifx\milon@wR\@empty
+    \else \milon@badtrue \fi\fi\fi
+  \fi}
+% The right column off a copy of the galley in box #2 at height #1: \milon@R (as \vsplit gives it, #1 high), the
+% rest in #2, \milon@markR its last footnote mark. Where its cut may not stand, it is cut 2pt lower at a time
+% until it may; where nothing is left above the cut, higher, until the column ends where it may (it is then
+% higher than #1, as \vsplit gives a column whose first lines cannot be parted); where neither, the first cut.
+% (Recursions, not \loop: \milon@split runs inside the \loop of its callers, and LaTeX's \loop does not nest.)
+\def\milon@cutR#1#2{%
+  \milon@rh#1\relax
+  \milon@Rtry#2%
+  \ifmilon@bad \milon@Rfix#2\fi}
+\def\milon@Rtry#1{%
+  \setbox#1\copy\milon@galley
+  \setbox\milon@R\vsplit#1to\milon@rh
+  \edef\milon@markR{\splitbotmarks\milon@fnmarks}%
+  \edef\milon@wR{\splitbotmarks\milon@wmarks}%
+  \milon@rtest}
+\def\milon@Rfix#1{%
+  \setbox\milon@Rfirst\copy\milon@R \setbox\milon@Rrest\copy#1\let\milon@markRfirst\milon@markR
+  \setbox\z@\vbox{\unvcopy\milon@R}\milon@rh\ht\z@
+  \milon@Rlower#1%
+  \ifmilon@bad
+    \setbox\z@\vbox{\unvcopy\milon@Rfirst}\milon@rh\ht\z@
+    \milon@Rhigher#1%
+    \ifmilon@bad
+      \setbox\milon@R\box\milon@Rfirst \setbox#1\box\milon@Rrest \let\milon@markR\milon@markRfirst
+    \fi
+  \fi}
+\def\milon@Rlower#1{%
+  \milon@rgofalse
+  \advance\milon@rh-2\p@
+  \ifdim\milon@rh>\z@ \advance\milon@iter\@ne \milon@Rtry#1\ifmilon@bad \milon@rgotrue \fi \fi
+  \ifmilon@rgo \expandafter\milon@Rlower\expandafter#1\fi}
+\def\milon@Rhigher#1{%
+  \milon@rgofalse
+  \advance\milon@rh2\p@
+  \advance\milon@iter\@ne \milon@Rtry#1%
+  \ifmilon@bad \ifdim\milon@rh<\milon@C \milon@rgotrue \fi\fi
+  \ifmilon@rgo \expandafter\milon@Rhigher\expandafter#1\fi}
+% The left column ends with a line it may not end with (\milon@clubtest): it is cut lower, so that the line
+% goes to the next page with its paragraph (\milon@restL: the galley after the right column). Where nothing
+% is left above the line (the column is that line): a widow's or a two-line paragraph's cut goes down to the
+% paragraph's end (as \vsplit cuts where it may not: the column is then too high, \ifmilon@fit false); a
+% club stays, \milon@clubcut 1.
 % (No \loop here: \milon@split runs inside the \loop of its callers, and LaTeX's \loop does not nest - the
 % inner one leaves \iterate = \relax, and the outer one stops after its first round.)
 \def\milon@noclub{%
   \setbox\milon@Lclub\box\milon@L \setbox\milon@restC\box\milon@rest
   \let\milon@markC\milon@markL
+  \milon@wcutfalse \ifmilon@widow \milon@wcuttrue \fi \ifmilon@twol \milon@wcuttrue \fi
   \milon@clubh\ht\milon@Lclub
   \milon@noclub@
   \ifdim\milon@clubh>\z@
     \setbox\milon@L\vbox{\unvbox\milon@Ltry}%
   \else
-    \setbox\milon@L\box\milon@Lclub \setbox\milon@rest\box\milon@restC
-    \let\milon@markL\milon@markC
-    \def\milon@clubcut{1}%
+    \ifmilon@wcut
+      \milon@clubh\ht\milon@Lclub
+      \milon@nowidow@
+      \setbox\milon@L\vbox{\unvbox\milon@Ltry}%
+    \else
+      \setbox\milon@L\box\milon@Lclub \setbox\milon@rest\box\milon@restC
+      \let\milon@markL\milon@markC
+      \def\milon@clubcut{1}%
+    \fi
   \fi}
 \def\milon@noclub@{%
   \advance\milon@clubh-2\p@
@@ -369,6 +519,17 @@
     \milon@clubfalse \milon@clubh\z@
   \fi
   \ifmilon@club \expandafter\milon@noclub@ \fi}
+\def\milon@nowidow@{%
+  \advance\milon@clubh2\p@
+  \advance\milon@iter\@ne
+  \setbox\milon@rest\copy\milon@restL
+  \setbox\milon@Ltry\vsplit\milon@rest to\milon@clubh
+  \milon@cuttest
+  \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
+  \milon@rgofalse
+  \ifmilon@widow \milon@rgotrue \fi \ifmilon@twol \milon@rgotrue \fi
+  \ifdim\milon@clubh<\milon@C\else \milon@rgofalse \fi
+  \ifmilon@rgo \expandafter\milon@nowidow@ \fi}
 
 % Do columns of height #1 leave room for their own footnotes? (#1: a register, not \dimen@)
 % Emode: LaTeX will finish the page and counts the footnotes' depth and its own band; else round B
@@ -482,9 +643,8 @@
   \milon@gofalse
   \ifvoid\milon@restgood\else \ifvoid\milon@Lgood\else
     \setbox\milon@ochunk\copy\milon@restgood
-    \setbox\z@\vsplit\milon@ochunk to\z@
-    \edef\milon@markX{\splitbotmarks\milon@fnmarks}%
-    \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
+    \let\milon@markX\@empty
+    \milon@opiece
     \ifmilon@club\else \milon@gotrue \fi
   \fi\fi
   \ifmilon@go
@@ -514,6 +674,19 @@
     \fi
   \fi
   \ifmilon@go \expandafter\milon@oddcut@ \fi}
+% the next piece of the galley off \milon@ochunk, as \vsplit gives it (\milon@markX: the last footnote mark of
+% the pieces taken). Its end will be the page's: a piece that ends before a paragraph's last line takes the
+% next one too (\ifmilonleftwidow: TeX may cut there, the package only atop the left column); \ifmilon@club when
+% a club ends it on a left-hand page.
+\def\milon@opiece{%
+  \setbox\z@\vsplit\milon@ochunk to\z@
+  \edef\milon@markXp{\splitbotmarks\milon@fnmarks}%
+  \ifx\milon@markXp\@empty\else \let\milon@markX\milon@markXp \fi
+  \milon@cuttest
+  \milon@rgofalse
+  \ifmilon@widow \milon@rgotrue \fi \ifmilon@twol \milon@rgotrue \fi
+  \ifvoid\milon@ochunk \milon@rgofalse \fi
+  \ifmilon@rgo \expandafter\milon@opiece \fi}
 
 % ---------------------------------------------------------------- round A
 \def\milon@roundA{%
@@ -533,7 +706,10 @@
   % the club rule: on a left-hand page (odd \c@page: page 1, alef, is a left-hand page in a Hebrew book),
   % with what \vsplit discards kept to read the penalty at the cut
   \milon@leftpagefalse
-  \ifmilonnoclub \ifodd\c@page \milon@leftpagetrue \savingvdiscards\@ne \fi\fi
+  \ifmilonnoclub \ifodd\c@page \milon@leftpagetrue \fi\fi
+  % (and the widow rule on every page: \milon@cuttest)
+  \savingvdiscards\@ne
+  \milon@wpen\@M \ifmilonleftwidow \milon@wpen\milonwidowpenalty \fi
   % footnotes on the page before any line: an earlier multicols on this page (in \footins), and the rest of
   % a footnote split on the previous page (an insert at the top of the galley)
   \milon@Fprev\milon@carry \milon@Fprevdp\milon@carrydp
@@ -920,8 +1096,7 @@
 % the right column alone: \milon@R from the galley at height #1, the remainder in \milon@restA
 \def\milon@splitR#1{%
   \advance\milon@iter\@ne
-  \setbox\milon@restA\copy\milon@galley
-  \setbox\milon@R\vsplit\milon@restA to#1\relax
+  \milon@cutR{#1}\milon@restA
   \setbox\milon@R\vbox{\unvbox\milon@R}}
 % the left column from \milon@restA, ending where the kept cut's left column ends (the rest is the kept
 % rest): \ifmilon@Lfound, \milon@L, \milon@hLcut = its cut height. (A flag of its own: until Nov 2026 it was
@@ -1225,9 +1400,8 @@
     % the left column's first lines hold a footnote it may not: the right column alone. If even its first
     % lines hold one: on the page of the long footnote's mark the first lines as they are (nothing better),
     % on a page that carries a rest none (\ifmilon@found false)
-    \setbox\milon@rest\copy\milon@galley
-    \setbox\milon@R\vsplit\milon@rest to\milon@hfirst
-    \edef\milon@markR{\splitbotmarks\milon@fnmarks}%
+    % (its foot is the page's: \ifmilon@Rend)
+    \milon@Rendtrue \milon@cutR\milon@hfirst\milon@rest \milon@Rendfalse
     \setbox\milon@R\vbox{\unvbox\milon@R}%
     \setbox\milon@L\box\voidb@x
     \milon@jact\milon@fnplaced \ifx\milon@markR\@empty\else \milon@jact\milon@markR\relax \fi
@@ -1259,7 +1433,8 @@
     \repeat
     \milon@underone\milon@hi
     % (the mark's line and the next one's cannot be parted, or that line opens a paragraph at the foot of a
-    % left-hand page: no such cut)
+    % left-hand page, or is the last but one of its paragraph, whose last line would open the next page alone
+    % (question 12), or two lines of a two-line paragraph: no such cut)
     \ifnum\milon@jact=\milon@jlimit \ifmilon@club \def\milon@underwhy{6}\else
       \setbox\milon@Lgood\vbox{\unvbox\milon@L}%
       \setbox\milon@restgood\box\milon@restA
@@ -1289,7 +1464,7 @@
   \advance\milon@iter\@ne
   \setbox\milon@restA\copy\milon@galley
   \setbox\milon@L\vsplit\milon@restA to#1\relax
-  \ifmilon@leftpage \milon@clubtest \else \global\milon@clubfalse \fi
+  \milon@clubtest
   \edef\milon@markL{\splitbotmarks\milon@fnmarks}%
   \milon@jact\milon@fnplaced \ifx\milon@markL\@empty\else \milon@jact\milon@markL\relax \fi}
 % one height of \milon@giantcols (a recursion, not a \loop: \milon@rightlonger runs \loop's of its own)
@@ -1471,7 +1646,8 @@
 % \milonsplitlongfalse, 4 the section ends with its lines (what follows would put its footnotes before the
 % rest), 5 the lines that would fill the page bring more footnotes than one split can hold, 6 it could be
 % split under the line of its mark (G) but for the club rule: that line opens a paragraph that would end
-% the left column of a left-hand page alone (\milon@splitunder); rid room = with nosplit 1 or 2, when the
+% the left column of a left-hand page alone, or the widow rule: the paragraph's last line would open the next
+% page alone (question 12), or it would part a two-line paragraph (\milon@splitunder); rid room = with nosplit 1 or 2, when the
 % room was the reason (\milon@splitroom): the footnote that was not split and the room it had under the
 % columns, too little for its first two lines or enough for all but its last line (else 0 0pt).
 \def\milon@report#1#2{%

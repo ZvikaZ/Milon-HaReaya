@@ -5,7 +5,8 @@ footnote on the page of its mark, both columns ending on one line, a fixed page 
 synthetic documents with it and checks those promises from the PDF, the log and the package's own report
 `milon.lay`. **Every change to `milonpage.sty` or to the template's spacing must pass it**, and then the
 full book (`check.py tex`, below). P9-P11 check the Rav's layout decisions of 16/11/2026
-(`review/2026-11-16-rav-answers/answers.md`, questions 2-5).
+(`review/2026-11-16-rav-answers/answers.md`, questions 2-5), P7 his answer to question 12 of 17/11/2026
+(`review/2026-11-17-rav-answers/answers.md`).
 
 Everything runs from `parser/`. Build output goes to `lab/pagetest/<scenario>/` (gitignored).
 
@@ -41,7 +42,7 @@ Per scenario, `run.py`:
 3. builds the same content once more without milonpage in `<scenario>/ref/` (P8);
 4. runs the checks and writes `result.json`.
 
-A full run (29 scenarios, ~3800 pages, 3 xelatex runs each) takes about 20-25 minutes with 10 jobs.
+A full run (30 scenarios, ~4300 pages, 3 xelatex runs each) takes about 20-25 minutes with 10 jobs.
 
 ## Files
 
@@ -57,7 +58,9 @@ A full run (29 scenarios, ~3800 pages, 3 xelatex runs each) takes about 20-25 mi
 ## Synthetic content
 
 Built with the real commands (`\ערך`, `\הגדרה`, `\מקור`, `\צהגדרה`, `\paragraphs`, `\myfootnote{n}{..}`,
-`\mylettertitle`, `\myletterslave`, `\newpage`). Footnote numbers restart after every heading.
+`\mylettertitle`, `\myletterslave`, `\newpage`). Footnote numbers restart after every heading. `gen.py`
+writes `content.tex` through texer's `src/widowmarks.py`, so every paragraph carries the book's `\milonw`
+marks (the widow rule's fourth word from the end).
 
 The ground truth is in the text itself:
 * **body ids** 100000-899999, increasing in document order: one at the end of every headword, one inside
@@ -84,6 +87,7 @@ about N lines (random scenarios).
 | `giant3` | footnotes of 115 and 130 lines: the rest of the split is itself taller than a page (the real book has one of ~115 lines) |
 | `giant-dense` | footnotes of 70 and 120 lines whose mark line is followed at once by another mark line, and later: what text can stand atop the pages of a long footnote (P11). Then footnotes of 100 and 140 lines whose mark comes in mid-page, 8 lines before the next mark: split under the line of its mark, those lines atop the next page (P11; the `giantfirst` mutation) |
 | `club` | one-line entries in two shifts, v = 68..86 of them, then a 5-line entry (with a footnote when v is odd); then 12 sections of v one-line entries and 50 three-line entries, some with a footnote: first lines at the foot of either column on both kinds of page (P9) |
+| `widow` | the widow rule (question 12): one-line entries adding up to v lines, then a 4-line entry whose last line has w = 3, 4, 5 words, then more: its last line walks through the foot of the right column (v = 30..40 on a heading page, 36..48 on a full page) and of the left one (v = 78..92), every other variant with a footnote on its first line, in two shifts (both kinds of page). Then sections that end on their page (columns balanced at their natural height, the pages of question 12): k = 0..5 one-line entries and m = 6..8 three-line entries whose last line has w = 3, 4, 5 words, the middle of the section on every line of a three-line entry. P7: a last line of 4 words or more may open the left column, no other (the `widow`, `widow4` mutations) |
 | `gap` | footnotes of 6, 14 and 26 lines after v = 60..92 lines of a full page: the white a footnote that does not fit leaves, below and above two lines (P10) |
 | `gapfine` | the threshold itself: a split needs the mark line, two footnote lines and the least band (7pt below the usual one), so only a white of about 31-35pt can go either way, and only on a page that has footnotes already. v = 76..86 one-line entries on a full page, the first with a footnote of 1-3 lines, k = 0..3 of them with the gap between entries, then a one-line entry with an 8-line footnote: the white moves by about 2pt (P10; the `gap0` mutation is caught here only) |
 | `splitlines` | the two lines of a split footnote: on a full page, v = 70..91 one-line entries (k = 0..2 with the gap between entries), then a one-line entry with a footnote of 4, 5 or 6 lines and right after it one with a one-line footnote, so that no cut takes more than the first mark's line: the room under the columns walks through each line of the footnote. Split where two lines or more stay on each page, else kept whole (P10: `milon.fnl`, `rid room`; the `lines`, `first3` mutations). And where equal columns would take the mark's line only with the next one, the page takes it in the right column, a line longer (P10's next-line check; the `oddcut` mutation). Until Nov 2026 a 4-line footnote was never split, and such a page kept four lines of white |
@@ -107,7 +111,7 @@ about N lines (random scenarios).
 | P4 | adjustment stays small; band 27..41pt | `milon.lay`: on `N` pages with footnotes the band is within [27, 41]pt (on `S`/`F`/`G` pages the white above the footnotes is whatever is left: reported only); on `N` pages no column's badness above `\milonmaxbadness` (1500); stretch h−HR / h−HL reported per page (`-v`). From the PDF, independently: two consecutive lines of one paragraph (same id range) are 14pt ± 1pt apart (the package promises "a fraction of a point per line"); the last line of an entry and the first of the next, in one column segment, are 18.47pt apart (14 + `\paragraphs` 4.47) or 14pt when the entry has no `\paragraphs` before it, within −0.6 / +3.8pt. The +3.8 follows from the package's limit: badness ≈ 100r³, so r ≤ (1500/100)^⅓ ≈ 2.47, times the 1.5pt of stretchable glue between two entries (`\baselineskip` 0.2 + `\paragraphs` 1.2 + `\parskip` 0.1), plus 0.1. Reported per page and column, the worst gap |
 | P5 | no errors, no plan warnings, terminates | xelatex finished within the timeout; PDF written; no `! ` / `file:line:` errors, no "differ from the plan" warnings, no emergency stop |
 | P6 | determinism | `milon.lay` of run 1 and run 2 identical |
-| P7 | no widow | a multi-line paragraph whose first and last ids are in different columns must not have its last line as the first line of a column |
+| P7 | no widow, but a line of four words or more atop the left column (question 12: "תמיד בראש הטור השמאלי בלבד, ורק בשורה של ארבע מילים לפחות") | a multi-line paragraph whose first and last ids are in different columns must not have its last line as the first line of a column, unless that column is the left one of the page whose right column holds the paragraph's line before, and the line has 4 words or more as printed (runs of characters parted by a space, holding a letter or digit: the source's two count; counted, `info`) |
 | P8 | line identity without the package | the same content built with the same template without milonpage must print the same lines: every body/footnote line compared glyph by glyph (character + x relative to its column), page and column boundaries ignored, 0.05pt tolerance; any differing line or moved glyph is a failure |
 | P9 | no paragraph's first line alone at the foot of a left-hand page (the Rav, question 5: "אסור רק בתחתית עמוד שמאלי, שבו הקורא צריך להפוך דף") | by the manifest: the last line of a column that is the first line of a multi-line paragraph whose next line is on the next page. Fails in the left column of a page with an odd `\c@page` (`milon.lay` `pageno`; a left-hand page in a Hebrew book). Allowed at the foot of the right column and of a right-hand page (counted, `info`). Where the column holds nothing but that line (no other cut), the package writes `club` = 1 and the page is listed for the Rav. Skipped without a manifest (real content: `qa/structure_oracle.py`) |
 | P10 | a long footnote that does not fit splits only where keeping it whole leaves more than two lines of white (question 2: "כשהרווח הוא לא יותר משתי שורות כמו א. גדול יותר כמו ב.") | `milon.lay` `gap`: the white beyond the usual band that keeping the footnote whole leaves (`\milonsplitgap` = 35pt, 2.5 lines). A `C` or `D` row (split) must have gap > 35pt. An `S`/`X` row (kept whole): the white is also measured in the PDF - from the rule, less the constant an `N` page shows between its rule and its band (calibrated per build), or from the last body line to the page bottom when the page has no footnotes - and must agree with the package's figure within 5pt; above 35pt it fails when the next page opens with a footnote mark (the line that went on with its footnote), unless the package writes `nosplit` (1: no room for the footnote's first two lines under the columns, or less than its last two lines would go on, 2: the columns would stretch beyond `\milonmaxbadness`, full or balanced, 3: `\milonsplitlongfalse`, 4: the section ends with the footnote's lines, and what follows would put its footnotes before the rest, 5: the lines that would fill the page bring more footnotes than one split can hold, 6: it could be split under the line of its mark but for the club rule - that line opens a paragraph that would stand alone at the foot of a left-hand page, the Rav's rules 2 and 5 against each other), then it is listed for the Rav. A `D` row is a `C` whose full columns would stretch too far: the columns balanced at their natural height (checked as `S`), the footnotes to the page bottom. Where neither is possible the package splits the footnote under the line of its mark (`G`, `\milon@splitunder`): a short page with more than 80pt of white (room for the mark's line and two lines of the footnote) whose next page opens with the footnote's mark and splits it (`G`) is a failure - the split belongs on the short page (the book's page 197 of 16/11/2026: 596pt) - unless `nosplit` is 6 (`giant-dense` page 1). **Lines**: the package reads every footnote's lines when it is made (`milon.fnl`: id, lines, the room its first two lines take, the room from which less than its last two go on; a footnote of under 4 lines is never split); until Nov 2026 it compared `\milonsplitmin` (24pt) with the whole height, which refused the cuts that leave exactly two lines. A footnote that goes on has at least two of its lines on each page (PDF). Every footnote printed whole has the number of lines the package read, and its line before last is as far from its second as the package says (0.1pt); one the package could not read fails on synthetic content (noted on the book). A split refused for want of room (`nosplit` 1 or 2 with `rid room` in `milon.lay`: the footnote and the room it had) fails when that room holds its first two lines and leaves two or more for the next page, by its printed lines. **The next line**: a short page (`S`) fails when its white (the package's figure) holds its next line - in the right column, a line longer - with that line's footnotes and the least band, unless the line may not end the page (the last but one of its paragraph: a widow; a paragraph's first line on a left-hand page: the club rule); lines next to an entry's gap are not modelled (counted). Until Nov 2026 the package grew a page by a line in each column only |
@@ -125,8 +129,10 @@ in `content.tex` (read when present).
 
 The suite must fail on a broken package: `a` removes `\marks\milon@fnmarks{...}`, `b` sets
 `\milonbandmin=5pt`, `c` swaps the two columns in round A's re-contribution, `relax` removes the `\relax`
-that ends `\milonleading` in the template (the bug that ate the space of `\הגדרה{ }`), `widow` drops
-`\setnowidow` from the template. For the Rav's rules: `club` never treats a page as left-hand (P9),
+that ends `\milonleading` in the template (the bug that ate the space of `\הגדרה{ }`), `widow` lets a
+paragraph's last line stand alone wherever TeX cuts (until Nov 2026 it dropped `\setnowidow` from the
+template; the package now sets the body's `\widowpenalties` itself), `widow4` atop the left column with fewer
+than four words (P7, on `widow`). For the Rav's rules: `club` never treats a page as left-hand (P9),
 `clubside` takes the even pages for left-hand (P9), `gap0` / `gapinf` set `\milonsplitgap` to 0pt / 1000pt
 (P10: splits where two lines of white would do, or never), `giant` lets the first lines of a long footnote's
 page hold any later mark (P11), `evenright` turns off the right column's stretch to the left one's end (P3).
@@ -165,7 +171,8 @@ run's).
   as footnote text, which then shows up in P2 (body id in the footnote area) and P8 (a body line missing, a
   footnote line extra).
 * P7 looks only at multi-line paragraphs in lines/free mode with ids. Club lines (first line of a paragraph
-  at the bottom of a column) are P9's: allowed except at the foot of a left-hand page's left column.
+  at the bottom of a column) are P9's: allowed except at the foot of a left-hand page's left column. P7
+  counts a line's words by the gaps between its characters (1.2pt; a space is 1.7pt at the least).
 * P9 takes the page's side from `\c@page` (`milon.lay`); the book will be split into two volumes, the second
   re-numbered, so the side is never taken from the physical page number.
 * P10's measured white rests on the rule-to-band constant of `N` pages; a build without `N` pages with

@@ -173,6 +173,21 @@ def line_words(line: "Line", letters=re.compile(r"[א-ת]"), spans: bool = False
     return [(w, s) for w, s in words] if spans else [w for w, _ in words]
 
 
+def printed_words(line: "Line", gap: float = 1.2, counted=re.compile(r"[א-תA-Za-z0-9]")) -> int:
+    """The words of a line as TeX prints them, footnote marks aside: runs of characters parted by a space
+    (a gap wider than `gap`; a space is 1.7pt at the least), holding a letter or a digit ("[עפ"י פ"א קעז]." is
+    three, a lone dash none), as src/widowmarks.py counts the words of a paragraph's last line."""
+    chars = sorted(((unicodedata.normalize("NFKD", c), x0, x1) for s in line.spans if not s.is_mark
+                    for c, x0, x1 in s.chars if not c.isspace()), key=lambda c: c[1])
+    words, x_end = [], None
+    for c, x0, x1 in chars:
+        if x_end is None or x0 - x_end > gap:
+            words.append("")
+        words[-1] += c
+        x_end = x1 if x_end is None or x0 - x_end > gap else max(x_end, x1)
+    return sum(1 for w in words if counted.search(w))
+
+
 def load(path: str) -> List[Page]:
     doc = pymupdf.open(path)
     pages = []

@@ -13,7 +13,10 @@ paragraph starts a new line, and an empty DOCX paragraph becomes the gap between
     gap-extra       the book has a gap between entries before a line, the DOCX no blank line
     widow           the last line of a DOCX line (a paragraph's, or the one before a line break in it) alone at the
                     top of a column, its other lines in the column before. Rav (rejects1 p8): 'עדיף לו זנבות קצרים
-                    שכאלה - לא יעברו מעמוד לעמוד'. milonpage.sty keeps the widow rule (nowidow): none is expected.
+                    שכאלה - לא יעברו מעמוד לעמוד'. His answer to question 12 (17/11/2026): 'תמיד בראש הטור השמאלי
+                    בלבד, ורק בשורה של ארבע מילים לפחות' - atop the left column, its other lines in the right one
+                    of the same page, a line of four words or more (as printed, a source's counted) is allowed and
+                    counted apart; any other is a finding.
     club            the first line of a DOCX line (each is a TeX paragraph: texer's new_line is \\par) alone at the
                     foot of the left column of a left-hand page (odd \\c@page, from milon.lay), its other lines on
                     the next page. The Rav's answer to question 5 (16/11/2026): 'אסור רק בתחתית עמוד שמאלי, שבו
@@ -54,6 +57,7 @@ from rules import MEUYAN_SPACE, read_lay  # noqa: E402
 from word_oracle import NIKUD, WORD, align  # noqa: E402
 
 ENTRY_GAP = 16.0      # baseline distance: lines 14pt (+0.74pt stretch at most), entries 18.47pt (-0.4 shrink)
+WIDOW_WORDS = 4      # the Rav's answer 12: a DOCX line's last line may open the left column with this many words
 SHORT = 12.0         # a line whose end is this far from the column's left edge ended short
 
 
@@ -113,6 +117,7 @@ class PLine:
     prev: Optional["PLine"] = None
     toks: List[int] = field(default_factory=list)
     top: bool = False             # the first line of its column in this part of the page (not after a heading)
+    nwords: int = 0               # its words as printed (pdfmodel.printed_words: "[עפ"י" is one)
 
     @property
     def ended_short(self) -> bool:
@@ -154,7 +159,8 @@ def pdf_lines(pdf_path: str):
                     if prev is not None and any(prev.baseline < h.bbox[3] < ln.baseline and in_column(h, col)
                                                 for h in page.headings):
                         prev = None   # a heading inside the column (a big letter): the line after it opens a part
-                    pl = PLine(page.number, col, seg, ln.baseline, ln.x0, ln.text, prev=prev, top=first)
+                    pl = PLine(page.number, col, seg, ln.baseline, ln.x0, ln.text, prev=prev, top=first,
+                               nwords=pdfmodel.printed_words(ln))
                     first = False
                     if prev is not None:
                         pl.gap = ln.baseline - prev.baseline
@@ -214,9 +220,9 @@ def club_lines(dt: List[DTok], lines: List[PLine], d_of: dict, lay: dict):
 
 
 def check(dt: List[DTok], lines: List[PLine], pt: List[PTok], lay: Optional[dict] = None,
-          clubs_ok: Optional[list] = None) -> List[Finding]:
+          clubs_ok: Optional[list] = None, widows_ok: Optional[list] = None) -> List[Finding]:
     """The findings; lay (rules.read_lay of the PDF's milon.lay) adds the club check (None: skipped), and the
-    clubs milon.lay accepts go to clubs_ok (their lines)."""
+    clubs milon.lay accepts go to clubs_ok (their lines), the widows the Rav allows (question 12) to widows_ok."""
     pairs = align(dt, pt)
     d_of = {j: i for i, j in pairs}
     p_of = {i: j for i, j in pairs}
@@ -256,7 +262,9 @@ def check(dt: List[DTok], lines: List[PLine], pt: List[PTok], lay: Optional[dict
         if gap and not dt[i].blank_before:
             find("gap-extra", i, ln.toks[0])
     # widows: a column's first line that continues a DOCX line and ends it: the DOCX opens a line after its
-    # last word, and the next line of the column (if any) is that line (not a line with no words, like "445].")
+    # last word, and the next line of the column (if any) is that line (not a line with no words, like "445].").
+    # The Rav's answer 12 (17/11/2026): allowed atop the left column, its other lines in the right one of the
+    # same page, when it has four words or more (widows_ok)
     for n, ln in enumerate(lines):
         if not ln.top or not ln.toks or ln.toks[0] not in d_of or ln.toks[-1] not in d_of:
             continue
@@ -268,6 +276,12 @@ def check(dt: List[DTok], lines: List[PLine], pt: List[PTok], lay: Optional[dict
         nxt = lines[n + 1] if n + 1 < len(lines) else None
         if nxt is not None and (nxt.page, nxt.col, nxt.seg) == (ln.page, ln.col, ln.seg) and (
                 not nxt.toks or d_of.get(nxt.toks[0]) != k + 1):
+            continue
+        before = lines[n - 1] if n > 0 else None
+        if (ln.col == "L" and ln.nwords >= WIDOW_WORDS and before is not None
+                and (before.page, before.col, before.seg) == (ln.page, "R", ln.seg)):
+            if widows_ok is not None:
+                widows_ok.append(ln)
             continue
         find("widow", i, ln.toks[0])
     # clubs at the foot of a left-hand page (the Rav's question 5); those the package could not avoid aside
@@ -364,13 +378,16 @@ def main(argv=None):
     lay_path = Path(args.pdf).with_suffix(".lay")
     lay = read_lay(lay_path) if lay_path.exists() else None
     ok: list = []
-    found = check(dt, lines, pt, lay, ok) + check_footnotes(fdt, flines, fpt)
+    wok: list = []
+    found = check(dt, lines, pt, lay, ok, wok) + check_footnotes(fdt, flines, fpt)
     kinds = collections.Counter(f.kind for f in found)
     if lay is None:
         print(f"(no {lay_path}: the club check of the Rav's question 5 is skipped)")
     elif ok:
         print(f"  club accepted (milon.lay club = 1: the left column holds nothing else): "
               f"{len(ok)}, pages {sorted({ln.page for ln in ok})}")
+    if wok:
+        print(f"  widow allowed (question 12: atop the left column, {WIDOW_WORDS} words or more): {len(wok)}")
     for f in found[:args.show]:
         where = f"note {f.para:<6}" if f.col == "F" else f"docx para {f.para:<6}"
         print(f"  {f.kind:16s} page {f.page:<4} {f.col} y{f.baseline:5.0f}  {where} {f.words}")

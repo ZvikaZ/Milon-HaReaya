@@ -28,7 +28,7 @@
 ## Settled (17/11 evening)
 
 - **Firebase:** project `milon-hareaya-52a2c`, site https://milonhareaya.web.app, CLI logged in (`site/firebase.json`). For the phone, a preview link replaces the local one (the local link doesn't open on the phone; the computer's side checks out, so the router is the likely cause).
-- **Preview link** (a Firebase preview channel, not the main address; up to 24/11): https://milonhareaya--preview-uzu4bvad.web.app. Redeploy after changes: `npm --prefix site run build`, then (PowerShell) `firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c --expires 7d --non-interactive`.
+- **Preview link** (a Firebase preview channel, not the main address; a channel expires, 30 days at most, and each redeploy renews it; now until 17/12): https://milonhareaya--preview-uzu4bvad.web.app. Redeploy after changes: `npm --prefix site run build`, then (PowerShell) `firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c --expires 30d --non-interactive`.
 - **The icon keeps its blue** (#41587A).
 - **No iPhone browser tests now:** a TODO for after deployment.
 

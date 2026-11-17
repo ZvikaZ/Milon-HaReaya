@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SPEC_DATA, net } from './setup';
+import { FULL_DATA, SPEC_DATA, hasFull, net, reset } from './setup';
 
 // search.ts's searchText, counted and, when the test opens a gate, held until the test releases it: results can
 // then arrive in any order
@@ -488,6 +488,102 @@ describe('sheets', () => {
     click($('.scrim')!);
     expect(m.S.sheet.get()).toBeNull();
     await until(() => !$('.sheethost'), 'the sheet closed by the scrim');
+  });
+});
+
+// The letter rail on phones (the user, 17/11/2026: "too small to be useful in phone, and they don't always appear")
+describe('the letter rail', () => {
+  type Sec = import('../src/data').Section;
+  type Row = import('../src/data').EntryRow;
+  const sec = (n: number, lettered: boolean): Sec => ({
+    sec: n, title: 's' + n, short: 's' + n, kind: 'main',
+    chunks: [{ file: 'chunks/001.html', letter: lettered ? 'א' : null, n: 1 }, { file: 'chunks/002.html', letter: lettered ? 'ב' : null, n: 2 }],
+  } as unknown as Sec);
+  const rowsOf = (n: number, hws: string[]): Row[] => hws.map((h, i) => ['s/' + i, h, 1, n, 0]);
+  const ABC = ['אהבה', 'אור', 'בינה', 'גבורה', 'דעת', 'הוד', 'ודאי', 'זך', 'חסד', 'טוב', 'ים', 'כתר', 'לב'];
+
+  it('a section with letter headings: its letters, each to its chunk', async () => {
+    const { railLetters } = await import('../src/sheets');
+    expect(railLetters(sec(1, true), null)).toEqual([
+      { l: 'א', href: '#/c/1', byHw: false }, { l: 'ב', href: '#/c/2', byHw: false }]);
+  });
+
+  it('an alphabetical section without them: the headwords\' first letters, each to its first entry', async () => {
+    const { railLetters } = await import('../src/sheets');
+    const R = await import('../src/route');
+    const rows = rowsOf(2, ABC);
+    const got = railLetters(sec(2, false), rows);
+    expect(got.map((x) => x.l)).toEqual(['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י', 'כ', 'ל']);
+    expect(got[0].href).toBe(R.entryHash('s/0'));          // אהבה, the first of א, not אור
+    expect(got.every((x) => x.byHw)).toBe(true);
+    // a final letter counts as its letter; a quote mark or a space before the first letter is skipped
+    expect(railLetters(sec(3, false), rowsOf(3, ['"אמת"', ...ABC.slice(1, 11), 'ךך'])).map((x) => x.l)).toContain('כ');
+    // before the index arrives: no rail yet
+    expect(railLetters(sec(4, false), null)).toEqual([]);
+  });
+
+  it('a section by subject, or of few letters, has none', async () => {
+    const { railLetters } = await import('../src/sheets');
+    const shuffled = [...ABC].reverse();                   // every headword before the one above it
+    expect(railLetters(sec(5, false), rowsOf(5, shuffled))).toEqual([]);
+    expect(railLetters(sec(6, false), rowsOf(6, ABC.slice(0, 7)))).toEqual([]);   // 7 letters
+    // a few out of order is still alphabetical (תורה: 1 of 186)
+    expect(railLetters(sec(7, false), rowsOf(7, [...ABC.slice(0, 5), 'אחרית', ...ABC.slice(5)])).length).toBe(12);
+  });
+
+  it.skipIf(!hasFull)('the book: a rail in the lettered sections and the alphabetical ones, not in those by subject', async () => {
+    reset(FULL_DATA);
+    const D = await import('../src/data');
+    const { railLetters, firstLetter } = await import('../src/sheets');
+    await D.loadToc();
+    const rows = await D.loadIndex();
+    const by = (short: string) => D.sections.find((s) => s.short === short)!;
+    for (const s of ['ערכים כלליים', 'פסוקים', 'קבלה']) expect(railLetters(by(s), rows)[0].byHw, s).toBe(false);
+    for (const s of ['תורה', 'בעלי חיים', 'מדרגות אישיות', 'תיאורים אלהיים']) {
+      const r = railLetters(by(s), rows);
+      expect(r.length, s).toBeGreaterThanOrEqual(8);
+      // each letter goes to an entry of the section whose headword starts with it
+      for (const x of r) {
+        const id = decodeURIComponent(x.href.replace('#/e/', ''));
+        const row = rows.find((y) => y[0] === id)!;
+        expect(row[3]).toBe(by(s).sec);
+        expect(firstLetter(row[1])).toBe(x.l);
+      }
+    }
+    for (const s of ['אישים', 'האבות', 'משה']) expect(railLetters(by(s), rows), s).toEqual([]);
+  });
+
+  it('on the screen: the place\'s letter marked; a finger on it shows the bubble, and lifting goes there', async () => {
+    const m = await app('#/c/1');
+    await m.D.loadToc();
+    const rows = await m.D.loadIndex();
+    const { railLetters } = await import('../src/sheets');
+    const s = m.D.sections.find((x) => railLetters(x, rows).length >= 2);
+    expect(s, 'a section of the spec book with a rail').toBeTruthy();
+    const letters = railLetters(s!, rows);
+    const c = s!.chunks[s!.chunks.length - 1];
+    m.S.place.set({ id: 'x', n: c.n, hw: null, sec: s!.short, letter: c.letter, frac: 0 });
+    await until(() => $$('.rail a').length === letters.length, 'the rail');
+    expect($$('.rail a').map((a) => a.textContent)).toEqual(letters.map((x) => x.l));
+    if (c.letter) expect(text('.rail a.cur')).toBe(c.letter);
+    // happy-dom lays nothing out: each letter 28px high, one under the other
+    const rail = $('.rail')!;
+    $$('.rail a').forEach((a, i) => {
+      a.getBoundingClientRect = () => ({ top: i * 28, bottom: i * 28 + 28, height: 28, left: 0, right: 30, width: 30, x: 0, y: i * 28 } as DOMRect);
+    });
+    const ev = (type: string, y: number) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientY: y });
+    rail.setPointerCapture = () => {};
+    const last = letters.length - 1;
+    rail.dispatchEvent(ev('pointerdown', 5));                       // the finger on the first letter
+    await until(() => $('.rail-bubble'), 'the bubble');
+    expect(text('.rail-bubble')).toBe(letters[0].l);
+    expect($('.rail a.on')!.textContent).toBe(letters[0].l);
+    rail.dispatchEvent(ev('pointermove', last * 28 + 10));          // slides to the last
+    await until(() => text('.rail-bubble') === letters[last].l, 'the bubble following the finger');
+    expect(location.hash).toBe('#/c/1');                            // nothing moves before the finger lifts
+    rail.dispatchEvent(ev('pointerup', last * 28 + 10));
+    await until(() => !$('.rail-bubble'), 'the bubble gone');
+    expect(location.hash).toBe(letters[last].href);
   });
 });
 

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // The reader and the table of contents on the full book, in a real browser (layout, scrolling, the mouse wheel).
 // The user's reports of 17/11/2026.
 
-type Sec = { sec: number; title: string; kind: string; chunks: { file: string; letter: string | null }[] };
+type Sec = { sec: number; title: string; short: string; kind: string; chunks: { file: string; letter: string | null }[] };
 const chunkN = (c: { file: string }) => parseInt(c.file.replace(/\D/g, ''), 10);
 async function toc(page: Page): Promise<Sec[]> {
   return (await (await page.request.get('/data/toc.json')).json()).sections;
@@ -95,6 +95,50 @@ test('a reference in the text opens its card, and a reference inside the card op
   }, to);
   if (hw) await expect(page.locator('.sheet-ref .sh-hw')).toHaveText(hw);
   await expect(page.locator('.sheethost')).toHaveCount(1);
+});
+
+// the user, 17/11/2026, a phone screenshot: "the letters at the side are too small to be useful in phone, and they
+// don't always appear" (only sections with letter headings had them)
+test('the letter rail on a phone: big enough for a finger, in an alphabetical section too; a finger slides to a letter', async ({ page }, info) => {
+  test.skip(info.project.name.startsWith('wide'), 'the rail is on phones');
+  const secs = await toc(page);
+  const rail = page.locator('.rail a');
+  // a section with letter headings keeps its rail
+  await page.goto('/#/c/' + chunkN(secs.find((s) => s.short === 'ערכים כלליים')!.chunks[0]));
+  await expect(rail.first()).toBeVisible();
+  expect(await rail.count()).toBeGreaterThanOrEqual(20);
+  // בעלי חיים has no letter headings; its headwords are in alphabetical order
+  await page.goto('/#/c/' + chunkN(secs.find((s) => s.short === 'בעלי חיים')!.chunks[0]));
+  await page.waitForTimeout(600);
+  await expect(rail.first()).toBeVisible();
+  expect(await rail.count()).toBeGreaterThanOrEqual(8);
+  const sizes = await rail.evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, f: parseFloat(getComputedStyle(e).fontSize) })));
+  for (const s of sizes) {
+    expect(s.h).toBeGreaterThanOrEqual(22);
+    expect(s.f).toBeGreaterThanOrEqual(13);
+  }
+  // a finger down on the first letter, sliding to the fifth, lifting there
+  const mid = async (i: number) => { const b = (await rail.nth(i).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const a = await mid(0), b = await mid(4);
+  const want = (await rail.nth(4).textContent())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+  await expect(page.locator('.rail-bubble')).toHaveText((await rail.nth(0).textContent())!);
+  for (let k = 1; k <= 6; k++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x, y: a.y + (b.y - a.y) * k / 6 }] });
+  }
+  await expect(page.locator('.rail-bubble')).toHaveText(want);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.rail-bubble')).toHaveCount(0);
+  // the entry at the top is the letter's first, and the rail marks the letter
+  await page.waitForTimeout(800);
+  const top = await page.evaluate(() => {
+    const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
+    const art = Array.from(document.querySelectorAll('article.e')).find((e) => e.getBoundingClientRect().bottom > pad + 20)!;
+    return art.querySelector('.hw')!.textContent!.replace(/[^א-ת]/g, '');
+  });
+  expect(top[0].replace(/[ךםןףץ]/, (c) => ({ ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' } as Record<string, string>)[c])).toBe(want);
+  await expect(page.locator('.rail a.cur')).toHaveText(want);
 });
 
 test('the mouse wheel over the contents column scrolls the contents, not the text', async ({ page }, info) => {

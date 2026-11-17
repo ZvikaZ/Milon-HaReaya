@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { entryHash } from './route';
 import {
   byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo,
-  type Section,
+  type EntryRow, type Section,
 } from './data';
 import {
   activeTab, closeSheet, closeTab, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings, sheet,
@@ -233,6 +233,42 @@ export function letterStarts(s: Section): [string, number][] {
   const seen = new Set<string>();
   if (!s.chunks[0].letter) out.push(['פתח', s.chunks[0].n]);
   for (const c of s.chunks) if (c.letter && !seen.has(c.letter)) { seen.add(c.letter); out.push([c.letter, c.n]); }
+  return out;
+}
+
+// The letters of a section's rail (phones), each with where it goes: the book's letter headings (ערכים כלליים,
+// פסוקים, קבלה...); in a section without them whose headwords run in alphabetical order (תורה, בעלי חיים,
+// מדרגות אישיות...: 9 sections of the book), the headwords' first letters, each going to the first entry of that
+// letter. Until 17/11/2026 only the first kind had a rail (the user: "they don't always appear"). "Alphabetical":
+// at most 3 headwords, or 1 in 15, come before the one above them, and 8 letters at least (אישים, האבות, משה are
+// by subject: 21 of 55, 21 of 49, 13 of 31; תורה 1 of 186, מקומות וארצות 3 of 57, אותיות 3 of 40).
+export type RailLetter = { l: string; href: string; byHw: boolean };
+const FINALS: Record<string, string> = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+export function firstLetter(hw: string | null | undefined): string | null {
+  if (hw) for (const ch of hw) if (ch >= 'א' && ch <= 'ת') return FINALS[ch] || ch;
+  return null;
+}
+const railCache = new Map<number, RailLetter[]>();
+export function railLetters(s: Section, rows: EntryRow[] | null): RailLetter[] {
+  const heads = letterStarts(s).filter(([l]) => l !== 'פתח');
+  if (heads.length >= 2) return heads.map(([l, n]) => ({ l, href: '#/c/' + n, byHw: false }));
+  if (!rows) return [];
+  const hit = railCache.get(s.sec);
+  if (hit) return hit;
+  const first = new Map<string, string>();
+  let n = 0, down = 0, prev = '';
+  for (const r of rows) {
+    if (r[3] !== s.sec) continue;
+    const f = firstLetter(r[1]);
+    if (!f) continue;
+    n++;
+    if (prev && f < prev) down++;
+    prev = f;
+    if (!first.has(f)) first.set(f, r[0]);
+  }
+  const out = first.size >= 8 && down <= Math.max(3, n / 15)
+    ? Array.from(first.keys()).sort().map((l) => ({ l, href: entryHash(first.get(l)!), byHw: true })) : [];
+  railCache.set(s.sec, out);
   return out;
 }
 

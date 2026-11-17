@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash, go, isReader, quietHash, route, type Route } from './route';
-import { byNum, entryIndex, entryRow, loadIndex, loadToc, sections, startChunk } from './data';
+import { byNum, entryIndex, entryRow, loadIndex, loadToc, sections, startChunk, type EntryRow } from './data';
 import { Reader } from './reader';
 import {
   activeTab, addVisit, closeTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
 } from './state';
 import { Icon, TabsIcon } from './icons';
-import { SheetHost, TocList, letterStarts, openRefInNewTab } from './sheets';
+import { SheetHost, TocList, firstLetter, openRefInNewTab, railLetters } from './sheets';
 import { Home, SavedView, HistoryView } from './views';
 import { HeaderSearch, SearchView, prepareSearch } from './searchview';
 
@@ -119,19 +119,58 @@ function TocSide() {
   return <aside class="tocside" aria-label="תוכן"><TocList cur={p ? byNum.get(p.n) : undefined} /></aside>;
 }
 
-// phones: the current section's letters at the edge of the text
+// Phones: the current section's letters at the edge of the text (sheets.tsx, railLetters). A finger slides along
+// the rail and a large bubble shows the letter under it; lifting it goes there, as in a phone's contacts. Until
+// 17/11/2026 the letters were 11px links 19px apart, too small to hit (the user's phone screenshot).
 function LetterRail() {
   const p = useStore(place);
+  const [rows, setRows] = useState<EntryRow[] | null>(null);
   const [, setReady] = useState(0);
-  useEffect(() => { loadToc().then(() => setReady(1)); }, []);
+  const [touch, setTouch] = useState<{ i: number; y: number } | null>(null);
+  const nav = useRef<HTMLElement>(null);
+  const lifted = useRef(0);         // when a finger last left the rail: the click that follows is not a second jump
+  useEffect(() => {
+    loadToc().then(() => setReady(1));
+    loadIndex().then(setRows, () => undefined);
+  }, []);
   const c = p ? byNum.get(p.n) : undefined;
-  if (!c || !sections[c.sec]) return null;
-  const letters = letterStarts(sections[c.sec]).filter(([l]) => l !== 'פתח');
+  if (!p || !c || !sections[c.sec]) return null;
+  const letters = railLetters(sections[c.sec], rows);
   if (letters.length < 2) return null;
+  const cur = letters[0].byHw ? firstLetter(p.hw) : c.letter;
+  // the letter under the finger, by its height on the rail
+  const at = (e: PointerEvent) => {
+    const kids = Array.from(nav.current!.children) as HTMLElement[];
+    let i = kids.findIndex((k) => e.clientY < k.getBoundingClientRect().bottom);
+    if (i < 0) i = kids.length - 1;
+    const r = kids[i].getBoundingClientRect();
+    return { i, y: r.top + r.height / 2 };
+  };
   return (
-    <nav class="rail" aria-label="אותיות">
-      {letters.map(([l, n]) => <a key={l} href={'#/c/' + n} class={l === c.letter ? 'cur' : ''}>{l}</a>)}
-    </nav>
+    <>
+      <nav class="rail" aria-label="אותיות" ref={nav}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') return;         // a mouse clicks the links
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          setTouch(at(e));
+        }}
+        onPointerMove={(e) => { if (touch) setTouch(at(e)); }}
+        onPointerUp={(e) => {
+          if (!touch) return;
+          const t = at(e);
+          setTouch(null);
+          lifted.current = Date.now();
+          go(letters[t.i].href);
+        }}
+        onPointerCancel={() => setTouch(null)}
+        onClickCapture={(e) => { if (Date.now() - lifted.current < 600) e.preventDefault(); }}>
+        {letters.map((x, i) => (
+          <a key={x.l} href={x.href} class={(x.l === cur ? 'cur' : '') + (touch && touch.i === i ? ' on' : '')}>{x.l}</a>
+        ))}
+      </nav>
+      {touch && <div class="rail-bubble" aria-hidden="true" style={{ top: touch.y + 'px' }}>{letters[touch.i].l}</div>}
+    </>
   );
 }
 

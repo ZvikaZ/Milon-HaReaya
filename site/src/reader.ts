@@ -218,16 +218,21 @@ export class Reader {
     this.fill();
   }
 
-  // the entry at the top of the screen
+  // The entry at the top of the screen, or, where the book's headings fill the top, the first entry below them.
+  // Until 17/11/2026 a section opened at its start had no entry at the top (its title and letter heading fill the
+  // band looked at), so no place until the first scroll: the phone's letter rail and the place in the header were
+  // missing (the user: "they don't always appear"). Something else under the probes (a sheet) is no place.
   private atTop(): HTMLElement | null {
     const x = Math.round(window.innerWidth / 2);
     const top = headOffset();
+    let heading = false;
     for (const dy of [12, 48, 96, 160]) {
       const hit = document.elementFromPoint(x, top + dy);
       const a = hit && (hit.closest('article.e') as HTMLElement | null);
       if (a && this.list.contains(a)) return a;
+      if (hit && this.list.contains(hit)) heading = true;
     }
-    return null;
+    return heading ? this.firstEntryShown() : null;
   }
 
   // the first chunk that reaches below the bars
@@ -235,6 +240,16 @@ export class Reader {
     const top = headOffset();
     for (const c of Array.from(this.list.children)) if (c.getBoundingClientRect().bottom > top) return c;
     return null;
+  }
+
+  // the first entry below the bars, however far down
+  private firstEntryShown(): HTMLElement | null {
+    const top = headOffset();
+    const c = this.firstShown();
+    if (!c) return null;
+    for (const a of Array.from(c.querySelectorAll<HTMLElement>('article.e'))) if (a.getBoundingClientRect().bottom > top) return a;
+    const next = c.nextElementSibling;
+    return next ? next.querySelector<HTMLElement>('article.e') : null;
   }
 
   private read(a = this.atTop()) {

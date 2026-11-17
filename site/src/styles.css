@@ -72,20 +72,31 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .prog i { display: block; height: 100%; background: var(--ochre); transition: width .3s ease; }
 
-/* phones: the section's letters at the text's edge */
+/* phones: the section's letters at the text's edge; a finger slides along them (app.tsx, LetterRail). Each letter
+   takes up to 28px of height and gives way on a short screen; the rail is 30px wide, the whole of it a target. */
 .rail {
-  position: fixed; left: 3px; top: calc(var(--top) + env(safe-area-inset-top) + 8px);
-  bottom: calc(var(--tb) + var(--pg) + env(safe-area-inset-bottom) + 8px); z-index: 10;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; font-family: var(--ui);
+  position: fixed; left: 0; top: calc(var(--top) + env(safe-area-inset-top) + 6px);
+  bottom: calc(var(--tb) + var(--pg) + env(safe-area-inset-bottom) + 6px); z-index: 10; width: 30px;
+  display: flex; flex-direction: column; justify-content: center; align-items: stretch; font-family: var(--ui);
+  touch-action: none; user-select: none; -webkit-user-select: none;
 }
-.rail a { display: block; width: 20px; font-size: 11px; line-height: 19px; text-align: center; color: var(--muted); text-decoration: none; border-radius: 3px; }
+.rail a {
+  flex: 0 1 28px; min-height: 0; display: grid; place-items: center; margin: 0 3px;
+  font-size: 14px; font-weight: 600; color: var(--cobalt); text-decoration: none; border-radius: 6px;
+}
 .rail a.cur { background: var(--cobalt); color: var(--on-cobalt); font-weight: 700; }
+.rail a.on { background: var(--mist); color: var(--ink); }
+.rail-bubble {
+  position: fixed; z-index: 30; left: 46px; width: 64px; height: 64px; margin-top: -32px; display: grid; place-items: center;
+  border-radius: 14px; background: var(--cobalt); color: var(--on-cobalt); font: 900 38px var(--text);
+  box-shadow: 0 6px 22px rgba(20, 40, 80, .28); pointer-events: none;
+}
 .tabstrip, .tocside { display: none; }
 
 /* ---------- the reader ---------- */
 .main { padding-top: calc(var(--top) + env(safe-area-inset-top)); padding-bottom: calc(var(--tb) + var(--pg) + 24px + env(safe-area-inset-bottom)); }
 .reader {
-  max-width: 680px; margin: 0 auto; padding: 0 18px 0 30px; font-size: var(--fs); line-height: var(--lh);
+  max-width: 680px; margin: 0 auto; padding: 0 18px 0 36px; font-size: var(--fs); line-height: var(--lh);
   overflow-anchor: none; min-height: 100vh;
 }
 .sentinel { height: 1px; }

@@ -161,6 +161,19 @@ describe('the reader', () => {
     expect(rect(el).top).toBe(HEAD + 8);
   });
 
+  // the user, 17/11/2026: the phone's letter rail (and the place in the header) missing until the first scroll
+  it('a section opened at its start reports a place at once, though its headings fill the top of the screen', async () => {
+    const { R, D, root, ev } = await mount();
+    document.elementFromPoint = () => root.querySelector('.chunk');    // a title, not an entry, under every probe
+    await R.open(D.chunks[0].n);
+    await settle();
+    expect(ev.place).toHaveBeenCalled();
+    const first = root.querySelector<HTMLElement>('.chunk article.e')!;
+    const last = ev.place.mock.calls[ev.place.mock.calls.length - 1][0];
+    expect(last.id).toBe(first.id);
+    expect(last.n).toBe(D.chunks[0].n);
+  });
+
   it('scrolling down the whole book: chunks in order, few in the page, the entry at the top never jumps', async () => {
     const { R, D, root } = await mount();
     await R.open(D.chunks[0].n);

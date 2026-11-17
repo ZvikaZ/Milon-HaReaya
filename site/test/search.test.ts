@@ -240,7 +240,7 @@ function suite(name: string, root: string, nHeads: number, nTerms: number, maxKB
       expect(w2.files).toBeLessThanOrEqual(8);
       expect(w1.bytes).toBeLessThanOrEqual(maxKB[0] * 1024);
       expect(w2.bytes).toBeLessThanOrEqual(maxKB[1] * 1024);
-    });
+    }, 60000);   // a fresh page per query: on the full book about 5 s alone, more beside the other test files
   });
 }
 

@@ -1,0 +1,502 @@
+// Layer 3 of docs/site-tests.md: the screens as components, rendered whole (App) in happy-dom on the spec book's
+// data. Search as you type, the sheets, Home / Saved / History and the tab strip. No layout here: the reader is a
+// stub (layer 2 tests it, layer 4 in real browsers).
+//
+// Everything is imported after the per-test vi.resetModules() (setup.ts), Preact included, so the components and
+// the test share one Preact. Screens are driven as a person would: input events, key presses, clicks.
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SPEC_DATA, net } from './setup';
+
+// search.ts's searchText, counted and, when the test opens a gate, held until the test releases it: results can
+// then arrive in any order
+const ctl = vi.hoisted(() => ({
+  calls: [] as string[],
+  results: new Map<string, { hits: { id: string }[]; total: number }>(),
+  gate: null as Map<string, () => void> | null,
+}));
+vi.mock('../src/search', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../src/search')>();
+  return {
+    ...m,
+    async searchText(q: string, limit?: number) {
+      ctl.calls.push(q);
+      const r = await m.searchText(q, limit);
+      ctl.results.set(q, r);
+      if (ctl.gate) await new Promise<void>((res) => ctl.gate!.set(q, res));
+      return r;
+    },
+  };
+});
+// the reader needs layout; here it only has to exist
+vi.mock('../src/reader', () => ({
+  Reader: class { open() { return Promise.resolve(); } destroy() {} },
+}));
+
+// the screen's width: (min-width: 960px) matches when `wide`
+const media = vi.hoisted(() => ({ wide: false }));
+
+type Mods = {
+  P: typeof import('preact');
+  S: typeof import('../src/state');
+  R: typeof import('../src/route');
+  D: typeof import('../src/data');
+  Q: typeof import('../src/search');
+  root: HTMLElement;
+};
+let mounted: Mods | null = null;
+
+const ROWS: [string, string | null, number, number, number][] =
+  JSON.parse(fs.readFileSync(path.join(SPEC_DATA, 'index/entries.json'), 'utf8'));
+const HW = 'אמונה';          // a headword of the spec book that its text uses too
+const HW2 = 'חושך';
+const NONSENSE = 'זזזקקקטטט';
+
+const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
+async function until(cond: () => unknown, what: string, ms = 4000) {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error('timed out waiting for ' + what);
+    await tick(5);
+  }
+}
+const $ = (sel: string) => mounted!.root.querySelector(sel) as HTMLElement | null;
+const $$ = (sel: string) => Array.from(mounted!.root.querySelectorAll(sel)) as HTMLElement[];
+const text = (sel: string) => ($(sel) ? $(sel)!.textContent!.trim() : null);
+const button = (label: string) => $$('button').find((b) => b.textContent!.trim() === label) || null;
+
+function type(input: HTMLInputElement, v: string) {
+  input.value = v;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function key(el: EventTarget, k: string) {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+}
+function click(el: HTMLElement, init: MouseEventInit = {}) {
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+}
+function store(k: string, v: unknown) { localStorage.setItem('milon.' + k, JSON.stringify(v)); }
+
+/** The whole app at `hash`, stores taken from localStorage as set before. */
+async function app(hash: string, wide = false): Promise<Mods> {
+  media.wide = wide;
+  location.hash = hash;
+  const P = await import('preact');
+  const A = await import('../src/app');
+  const m: Mods = {
+    P, S: await import('../src/state'), R: await import('../src/route'), D: await import('../src/data'),
+    Q: await import('../src/search'), root: document.createElement('div'),
+  };
+  document.body.appendChild(m.root);
+  P.render(P.h(A.App, null), m.root);
+  mounted = m;
+  return m;
+}
+
+/** The search screen is ready: its data loaded and the effects run. */
+async function searchReady(m: Mods) {
+  await until(() => m.Q.headsReady() && m.D.entryRow(0), 'the search data');
+  await tick(30);
+}
+const pageBox = () => $('.sbox input') as HTMLInputElement;
+const headerBox = () => $('.searchpill input') as HTMLInputElement;
+const hitIds = () => $$('a.hit').map((a) => a.getAttribute('href'));
+
+beforeEach(() => {
+  ctl.calls = [];
+  ctl.results.clear();
+  ctl.gate = null;
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    media: q,
+    get matches() { return /min-width:\s*960px/.test(q) ? media.wide : false; },
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+});
+afterEach(() => {
+  if (mounted) {
+    mounted.P.render(null, mounted.root);
+    mounted.root.remove();
+    mounted = null;
+  }
+  if (ctl.gate) ctl.gate.forEach((open) => open());
+  delete document.documentElement.dataset.typing;
+});
+
+describe('search as you type', () => {
+  it('the spec book has the words these tests type', () => {
+    expect(ROWS.some((r) => r[1] === HW)).toBe(true);
+    expect(ROWS.some((r) => r[1] === HW2)).toBe(true);
+  });
+
+  it('searches the text once, after the pause, not on every key', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    for (let i = 1; i <= HW.length; i++) {
+      type(pageBox(), HW.slice(0, i));
+      await tick(25);
+    }
+    await until(() => ctl.calls.includes(HW), 'the search of the whole word');
+    await tick(250);
+    // the first key may search at once (nothing is shown yet); the keys after it wait for the pause
+    expect(ctl.calls.filter((c) => c === HW).length).toBe(1);
+    for (let i = 2; i < HW.length; i++) expect(ctl.calls).not.toContain(HW.slice(0, i));
+    expect(ctl.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('a slow old result never replaces a newer one', async () => {
+    ctl.gate = new Map();
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => ctl.gate!.has(HW), 'the first search at the gate');
+    type(pageBox(), HW2);
+    await until(() => ctl.gate!.has(HW2), 'the second search at the gate');
+    const a = ctl.results.get(HW)!, b = ctl.results.get(HW2)!;
+    expect(a.total).toBeGreaterThan(0);
+    expect(b.total).toBeGreaterThan(0);
+    const want = b.hits.map((h) => m.R.entryHash(h.id));
+    expect(want).not.toEqual(a.hits.map((h) => m.R.entryHash(h.id)));
+
+    ctl.gate!.get(HW2)!();                     // the newer answer first
+    await until(() => hitIds().length > 0, 'the newer results');
+    expect(hitIds()).toEqual(want);
+    ctl.gate!.get(HW)!();                      // then the old one
+    await tick(80);
+    expect(hitIds()).toEqual(want);
+    expect(pageBox().value).toBe(HW2);
+  });
+
+  it('shows headwords first, then the text, with the count', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const first = $('ul.sugg li a')!;
+    expect(first.querySelector('mark')!.textContent).toBe(HW);
+    const r = ctl.results.get(HW)!;
+    expect(text('section:last-of-type h2')).toContain(String(r.total));
+    expect($$('a.hit').length).toBe(r.hits.length);
+  });
+
+  it('Enter opens the first result and remembers the search', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $('ul.sugg li a'), 'the headwords');
+    const href = $('ul.sugg li a')!.getAttribute('href');
+    key(pageBox(), 'Enter');
+    expect(location.hash).toBe(href);
+    expect(m.S.searches.get()[0].q).toBe(HW);
+  });
+
+  it('Escape clears the query', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $('ul.sugg li a'), 'the headwords');
+    key(pageBox(), 'Escape');
+    expect(location.hash).toBe('#/search');
+    await until(() => pageBox().value === '' && !$('ul.sugg'), 'the cleared screen');
+    expect(m.R.route.get()).toEqual({ name: 'search', q: '' });
+  });
+
+  it('the address follows the query without history steps', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const n = history.length;
+    for (const v of ['א', 'אמ', HW]) { type(pageBox(), v); await tick(15); }
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent(HW));
+    expect(history.length).toBe(n);
+    expect(m.R.route.get()).toEqual({ name: 'search', q: HW });
+  });
+
+  it('says so when nothing is found', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), NONSENSE);
+    await until(() => (text('.results .empty') || '').includes('לא נמצא'), 'the nothing-found text');
+    expect(text('.results .empty')).toBe('לא נמצא דבר עבור "' + NONSENSE + '". נסו מילה קצרה יותר, צורה אחרת של המילה או כתיב אחר.');
+    expect($('ul.sugg')).toBeNull();
+    expect($('a.hit')).toBeNull();
+  });
+
+  it('the empty box shows the recent searches; a chip searches again; the list clears', async () => {
+    store('searches', [{ q: HW, t: 2 }, { q: HW2, t: 1 }]);
+    const m = await app('#/search');
+    await searchReady(m);
+    expect($$('.recent .chips button').map((b) => b.textContent)).toEqual([HW, HW2]);
+    click($$('.recent .chips button')[1]);
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent(HW2));
+    await until(() => pageBox().value === HW2, 'the chip in the box');
+    type(pageBox(), '');
+    await until(() => $('.recent'), 'the recent searches again');
+    click(button('נקה חיפושים אחרונים')!);
+    await until(() => !$('.recent'), 'the list cleared');
+    expect(text('.results .empty')).toContain('הקלידו ערך או מילה');
+    expect(m.S.searches.get()).toEqual([]);
+  });
+
+  it('a phone focuses the page box; a wide screen the header box', async () => {
+    let m = await app('#/search', false);
+    await until(() => document.activeElement === pageBox(), 'the page box focused');
+    m.P.render(null, m.root);
+    m.root.remove();
+    mounted = null;
+    m = await app('#/search', true);
+    await until(() => document.activeElement === headerBox(), 'the header box focused');
+  });
+
+  it('the header box and the page box drive the same query', async () => {
+    const m = await app('#/search', true);
+    await searchReady(m);
+    type(headerBox(), HW);
+    await until(() => pageBox().value === HW, 'the page box following the header box');
+    await until(() => $('ul.sugg li a'), 'results from the header box');
+    type(pageBox(), HW2);
+    await until(() => headerBox().value === HW2, 'the header box following the page box');
+    expect(m.R.route.get()).toEqual({ name: 'search', q: HW2 });
+    // elsewhere the header box is empty, and typing in it goes to the search screen
+    m.R.go('#/saved');
+    await until(() => headerBox().value === '' && !$('.page.search'), 'the saved screen');
+    type(headerBox(), HW);
+    await until(() => $('.page.search'), 'the search screen');
+    expect(m.R.route.get()).toEqual({ name: 'search', q: HW });
+  });
+
+  it('Ctrl+click on a result opens it in a new tab', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $('ul.sugg li a'), 'the headwords');
+    const a = $('ul.sugg li a')!;
+    const n = m.S.tabs.get().length;
+    click(a, { ctrlKey: true });
+    expect(m.S.tabs.get().length).toBe(n + 1);
+    expect(m.S.currentTab().hash).toBe(a.getAttribute('href'));
+    expect(m.S.searches.get()[0].q).toBe(HW);
+  });
+});
+
+describe('sheets', () => {
+  /** an entry whose headword other entries share, and one with more than 3 paragraphs */
+  async function pick(m: Mods) {
+    await m.D.loadToc();
+    const rows = await m.D.loadIndex();
+    const count = (hw: string) => rows.filter((r) => r[1] && r[1].trim() === hw).length;
+    let shared: string | null = null, long: string | null = null;
+    for (const r of rows) {
+      if (shared && long) break;
+      if (!r[1]) continue;
+      const art = await m.D.entryArticle(r[0]);
+      if (!art || !art.el.querySelector('.hw')) continue;
+      const hw = art.el.querySelector('.hw')!.textContent!.trim();
+      if (!shared && count(hw) > 1) shared = r[0];
+      if (!long && art.el.querySelectorAll('p').length > 3) long = r[0];
+    }
+    expect(shared, 'an entry whose headword is shared').not.toBeNull();
+    expect(long, 'an entry of more than 3 paragraphs').not.toBeNull();
+    return { shared: shared!, long: long!, rows };
+  }
+
+  it('a reference preview: the entry without its headword, 3 paragraphs, "ועוד N ערכים"', async () => {
+    const m = await app('#/saved');
+    const { shared, long, rows } = await pick(m);
+    for (const id of [shared, long]) {
+      const art = (await m.D.entryArticle(id))!;
+      const hw = art.el.querySelector('.hw')!.textContent!.trim();
+      const ps = Array.from(art.el.querySelectorAll('p')).slice(0, 3);
+      // the headword is the title, so it leaves the text; one repeated inside it (a sub-entry: the spec's "טבע",
+      // "(במובן המדעי הרגיל)") stays, as the book prints it
+      const inner = ps.reduce((k, p) => k + p.querySelectorAll('.hw').length, 0) - 1;
+      const others = rows.filter((r) => r[1] && r[1].trim() === hw && r[0] !== id).length;
+      m.S.openSheet({ kind: 'ref', id });
+      await until(() => $('.sheet-ref .sh-text'), 'the preview of ' + id);
+      expect(text('.sheet-ref .sh-hw')).toBe(hw);
+      expect($$('.sheet-ref .sh-text .hw').length).toBe(inner);
+      expect($('.sheet-ref .sh-text p')!.querySelector('.hw')).toBeNull();
+      expect($$('.sheet-ref .sh-text p').length).toBe(ps.length);
+      if (others) expect(text('.sheet-ref .sh-more')).toBe(`ועוד ${others} ערכים בשם "${hw}"`);
+      else expect($('.sheet-ref .sh-more')).toBeNull();
+      m.S.closeSheet();
+      await until(() => !$('.sheethost'), 'the sheet closed');
+    }
+  });
+
+  it('"פתח כאן" goes to the entry in place of the sheet\'s history step', async () => {
+    const m = await app('#/saved');
+    const { shared } = await pick(m);
+    m.S.openSheet({ kind: 'ref', id: shared });
+    expect(history.state).toEqual({ sheet: 1 });   // the sheet's own step, for Back
+    const n = history.length;
+    await until(() => button('פתח כאן'), 'the preview');
+    click(button('פתח כאן')!);
+    expect(m.S.sheet.get()).toBeNull();
+    expect(location.hash).toBe(m.R.entryHash(shared));
+    expect(history.state).toBeNull();              // the entry took the sheet's step
+    expect(history.length).toBe(n);
+    await until(() => !$('.sheethost'), 'the sheet gone');
+  });
+
+  it('a reference to an entry this version lacks says so', async () => {
+    const m = await app('#/saved');
+    m.S.openSheet({ kind: 'ref', id: 'אין/כזה' });
+    await until(() => text('.sheet-ref .sheet-body p') && !text('.sheet-ref .sheet-body p')!.startsWith('טוען'), 'the answer');
+    expect(text('.sheet-ref .sheet-body p')).toBe('הערך לא נמצא בגרסה זו של הספר.');
+  });
+
+  it('a note sheet shows the note and its number', async () => {
+    const m = await app('#/saved');
+    m.S.openSheet({ kind: 'note', html: '<p>גוף <b>ההערה</b></p>', num: '7' });
+    await until(() => $('.sheet-note'), 'the note');
+    expect(text('.sheet-note .sh-sec')).toBe('הערה 7');
+    expect($('.sheet-note .sh-text.note')!.innerHTML).toBe('<p>גוף <b>ההערה</b></p>');
+  });
+
+  it('the entry menu saves and unsaves, and copies the text with its link', async () => {
+    const m = await app('#/saved');
+    const id = ROWS.find((r) => r[1] === HW)![0];
+    m.S.openSheet({ kind: 'entry', id, hw: HW, sec: 'ערכים כלליים' });
+    await until(() => button('שמור'), 'the menu');
+    click(button('שמור')!);
+    expect(m.S.isSaved(id)).toBe(true);
+    await until(() => button('הסר מהשמורים'), 'the unsave button');
+    click(button('הסר מהשמורים')!);
+    expect(m.S.isSaved(id)).toBe(false);
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    click(button('העתק עם קישור')!);
+    await until(() => button('הועתק'), 'the copied label');
+    expect(writeText).toHaveBeenCalledWith(HW + '\n' + location.origin + location.pathname + m.R.entryHash(id));
+  });
+
+  it('Escape closes a sheet, and so does a tap outside it', async () => {
+    const m = await app('#/saved');
+    m.S.openSheet({ kind: 'note', html: '<p>א</p>', num: '1' });
+    await until(() => $('.sheethost'), 'the sheet');
+    key(window, 'Escape');
+    expect(m.S.sheet.get()).toBeNull();
+    await until(() => !$('.sheethost'), 'the sheet closed by Escape');
+    m.S.openSheet({ kind: 'note', html: '<p>א</p>', num: '1' });
+    await until(() => $('.scrim'), 'the sheet again');
+    click($('.scrim')!);
+    expect(m.S.sheet.get()).toBeNull();
+    await until(() => !$('.sheethost'), 'the sheet closed by the scrim');
+  });
+});
+
+describe('home, saved, history', () => {
+  it('home, first visit: start reading, and the book\'s sections', async () => {
+    const m = await app('#/');
+    expect(text('.continue')).toContain('התחל לקרוא');
+    expect(text('.page.home')).not.toContain('חיפושים אחרונים');
+    expect(text('.page.home')).not.toContain('ערכים אחרונים');
+    expect(text('.page.home')).not.toContain('לשוניות פתוחות');
+    await until(() => $$('.secs li').length, 'the sections');
+    expect($$('.secs li').length).toBe(m.D.sections.length);
+    expect($('.secs li a')!.getAttribute('href')).toBe('#/c/' + m.D.sections[0].chunks[0].n);
+  });
+
+  it('home, later: the place, recent searches and entries, the open tabs', async () => {
+    store('place', { id: 'x/1', n: 3, hw: HW, sec: 'ערכים כלליים', letter: 'א', frac: 0.2 });
+    store('searches', [{ q: HW2, t: 1 }]);
+    store('visits', Array.from({ length: 7 }, (_, i) => ({ id: 'v/' + i, hw: 'ערך ' + i, sec: 'ס', t: 1 })));
+    store('tabs', [{ key: 't1', hash: '#/', title: 'בית' }, { key: 't2', hash: '#/saved', title: 'שמורים' }]);
+    store('tab', 't1');
+    const m = await app('#/');
+    expect(text('.continue .c-hw')).toBe(HW);
+    expect(text('.continue .c-label')).toBe('המשך מ־');
+    expect($('.chips a')!.getAttribute('href')).toBe('#/search?q=' + encodeURIComponent(HW2));
+    const lists = $$('.page.home section');
+    const entries = lists.find((s) => s.querySelector('h2')!.textContent === 'ערכים אחרונים')!;
+    expect(entries.querySelectorAll('li').length).toBe(5);
+    const open = lists.find((s) => s.querySelector('h2')!.textContent === 'לשוניות פתוחות')!;
+    const second = open.querySelectorAll('a')[1] as HTMLElement;
+    click(second);
+    expect(m.S.activeTab.get()).toBe('t2');
+    expect(location.hash).toBe('#/saved');
+  });
+
+  it('saved: the empty text, then the list', async () => {
+    const m = await app('#/saved');
+    expect(text('.page .empty')).toContain('עוד לא נשמרו ערכים');
+    m.S.toggleSaved({ id: 'ערכים כלליים/אמונה', hw: HW, sec: 'ערכים כלליים' });
+    await until(() => $$('.page .list li').length === 1, 'the saved entry');
+    expect($('.page .list a')!.getAttribute('href')).toBe(m.R.entryHash('ערכים כלליים/אמונה'));
+    expect(text('.page .list b')).toBe(HW);
+  });
+
+  it('saved: a stored list shows at once, a headless entry by its section', async () => {
+    store('saved', [{ id: 'a/1', hw: null, sec: 'מדור', t: 1 }]);
+    await app('#/saved');
+    expect(text('.page .list b')).toBe('מדור');
+  });
+
+  it('history: grouped by day, and cleared', async () => {
+    const now = Date.now();
+    store('visits', [
+      { id: 'a/1', hw: 'היום-ערך', sec: 'ס', t: now },
+      { id: 'a/2', hw: 'אתמול-ערך', sec: 'ס', t: now - 864e5 },
+      { id: 'a/3', hw: 'ישן', sec: 'ס', t: now - 10 * 864e5 },
+    ]);
+    const m = await app('#/history');
+    const heads = $$('.page section h2').map((h) => h.textContent);
+    expect(heads.slice(0, 2)).toEqual(['היום', 'אתמול']);
+    expect(heads[2]).toBe(new Date(now - 10 * 864e5).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' }));
+    click(button('נקה היסטוריה')!);
+    expect(m.S.visits.get()).toEqual([]);
+    await until(() => text('.page .empty'), 'the empty text');
+    expect(text('.page .empty')).toContain('ערכים שתפתחו מחיפוש או מהפניה');
+  });
+});
+
+describe('the tab strip', () => {
+  it('+ opens a tab, × closes one, the active tab is marked', async () => {
+    store('tabs', [{ key: 't1', hash: '#/saved', title: 'שמורים' }]);
+    store('tab', 't1');
+    const m = await app('#/saved', true);
+    expect($$('.ts-tab').length).toBe(1);
+    expect($('.ts-x')).toBeNull();               // the only tab has no ×
+    expect($('.ts-tab')!.classList.contains('on')).toBe(true);
+
+    click($('.ts-new')!);
+    expect(location.hash).toBe('#/');
+    await until(() => $$('.ts-tab').length === 2, 'the new tab');
+    expect($$('.ts-tab').map((t) => t.classList.contains('on'))).toEqual([false, true]);
+    expect($$('.ts-x').length).toBe(2);
+
+    click($$('.ts-go')[0]);                      // back to the first
+    expect(location.hash).toBe('#/saved');
+    await until(() => $$('.ts-tab')[0].classList.contains('on'), 'the first tab marked');
+
+    click($$('.ts-x')[0]);                       // close the active one: its neighbour takes over
+    expect(m.S.tabs.get().length).toBe(1);
+    expect(location.hash).toBe('#/');
+    await until(() => $$('.ts-tab').length === 1 && $('.ts-tab')!.classList.contains('on'), 'one tab, marked');
+    expect(text('.ts-go')).toBe('בית');
+  });
+
+  it('the tabs sheet lists the tabs and opens a new one', async () => {
+    store('tabs', [{ key: 't1', hash: '#/saved', title: 'שמורים' }, { key: 't2', hash: '#/history', title: 'היסטוריה' }]);
+    store('tab', 't2');
+    const m = await app('#/history');
+    m.S.openSheet({ kind: 'tabs' });
+    await until(() => $('.sheet-tabs'), 'the tabs sheet');
+    expect($$('.sheet-tabs li').map((l) => l.textContent!.trim())).toEqual(['שמורים', 'היסטוריה']);
+    expect($$('.sheet-tabs li')[1].classList.contains('cur')).toBe(true);
+    click(button('לשונית חדשה')!);
+    expect(m.S.tabs.get().length).toBe(3);
+    expect(location.hash).toBe('#/');
+    expect(m.S.sheet.get()).toBeNull();
+  });
+});
+
+// keep `net` in use: the screens fetch only the spec book's data
+it('the screens read only /data/ of the spec book', async () => {
+  const m = await app('#/');
+  await until(() => $$('.secs li').length, 'the sections');
+  expect(net.log.length).toBeGreaterThan(0);
+  expect(net.log.every((u) => /\/data\//.test(u))).toBe(true);
+  void m;
+});

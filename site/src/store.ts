@@ -15,7 +15,9 @@ export function store<T>(initial: T): Store<T> {
 
 export function useStore<T>(s: Store<T>): T {
   const [v, setV] = useState(s.get());
-  useEffect(() => s.sub(setV), [s]);
+  // subscribe, and take a change made between the render and now (until Nov 2026 it was lost: a sheet opened
+  // right as the screen appeared never showed)
+  useEffect(() => { setV(s.get()); return s.sub(setV); }, [s]);
   return v;
 }
 

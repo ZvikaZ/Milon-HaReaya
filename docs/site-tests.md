@@ -306,10 +306,10 @@ CI is a later step. Layers 2-4 can run on GitHub from the committed fixtures (la
 
 ## Order of work
 
-1. Install Vitest and happy-dom; `qa/web_fixtures.py`, then the spec fixtures; layer 2's parity and the stub fetch.
-2. The rest of layer 2, with the reader and the service worker tests and their two code changes (install, old assets).
-3. Layer 1's additions and the book-text guard; `qa/check_web.py`.
-4. Layer 3.
+1. Install Vitest and happy-dom; `qa/web_fixtures.py`, then the spec fixtures; layer 2's parity and the stub fetch. Done.
+2. The rest of layer 2, with the reader and the service worker tests and their two code changes (install, old assets). Done.
+3. Layer 1's additions and the book-text guard; `qa/check_web.py`. Done.
+4. Layer 3: done 17/11, `site/test/screens.test.ts` (26 tests). The screens render whole (`App`) with the reader stubbed, and `searchText` counted and gated by `vi.mock`. It found that `useStore` lost a store change made between a component's render and its subscription: a sheet opened as the screen appeared never showed (fixed in `store.ts`).
 5. Layer 4. Playwright's download is a default the user may override.
 6. `devices.md`.
 

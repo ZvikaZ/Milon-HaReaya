@@ -9,19 +9,19 @@
 
 ## Now
 
-- **Working on:** the + beside the tab counter on phones (#26).
+- **Stopped at 23:20** (you asked to stop to change login). Hover previews (#34) are built and their unit tests pass, committed; left: a browser test with a real mouse (`e2e/reader.full.spec.ts`), then a redeploy of the preview.
 - **Next, in order:**
-  1. hover previews (#34);
-  2. webber:
+  0. the footnote link (#53);
+  1. webber:
      - the punctuation (#46);
      - short sources on one line (F2);
      - the נספחות contents (#31, #38);
      - the glossary (#P2);
-  3. headword fuzzy search and "did you mean" (#9).
+  2. search: exact search (#52) together with typo tolerance and "did you mean" (#9).
 - **Not committed:** `parser/src/webber.py` (the half-done נספחות work, and the punctuation fix).
 - **Last commits:**
-  - `6468095`: the letter rail;
-  - `40ff996`: search loads ahead; references inside cards.
+  - `4a3f677`: the + for a new tab on phones (#26 ✅);
+  - `6468095`: the letter rail.
 
 ## Standing rules (yours)
 
@@ -68,7 +68,7 @@
 | 23 | 16:19 | The app icon | ✅ ל1, keeps its blue |
 | 24 | 16:24 | Use the old code for circle links as a reference | ✅ |
 | 25 | 16:34 | Unlinked circles to 0 (our misses fixed, the Rav's slips listed for him); an ambiguous circle shows all its entries | ⬜ Polish |
-| 26 | 16:19, 20:30 | **Tabs:** how does a user know a new tab can be opened? On the phone a + like Chrome's | ⏳ now |
+| 26 | 16:19, 20:30 | **Tabs:** how does a user know a new tab can be opened? On the phone a + like Chrome's | ✅ tested (`4a3f677`): a + beside the counter on phones; wide screens keep the strip's + |
 | 27 | 18:13 | First screen: a clear table of contents | ✅ tested |
 | 28 | 18:14 | All the prefaces under one section | ✅ tested |
 | 29 | 18:16, 18:40 | The site from another device / the phone | ✅ the preview link |
@@ -94,6 +94,8 @@
 | 49 | 20:30 | Fixes the site finds may change the PDF too, and that's good | standing |
 | 50 | 20:32 | **Letter rail:** too small on the phone; not always there | ✅ tested (`6468095`) |
 | 51 | 20:33 | Plan + status: everything, kept current | ✅ this file |
+| 53 | 23:10 | **A link to a footnote**, not only to an entry ("אם לא מסובך"). Not complicated: the entry's address plus the note's number (`#/e/<entry>?n=3`), stable across rebuilds; the note card gets a copy-link button; opening the link shows the entry with the note's card open | ⬜ next, after #34 |
+| 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. The plan: a word or phrase in quotes ("תקון העולם") = those words exactly, in that order (no other spellings, no completion, no typo; prefix letters ו/ה/ב/ל/מ/ש/כ still allowed). Plus an "מדויק" switch on the search screen, for anyone who doesn't know about the quotes. With #9, so the fuzzy search never takes exactness away | ⬜ Polish, with #9 |
 
 ## Found along the way (not requested)
 
@@ -109,9 +111,9 @@
 ## Plan to deployment
 
 ### 1. Polish
-- [ ] #26 tabs, #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
+- [ ] #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
 - [ ] **#P2 The glossary** (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
-- [ ] #9 one typo in a headword, "did you mean".
+- [ ] #52 exact search (quotes, an "מדויק" switch) and #9 one typo in a headword, "did you mean". Together, with tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
 - [ ] #25 circle references.
 - [ ] F1 fonts, F3 keyboard, F4 export and import.
 - [ ] **A pass over every screen in A:** settings, tabs, saved, history, night and sepia. Screenshots: `SHOTS=<folder> npm --prefix site run e2e -- e2e/shots.full.spec.ts`.
@@ -158,7 +160,7 @@
 ### Close
 - [ ] TODO sweep in the .tex and Python files. TODO comments stay; their status goes in a review file.
 
-## Questions for you (none blocks the work)
+## Your answers (17/11, 23:15)
 
-1. 🆕 **Dead code:** after the new site is live, delete `frontend/` (the old React site), the empty `backend/` and `db_updater.py`? (They stay in git history.)
-2. 🆕 **Merging `pdf-revival` into `master`:** this branch holds both the print and the web work. When?
+1. **Dead code:** delete `frontend/`, the empty `backend/` and `db_updater.py`. ⬜ with Publish
+2. **Merge, push, deploy:** yes, when I judge the time is right. Before the push, the unpushed history is rewritten to drop book text, with a local backup branch. The old GitHub Pages workflow becomes a redirect to the new address.

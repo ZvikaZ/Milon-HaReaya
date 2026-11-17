@@ -65,7 +65,8 @@ class FakeIO {
 }
 
 const events = () => ({
-  place: vi.fn(), ref: vi.fn(), refNewTab: vi.fn(), note: vi.fn(), entry: vi.fn(), tap: vi.fn(), scrollDir: vi.fn(),
+  place: vi.fn(), ref: vi.fn(), refNewTab: vi.fn(), note: vi.fn(), hover: vi.fn(), entry: vi.fn(), tap: vi.fn(),
+  scrollDir: vi.fn(),
 });
 
 async function settle(n = 40) { for (let i = 0; i < n; i++) await vi.advanceTimersByTimeAsync(2); }
@@ -348,5 +349,47 @@ describe('the reader', () => {
     const hw = root.querySelector<HTMLElement>('article.e .hw')!;
     hw.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(ev.entry).toHaveBeenCalledWith(hw.closest('article')!.id, hw.textContent!.trim(), expect.any(String));
+  });
+
+  // the user, 17/11/2026: "when hovering over a note or a reference, can it open the popup window?"
+  it('the mouse on a reference or a note mark says so, and when it leaves; a finger or a pen doesn\'t', async () => {
+    const { R, D, root, ev } = await mount();
+    for (const c of D.chunks) {
+      await R.open(c.n); await settle();
+      if (root.querySelector('a.x[data-to]') && root.querySelector('sup.fn[data-fn]')) break;
+    }
+    const a = root.querySelector<HTMLElement>('a.x[data-to]')!;
+    const sup = root.querySelector<HTMLElement>('sup.fn[data-fn]')!;
+    expect(a && sup, 'a chunk with a reference and a note').toBeTruthy();
+    const ptr = (type: string, el: Element, pointerType: string, relatedTarget: Element | null = null) =>
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, relatedTarget }));
+    const p = a.closest('p')!;
+
+    ptr('pointerover', a, 'mouse');
+    expect(ev.hover).toHaveBeenLastCalledWith({ kind: 'ref', id: a.dataset.to, el: a });
+    ptr('pointerout', a, 'mouse', p);
+    expect(ev.hover).toHaveBeenLastCalledWith(null);
+
+    ptr('pointerover', sup, 'mouse');
+    const last = ev.hover.mock.calls.at(-1)![0];
+    expect(last).toMatchObject({ kind: 'note', num: sup.textContent, el: sup });
+    const tpl = sup.closest('.chunk')!.querySelector<HTMLTemplateElement>(`template[id="fn-${sup.dataset.fn}"]`)!;
+    expect(last.html).toBe(tpl.innerHTML);
+    // moving onto a child of the mark is still on it
+    const inner = document.createElement('b');
+    sup.appendChild(inner);
+    const calls = ev.hover.mock.calls.length;
+    ptr('pointerout', sup, 'mouse', inner);
+    expect(ev.hover.mock.calls.length).toBe(calls);
+    ptr('pointerout', sup, 'mouse', p);
+    expect(ev.hover).toHaveBeenLastCalledWith(null);
+
+    // plain text: nothing; a finger or a pen: nothing (a tap opens the card)
+    const n = ev.hover.mock.calls.length;
+    ptr('pointerover', p, 'mouse');
+    ptr('pointerover', a, 'touch');
+    ptr('pointerout', a, 'touch', p);
+    ptr('pointerover', a, 'pen');
+    expect(ev.hover.mock.calls.length).toBe(n);
   });
 });

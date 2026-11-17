@@ -96,12 +96,15 @@ export function closeTab(key: string) {
 export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entryHash(id), hw || 'קריאה');
 
 // ---- sheets (one at a time) ----
+// `peek`: a card the mouse opened by resting on a reference or a note (wide screens); it is not a history step,
+// doesn't cover the page, and goes when the mouse leaves (peek.ts). A click turns it into an ordinary card.
 export type SheetState =
-  | { kind: 'ref'; id: string; anchor?: DOMRect }
-  | { kind: 'note'; html: string; num: string; anchor?: DOMRect }
+  | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean }
+  | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
 export const sheet = store<SheetState | null>(null);
+export const isPeek = (s: SheetState | null) => !!s && 'peek' in s && !!s.peek;
 
 // Back (the Android button, a swipe) closes the sheet before it leaves the page.
 let sheetPushed = false;
@@ -112,6 +115,15 @@ export function openSheet(s: SheetState) {
 export function closeSheet() {
   if (sheetPushed) { sheetPushed = false; history.back(); }
   sheet.set(null);
+}
+// a card the mouse opens: never over a card that was opened by a click (or any other sheet)
+export function peekSheet(s: SheetState & { peek: true }) {
+  const cur = sheet.get();
+  if (sheetPushed || (cur && !isPeek(cur))) return;
+  sheet.set(s);
+}
+export function unpeek() {
+  if (isPeek(sheet.get())) sheet.set(null);
 }
 window.addEventListener('popstate', () => {
   if (sheetPushed) { sheetPushed = false; sheet.set(null); }
@@ -125,5 +137,8 @@ export function navigate(hash: string) {
     sheet.set(null);
     history.replaceState(null, '', hash);
     route.set(parse(hash));
-  } else go(hash);
+  } else {
+    sheet.set(null);             // a card the mouse opened (no history step of its own)
+    go(hash);
+  }
 }

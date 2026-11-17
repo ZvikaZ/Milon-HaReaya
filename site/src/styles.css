@@ -151,6 +151,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   box-shadow: 0 -6px 24px var(--shadow); animation: rise .24s ease-out;
 }
 .floating .scrim { background: transparent; }
+.peek { pointer-events: none; }         /* a hover card: the page under it stays live; only the card takes the mouse */
+.peek .sheet { pointer-events: auto; }
 .floating .sheet {
   position: fixed; right: auto; bottom: auto; width: 360px; max-height: 70vh; border-radius: 12px;
   padding: 6px 20px 18px; border: 1px solid var(--mist); box-shadow: 0 10px 30px var(--shadow); animation: fade .15s ease;

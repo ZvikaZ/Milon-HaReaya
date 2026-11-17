@@ -6,10 +6,11 @@ import {
   type EntryRow, type Section,
 } from './data';
 import {
-  activeTab, closeSheet, closeTab, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings, sheet,
-  SIZES, SPACINGS, switchTab, tabs, toggleSaved, type SheetState,
+  activeTab, closeSheet, closeTab, isPeek, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings,
+  sheet, SIZES, SPACINGS, switchTab, tabs, toggleSaved, type SheetState,
 } from './state';
 import { Icon } from './icons';
+import { cardEnter, cardLeave, hoverReset } from './peek';
 
 const wide = () => window.matchMedia('(min-width: 960px)').matches;
 
@@ -22,12 +23,22 @@ export function SheetHost() {
   useLayoutEffect(() => {
     const anchor = s && 'anchor' in s ? s.anchor : undefined;
     if (!s || !anchor || !wide() || !card.current) { setPos(null); return; }
-    const h = card.current.offsetHeight;
-    const col = document.querySelector('.reader');
-    const colLeft = col ? col.getBoundingClientRect().left : anchor.left;
-    const left = Math.max(16, colLeft - 360 - 24);
-    const top = Math.min(Math.max(80, anchor.top - 40), window.innerHeight - h - 24);
-    setPos({ top, left });
+    const place = () => {
+      const el = card.current;
+      if (!el) return;
+      const h = el.offsetHeight;
+      const col = document.querySelector('.reader');
+      const colLeft = col ? col.getBoundingClientRect().left : anchor.left;
+      const left = Math.max(16, colLeft - 360 - 24);
+      const top = Math.max(80, Math.min(anchor.top - 40, window.innerHeight - h - 24));
+      setPos((p) => (p && p.top === top && p.left === left ? p : { top, left }));
+    };
+    place();
+    // the card was measured while it said "loading": when the entry arrives it grows, and must stay on screen
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(card.current);
+    return () => ro.disconnect();
   }, [s]);
 
   useEffect(() => {
@@ -38,10 +49,13 @@ export function SheetHost() {
 
   if (!s) return null;
   const floating = !!pos;
+  // a card the mouse opened (peek.ts): the page stays live around it (no scrim), and it goes when the mouse leaves
+  const peek = isPeek(s);
   return (
-    <div class={'sheethost' + (floating ? ' floating' : '')}>
-      <div class="scrim" onClick={closeSheet} />
-      <div class={'sheet sheet-' + s.kind} ref={card} role="dialog" aria-modal="true"
+    <div class={'sheethost' + (floating ? ' floating' : '') + (peek ? ' peek' : '')}>
+      {!peek && <div class="scrim" onClick={closeSheet} />}
+      <div class={'sheet sheet-' + s.kind} ref={card} role="dialog" aria-modal={peek ? undefined : 'true'}
+        onMouseEnter={cardEnter} onMouseLeave={cardLeave}
         style={pos ? { top: pos.top + 'px', left: pos.left + 'px' } : undefined}>
         {!floating && <div class="grip" />}
         <button class="close" aria-label="סגור" onClick={closeSheet}><Icon n="x" size={20} /></button>
@@ -69,7 +83,7 @@ function cardClick(anchor: DOMRect | undefined) {
     if (!x || !x.dataset.to) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey || e.button === 1) openRefInNewTab(x.dataset.to);
-    else openSheet({ kind: 'ref', id: x.dataset.to, anchor });
+    else { hoverReset(); openSheet({ kind: 'ref', id: x.dataset.to, anchor }); }
   };
 }
 

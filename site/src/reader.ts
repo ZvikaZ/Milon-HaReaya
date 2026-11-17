@@ -19,6 +19,8 @@ export type ReaderEvents = {
   ref(id: string, el: HTMLElement): void;
   refNewTab(id: string): void;          // Ctrl/⌘+click or the middle button on a reference
   note(html: string, num: string, el: HTMLElement): void;
+  // the mouse resting on a reference or a note mark (null: it left); wide screens open a card (peek.ts)
+  hover(h: { kind: 'ref'; id: string; el: HTMLElement } | { kind: 'note'; html: string; num: string; el: HTMLElement } | null): void;
   entry(id: string, hw: string | null, sec: string): void;
   tap(): void;
   scrollDir(down: boolean): void;
@@ -58,6 +60,8 @@ export class Reader {
     this.io.observe(this.bottom);
     root.addEventListener('click', this.click);
     root.addEventListener('auxclick', this.aux);
+    root.addEventListener('pointerover', this.hoverIn);
+    root.addEventListener('pointerout', this.hoverOut);
     window.addEventListener('scroll', this.scroll, { passive: true });
     window.addEventListener('online', this.online);
     if (typeof ResizeObserver !== 'undefined') {
@@ -81,6 +85,8 @@ export class Reader {
     this.pin = null;
     this.root.removeEventListener('click', this.click);
     this.root.removeEventListener('auxclick', this.aux);
+    this.root.removeEventListener('pointerover', this.hoverIn);
+    this.root.removeEventListener('pointerout', this.hoverOut);
     window.removeEventListener('scroll', this.scroll);
     window.removeEventListener('online', this.online);
   }
@@ -290,6 +296,33 @@ export class Reader {
     if (x && x.dataset.to) { e.preventDefault(); this.ev.refNewTab(x.dataset.to); }
   };
 
+  // a note mark's text: its chunk's <template id="fn-N">
+  private noteOf(fn: HTMLElement | null): string | null {
+    if (!fn || !fn.dataset.fn) return null;
+    const chunkEl = fn.closest('.chunk');
+    const tpl = chunkEl && chunkEl.querySelector<HTMLTemplateElement>(`template[id="fn-${fn.dataset.fn}"]`);
+    return tpl ? tpl.innerHTML : null;
+  }
+
+  // the mouse (not a finger or a pen) on a reference or a note mark, and off it: hover previews (peek.ts)
+  private hoverIn = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const t = e.target as HTMLElement;
+    const x = t.closest<HTMLElement>('a.x');
+    if (x && x.dataset.to) { this.ev.hover({ kind: 'ref', id: x.dataset.to, el: x }); return; }
+    const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
+    const html = this.noteOf(fn);
+    if (fn && html !== null) this.ev.hover({ kind: 'note', html, num: fn.textContent || '', el: fn });
+  };
+  private hoverOut = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const from = (e.target as HTMLElement).closest('a.x, sup.fn, sup.fnr');
+    if (!from) return;
+    const to = e.relatedTarget as Node | null;
+    if (to && from.contains(to)) return;          // still on it (onto a child)
+    this.ev.hover(null);
+  };
+
   private click = (e: MouseEvent) => {
     const t = e.target as HTMLElement;
     const x = t.closest<HTMLElement>('a.x');
@@ -299,11 +332,8 @@ export class Reader {
       return;
     }
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
-    if (fn && fn.dataset.fn) {
-      const chunkEl = fn.closest('.chunk');
-      const tpl = chunkEl && chunkEl.querySelector<HTMLTemplateElement>(`template[id="fn-${fn.dataset.fn}"]`);
-      if (tpl) { this.ev.note(tpl.innerHTML, fn.textContent || '', fn); return; }
-    }
+    const html = this.noteOf(fn);
+    if (fn && html !== null) { this.ev.note(html, fn.textContent || '', fn); return; }
     const hw = t.closest<HTMLElement>('.hw');
     const art = t.closest<HTMLElement>('article.e');
     if (hw && art) {

@@ -491,6 +491,102 @@ describe('sheets', () => {
   });
 });
 
+// The user, 17/11/2026: "when hovering over a note or a reference, can it open the popup window?" The reader reports
+// the mouse (reader.test.ts); here the card's life: peek.ts and SheetHost.
+describe('hover cards', () => {
+  const note = (el: HTMLElement) => () =>
+    ({ kind: 'note' as const, html: '<p>גוף ההערה</p>', num: '4', anchor: el.getBoundingClientRect(), peek: true as const });
+  async function setup(wide = true) {
+    const m = await app('#/saved', wide);
+    const K = await import('../src/peek');
+    const mark = document.createElement('sup');
+    document.body.appendChild(mark);
+    return { m, K, mark };
+  }
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('resting on a mark opens its card beside the text: no history step, nothing covering the page', async () => {
+    const { m, K, mark } = await setup();
+    const n = history.length, st = history.state;
+    K.hoverOn(mark, note(mark));
+    await wait(K.OPEN_MS - 150);
+    expect(m.S.sheet.get(), 'not yet: the mouse may be passing over').toBeNull();
+    await until(() => $('.sheethost.peek .sheet-note'), 'the card');
+    expect(text('.sheet-note .sh-text')).toBe('גוף ההערה');
+    expect($('.scrim'), 'no scrim: the page stays live').toBeNull();
+    expect($('.sheet')!.getAttribute('aria-modal')).toBeNull();
+    expect(history.length).toBe(n);
+    expect(history.state).toEqual(st);
+    // leaving it closes the card, after the time to reach the card
+    K.hoverOff();
+    await wait(K.CLOSE_MS - 200);
+    expect(m.S.sheet.get()).not.toBeNull();
+    await until(() => !$('.sheethost'), 'the card closed');
+  });
+
+  it('passing over a mark opens nothing', async () => {
+    const { m, K, mark } = await setup();
+    K.hoverOn(mark, note(mark));
+    await wait(100);
+    K.hoverOff();
+    await wait(K.OPEN_MS + 100);
+    expect(m.S.sheet.get()).toBeNull();
+  });
+
+  it('the mouse moving into the card keeps it; out of the card closes it', async () => {
+    const { m, K, mark } = await setup();
+    K.hoverOn(mark, note(mark));
+    await until(() => $('.sheethost.peek'), 'the card');
+    K.hoverOff();
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseenter'));
+    await wait(K.CLOSE_MS + 150);
+    expect(m.S.sheet.get(), 'kept while the mouse is on it').not.toBeNull();
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseleave'));
+    await until(() => !$('.sheethost'), 'closed when the mouse left it');
+  });
+
+  it('a click turns the card into an ordinary one, which the mouse leaving doesn\'t close', async () => {
+    const { m, K, mark } = await setup();
+    K.hoverOn(mark, note(mark));
+    await until(() => $('.sheethost.peek'), 'the card');
+    // what the reader's click does
+    K.hoverReset();
+    m.S.openSheet({ kind: 'note', html: '<p>גוף ההערה</p>', num: '4', anchor: mark.getBoundingClientRect() });
+    await until(() => $('.sheethost:not(.peek) .scrim'), 'the ordinary card');
+    expect(history.state).toEqual({ sheet: 1 });
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseenter'));
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(K.CLOSE_MS + 150);
+    expect(m.S.sheet.get()).not.toBeNull();
+    // and the mouse resting on another mark doesn't replace it
+    const other = document.createElement('sup');
+    document.body.appendChild(other);
+    K.hoverOn(other, () => ({ kind: 'note', html: '<p>אחרת</p>', num: '5', peek: true }));
+    await wait(K.OPEN_MS + 100);
+    expect(text('.sheet-note .sh-text')).toBe('גוף ההערה');
+  });
+
+  it('scrolling the page or going elsewhere takes the card away', async () => {
+    const { m, K, mark } = await setup();
+    K.hoverOn(mark, note(mark));
+    await until(() => $('.sheethost.peek'), 'the card');
+    window.dispatchEvent(new Event('scroll'));
+    expect(m.S.sheet.get()).toBeNull();
+    K.hoverOn(document.createElement('sup'), note(mark));
+    await until(() => $('.sheethost.peek'), 'the card again');
+    m.S.navigate('#/history');
+    expect(m.S.sheet.get()).toBeNull();
+    expect(location.hash).toBe('#/history');
+  });
+
+  it('a narrow screen (and so a phone) opens no card on hover', async () => {
+    const { m, K, mark } = await setup(false);
+    K.hoverOn(mark, note(mark));
+    await wait(K.OPEN_MS + 100);
+    expect(m.S.sheet.get()).toBeNull();
+  });
+});
+
 // The letter rail on phones (the user, 17/11/2026: "too small to be useful in phone, and they don't always appear")
 describe('the letter rail', () => {
   type Sec = import('../src/data').Section;

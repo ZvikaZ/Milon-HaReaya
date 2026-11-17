@@ -74,7 +74,7 @@ def main():
     if not (args.web or args.pdf):
         parser.error("At least one of --web or --pdf must be specified.")
 
-    create_dirs()
+    create_dirs(tex=args.pdf)
 
     if args.load:
         with open(args.load, "rb") as pickle_file:

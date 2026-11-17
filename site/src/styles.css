@@ -117,6 +117,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   font: 500 .72em/1.5 var(--ui); color: var(--cobalt); background: var(--mist); border-radius: 4px; padding: .05em .45em;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
+.reader .src.nb, .sh-text .src.nb { white-space: nowrap; }   /* a short source: one tag, never split over two lines */
 [data-sources="off"] .reader .src { display: none; }
 .reader .sm { font-size: .95em; }
 .reader .xs { font-size: .85em; }

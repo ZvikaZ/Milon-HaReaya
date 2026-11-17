@@ -94,19 +94,21 @@ def sectionize_in_pages(page, keep_items=False):
     return page
 
 
-def create_dirs():
+def create_dirs(tex=True):
+    """A fresh output/, and a fresh tex/ when the run builds the PDF. Until Nov 2026 a --web run emptied tex/ too,
+    deleting the last PDF build and its .lay/.log, which the checks (qa/check_all.py --no-build) read."""
     try:
         shutil.rmtree("output")
     except FileNotFoundError:
         pass
-
-    try:
-        shutil.rmtree("tex")
-    except FileNotFoundError:
-        pass
-
     os.mkdir("output")
-    os.mkdir("tex")
+
+    if tex:
+        try:
+            shutil.rmtree("tex")
+        except FileNotFoundError:
+            pass
+    os.makedirs("tex", exist_ok=True)
 
 
 def clean_non_letters(text):

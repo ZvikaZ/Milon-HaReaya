@@ -139,6 +139,9 @@ SIZES = (("_light", "t"), ("_small", "sm"), ("_tiny", "xs"))
 ROLES = ("subject", "sub-subject", "lead_sub-subject", "definition", "bold_definition", "source")
 
 
+NOBREAK_SOURCE = 22      # characters: a source this short is kept on one line (about half a phone's line)
+
+
 def classify(typ):
     """type -> (role, fake, size class) or None. _light is Miriam (students' material), _small 9pt, _tiny 7-8pt."""
     t = typ
@@ -186,9 +189,20 @@ def has_content(items):
     return any(t != "new_line" and t not in FOOT and v.strip() for t, v in items)
 
 
+def opens_entry(typ):
+    """A real headword (subject_normal/_small/_light, not fake): at a line's start it opens an entry."""
+    c = classify(typ)
+    return c is not None and c[0] == "subject" and not c[1]
+
+
 def split_page(items, dropped):
-    """events: ("struct", type, text) and ("entry", items), in order. A group without text (only line breaks,
-    or only footnote marks) is no entry: it goes to `dropped`."""
+    """events: ("struct", type, text) and ("entry", items), in order. An entry ends at a blank line (a new_line of
+    2+ breaks), at a heading, and before a real headword that opens a line: the book prints such a line as an entry
+    of its own, though the DOCX has no blank line before it. Until Nov 2026 only blank lines counted, and about 700
+    blocks held several entries: the glossary of the appendices (פרושי מילים) was one entry of 54 terms, and
+    headwords inside a block ("מגמתם ותעודתם של ישראל" in the block of ישראל) were not headwords to search or to
+    the circle references. A group without text (only line breaks, or only footnote marks) is no entry: it goes to
+    `dropped`."""
     events, cur = [], []
 
     def flush():
@@ -206,9 +220,85 @@ def split_page(items, dropped):
             flush()
             events.append(("struct", t, v))
         else:
+            if opens_entry(t) and cur and cur[-1][0] == "new_line" and has_content(cur):
+                cur.pop()                 # the line break between the two entries
+                flush()
             cur.append((t, v))
     flush()
     return events
+
+
+# ---- a section's parts ----------------------------------------------------------------------------------------------
+# A section that opens with its own contents ("התוכן:", then an entry of lines "- <title>": the appendices, נספחות)
+# is made of parts. Each title becomes a heading where the text names it (a heading already, or a line of its own
+# inside an entry: the DOCX has three of the four as bold lines, one at the end of the entry before it), and the
+# table of contents lists the parts (toc.json: sections[].parts). Until Nov 2026 the site showed the appendices as
+# "פתח, א, ב": its letters are the two letters (מכתבים) of its last part (the user, 17/11/2026).
+CONTENTS = "התוכן"
+
+
+def pnorm(text):
+    return re.sub(r"\s+", " ", strip_marks(text).replace("״", '"').replace("׳", "'")).strip(" :")
+
+
+def text_of(items):
+    return "".join(v for t, v in items if t != "new_line" and t not in FOOT)
+
+
+def lines_of(items):
+    """An entry's lines: [(items, the new_line after them or None)]."""
+    out, cur = [], []
+    for t, v in items:
+        if t == "new_line":
+            out.append((cur, (t, v)))
+            cur = []
+        else:
+            cur.append((t, v))
+    out.append((cur, None))
+    return out
+
+
+def contents_titles(events):
+    """The part titles of a section's own contents list on this page, or None."""
+    ents = [ev[1] for ev in events if ev[0] == "entry"]
+    for a, b in zip(ents, ents[1:]):
+        if pnorm(text_of(a)) != CONTENTS:
+            continue
+        lines = [pnorm(text_of(li)) for li, _ in lines_of(b)]
+        lines = [x for x in lines if x]
+        if lines and all(x.startswith("-") for x in lines):
+            return [pnorm(x.lstrip("-")) for x in lines]
+    return None
+
+
+def split_parts(events, pending):
+    """Make the lines naming a part (pending: title -> part number, consumed here) headings: ("struct",
+    "part_heading", k). An entry holding such a line is cut there."""
+    out = []
+    for ev in events:
+        if ev[0] == "struct" and ev[1].startswith("heading_sub-section") and pnorm(ev[2]) in pending:
+            out.append(("struct", "part_heading", pending.pop(pnorm(ev[2]))))
+            continue
+        if ev[0] != "entry" or not any(pnorm(text_of(li)) in pending for li, _ in lines_of(ev[1])):
+            out.append(ev)
+            continue
+        cur = []
+        for li, nl in lines_of(ev[1]):
+            key = pnorm(text_of(li))
+            if key in pending:
+                while cur and cur[-1][0] == "new_line":
+                    cur.pop()
+                if has_content(cur):
+                    out.append(("entry", cur))
+                out.append(("struct", "part_heading", pending.pop(key)))
+                cur = []
+                continue
+            cur.extend(li)
+            if nl:
+                cur.append(nl)
+        if has_content(cur):
+            out.append(("entry", cur))
+    return out
 
 
 def squash(text):
@@ -465,12 +555,16 @@ class Builder:
 
     def lemmas(self, t):
         """forms a word may come from, by undoing one inflection ending. A form of 2 letters only from an ending of
-        2 or more (אביהם → אב, but not שני → שן)."""
+        2 or more (אביהם → אב, but not שני → שן); a final י only off a stem of 3 letters or more. Until Nov 2026 a
+        three-letter word ending in י became another word: "שני־היו"דין" (the two yods) linked to שנה (a year),
+        חיי־אמת to חיה (a beast), פרי־השפתיים to פרה (a cow). A three-letter construct in ת keeps its ה (עצת → עצה)."""
         out = []
         for s, reps in self.SUFFIXES:
             if not t.endswith(s):
                 continue
             stem = t[:-len(s)]
+            if s == "י" and len(stem) < 3:
+                continue
             for rep in reps:
                 f = stem + rep
                 if f != t and f not in out and len(f) >= (2 if len(s) >= 2 else 3):
@@ -611,7 +705,18 @@ class Builder:
                     add('<span class="u-%s">%s</span>' % (attr(t), esc(v)), v.strip() != "")
                     continue
                 role, fake, size = c
+                # a source with no letter or digit (a dash, a period, a quote mark, a space in a source's size,
+                # between bold words: 38 in the book, 26 of them in the list of names opening מחקרים) is text: the
+                # site draws a source as a tag, and until Nov 2026 they showed as grey tags holding a dash or nothing
+                # (the user, 17/11). The book prints them at their size either way.
+                if role == "source" and not any(ch.isalnum() for ch in v):
+                    role = "definition"
                 o, cl = wrap(role, fake, size)
+                # a short source stays on one line (class nb): drawn as a tag, one broken over two lines ("[ר"מ" /
+                # "קיז]") looked like two tags (the site's screenshots, 17/11/2026). A long one may still break, or
+                # it would stick out of a phone's line.
+                if role == "source" and len(v.strip()) <= NOBREAK_SOURCE:
+                    o = o.replace('class="src', 'class="src nb', 1)
                 s = esc(v) if role == "subject" and not fake else self.linkify(v, e)
                 add(o + s + cl, v.strip() != "")
         out = []

@@ -140,6 +140,9 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 50 | 20:32 | **Letter rail:** too small on the phone; not always there | ✅ tested (`6468095`) |
 | 51 | 20:33 | Plan + status: everything, kept current | ✅ this file |
 | 53 | 23:10 | **A link to a footnote**, not only to an entry ("אם לא מסובך"). The entry's address plus the note's number (`#/e/<entry>?n=3`), stable across rebuilds. The note card has "שתף" and "העתק עם קישור". The link opens the entry, then the note's card; closing the card stays closed | ✅ tested (unit + browser, phone and wide) |
+| 55 | 23:45 | **A Windows build**, "much later". The PWA already installs on Windows from Edge or Chrome. For a Microsoft Store listing, package the same PWA (PWABuilder → MSIX): no second app to keep | ⬜ after deployment |
+| 54 | 23:40 | **PWA in the plan?** Already in the site: `manifest.webmanifest`, icons (192, 512, maskable, 180 for iPhone), the iPhone tags, a service worker (`public/sw.js`, unit tests `test/sw.test.ts`). Left:<br>• a browser test: installable (manifest fields, the worker controls the page after a reload), offline reading of chunks already read, a new version taking over;<br>• an **"התקנה" (install) button** where the browser offers one (Android Chrome, desktop: `beforeinstallprompt`), in the settings sheet;<br>• the iPhone how-to (Share → Add to Home Screen), shown on iPhone only | ⬜ Polish (button, how-to) + Tests |
+| 52b | 23:30 | **Exact search, your example:** `"לשם רמחל"` finds every entry that holds exactly the word לשם and exactly the word רמחל (רמח"ל too: quote marks inside a word don't count). Not "שם" behind a ל, not לשמה, not רמחל-something. **The closer the two words are, the higher the result.** Today the search can't do it: it drops the ל of לשם, so it searches שם, one of the commonest words, and has no word positions to measure closeness. The plan:<br>• webber writes word positions in separate files, loaded only for an exact or multi-word search, so ordinary search costs nothing more;<br>• exact mode keeps every word as written, all of them required;<br>• results are ranked by the smallest window holding all the words, then by score. | ⬜ next, after the webber step now running |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. The plan: a word or phrase in quotes ("תקון העולם") = those words exactly, in that order (no other spellings, no completion, no typo; prefix letters ו/ה/ב/ל/מ/ש/כ still allowed). Plus an "מדויק" switch on the search screen, for anyone who doesn't know about the quotes. With #9, so the fuzzy search never takes exactness away | ⬜ Polish, with #9 |
 
 ## Found along the way (not requested)
@@ -197,6 +200,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [ ] iPhone browser tests (Playwright's WebKit, about 150 MB).
 - [ ] #10 related entries (level 2).
 - [ ] #11 the "ask" tab (level 3), if wanted.
+- [ ] #55 a Windows build: the PWA in the Microsoft Store (PWABuilder, MSIX).
 
 ### Print (with the Rav, alongside)
 - [ ] His answers to batch 3 (sent 17/11), then the real full PDF.

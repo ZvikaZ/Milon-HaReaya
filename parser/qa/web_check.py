@@ -11,7 +11,8 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
   of 2+ line breaks or a heading ends an entry), so the entry count and order are checked too. The headings
   (h1/h2/h3, the subtitles) are compared in order as well.
 - Every data-fn has its <template> in the same chunk, every data-to is an entry id, ids are unique and equal
-  index/entries.json, every chunk of toc.json exists and holds the entries the index says.
+  index/entries.json, every chunk of toc.json exists and holds the entries the index says. No source tag
+  (<span class="src">) holds only marks: the site draws a source as a tag.
 - The search files load, the headword index is sorted, postings point to real entries, snippets cover every entry.
 - qa/xref_cases.csv: circle references that must link to a given entry, or to none (cases from the user and from
   wrong links found when webber.resolve's rules were written).
@@ -145,13 +146,20 @@ class Chunk(HTMLParser):
 
 
 def expected_entries(pages):
-    """[(page index, items)] and the headings in order: this file's own splitter"""
+    """[(page index, items)] and the headings in order: this file's own splitter. An entry ends at a blank line
+    (a new_line of 2+ breaks), at a heading, and before a real headword (subject_normal/_small/_light: not fake_,
+    not a sub-headword) that opens a line: the line break between them belongs to neither (webber.split_page,
+    Nov 2026)."""
     entries, heads = [], []
+
+    def has_text(items):
+        return any(t != "new_line" and t not in FOOT and v.strip() for t, v in items)
+
     for pi, page in enumerate(pages):
         cur = []
 
         def end():
-            if any(t != "new_line" and t not in FOOT and v.strip() for t, v in cur):
+            if has_text(cur):
                 entries.append((pi, list(cur)))
 
         for t, v in page["items"]:
@@ -160,6 +168,10 @@ def expected_entries(pages):
             elif "heading" in t or t == "section_title_secondary":
                 end(); cur.clear()
                 heads.append(ws(v))
+            elif t.startswith("subject_") and cur and cur[-1][0] == "new_line" and has_text(cur):
+                cur.pop()
+                end(); cur.clear()
+                cur.append((t, v))
             else:
                 cur.append((t, v))
         end()
@@ -365,9 +377,15 @@ def main():
     if toc_files != ["chunks/" + f for f in files]:
         fail("toc.json's chunks are not the chunk files, in order: %d vs %d" % (len(toc_files), len(files)))
     arts, heads_html, chunk_of = [], [], {}
+    marks_only = []
     for n, f in enumerate(files):
         p = Chunk()
-        p.feed(open(os.path.join(args.web, "chunks", f), encoding="utf-8").read())
+        src = open(os.path.join(args.web, "chunks", f), encoding="utf-8").read()
+        # a source is drawn as a tag: one holding no letter or digit (a dash, a period, a quote mark) showed as a
+        # grey tag around nothing (the user, 17/11/2026, the list of names opening מחקרים)
+        marks_only += [(f, m) for m in re.findall(r'<span class="src[^"]*">(.*?)</span>', src, re.S)
+                       if not any(ch.isalnum() for ch in re.sub(r"<[^>]+>", "", m))]
+        p.feed(src)
         p.close()
         heads_html += p.headings
         for a in p.articles:
@@ -382,6 +400,8 @@ def main():
             for to in a["links"]:
                 if to not in idset:
                     fail("%s: data-to %r is no entry id" % (a["id"], to))
+    if marks_only:
+        fail("%d source tags hold no letter or digit, e.g. %r" % (len(marks_only), marks_only[:3]))
     if [a["id"] for a in arts] != ids:
         fail("the articles' ids, in order, differ from index/entries.json (%d vs %d)" % (len(arts), len(ids)))
     for r in rows:

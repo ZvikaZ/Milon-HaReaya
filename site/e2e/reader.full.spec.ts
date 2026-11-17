@@ -203,6 +203,23 @@ test('wide screens: the mouse resting on a reference opens its card, kept while 
   await expect(page.locator('.sheet-ref')).toBeVisible();
 });
 
+// the site's screenshots, 17/11/2026: a short source broke over two lines ("[ר"מ" / "קיז]"), as two tags
+test('a short source is never split over two lines', async ({ page }) => {
+  await page.goto('/#/read');
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 4; i++) {          // a few screens of the dictionary
+    const r = await page.evaluate(() => {
+      const nb = Array.from(document.querySelectorAll<HTMLElement>('.reader .src.nb'));
+      const split = nb.filter((s) => s.getClientRects().length > 1).map((s) => s.textContent);
+      return { n: nb.length, split };
+    });
+    expect(r.n, 'short sources in the page').toBeGreaterThan(10);
+    expect(r.split).toEqual([]);
+    await page.evaluate(() => window.scrollBy(0, 3000));
+    await page.waitForTimeout(400);
+  }
+});
+
 // the user, 17/11/2026: "a link to a footnote, not only to an entry"
 test('a link to a footnote, opened afresh, shows the entry with that note\'s card; closing it stays closed', async ({ page }) => {
   await page.goto('/#/read');

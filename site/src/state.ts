@@ -61,9 +61,12 @@ export function updateTab(hash: string, title: string) {
   const key = activeTab.get();
   tabs.set(tabs.get().map((t) => (t.key === key ? { ...t, hash, title } : t)));
 }
+let seq = 0;
+const newKey = () => 't' + Date.now().toString(36) + (seq++).toString(36);   // unique even within one millisecond
+
 export function openTab(hash: string, title: string) {
   let list = tabs.get();
-  const key = 't' + Date.now().toString(36);
+  const key = newKey();
   list = [...list, { key, hash, title }];
   while (list.length > MAX_TABS) {   // the oldest tab that isn't the one being read goes
     const i = list.findIndex((t) => t.key !== key && t.key !== activeTab.get());
@@ -79,11 +82,16 @@ export function switchTab(key: string) {
   activeTab.set(key);
   navigate(t.hash);
 }
+// Closing the tab being read moves to its neighbour (the one after it, or before it when it was the last), as in a
+// browser; closing the only tab leaves a fresh one at the reading place.
 export function closeTab(key: string) {
-  let list = tabs.get().filter((t) => t.key !== key);
-  if (!list.length) list = [{ key: 't' + Date.now().toString(36), hash: '#/read', title: 'קריאה' }];
+  const old = tabs.get();
+  const at = old.findIndex((t) => t.key === key);
+  if (at < 0) return;
+  let list = old.filter((t) => t.key !== key);
+  if (!list.length) list = [{ key: newKey(), hash: '#/read', title: 'קריאה' }];
   tabs.set(list);
-  if (activeTab.get() === key) switchTab(list[list.length - 1].key);
+  if (activeTab.get() === key) switchTab(list[Math.min(at, list.length - 1)].key);
 }
 export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entryHash(id), hw || 'קריאה');
 

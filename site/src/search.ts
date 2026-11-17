@@ -51,10 +51,17 @@ function hex2(term: string): string {
   return o;
 }
 
-async function getJson<T>(url: string, dflt: T): Promise<T> {
-  try {
-    return (await (await dataFetch(url)).json()) as T;
-  } catch { return dflt; }
+// A data file, cached by its promise; a failed fetch (a phone that lost its signal) is not kept, so the next search
+// tries it again, and this one goes on with `dflt`.
+const files = new Map<string, Promise<unknown>>();
+function getJson<T>(url: string, dflt: T): Promise<T> {
+  let p = files.get(url) as Promise<T> | undefined;
+  if (!p) {
+    p = dataFetch(url).then((r) => r.json() as Promise<T>);
+    files.set(url, p);
+    p.catch(() => files.delete(url));
+  }
+  return p.catch(() => dflt);
 }
 
 // ---- headwords ----
@@ -62,7 +69,11 @@ type HeadRow = [string, string, number, number];   // key, display, idx, flag (1
 let heads: HeadRow[] | null = null;
 let headsP: Promise<void> | null = null;
 export function loadHeads(): Promise<void> {
-  if (!headsP) headsP = getJson<HeadRow[]>('search/heads.json', []).then((h) => { heads = h; });
+  if (!headsP) {
+    headsP = getJson<HeadRow[] | null>('search/heads.json', null).then((h) => {
+      if (h) { heads = h; skel = null; } else headsP = null;     // failed: try again next time
+    });
+  }
   return headsP;
 }
 export const headsReady = () => heads !== null;
@@ -142,26 +153,25 @@ const secName = (i: number) => (sections[i] ? sections[i].short : '');
 
 // ---- full text ----
 type Shard = { obj: { [term: string]: number[][] }; keys: string[] };
-const shards = new Map<string, Promise<Shard>>();
-function shard(code: string): Promise<Shard> {
-  let p = shards.get(code);
-  if (!p) {
-    p = getJson<Shard['obj']>('search/' + code + '.json', {}).then((obj) => ({ obj, keys: Object.keys(obj) }));
-    shards.set(code, p);
+const shardKeys = new Map<string, string[]>();   // a shard's sorted keys, made once per loaded shard
+async function shard(code: string): Promise<Shard> {
+  // search/manifest.json lists the shards there are: no fetch for two letters no term starts with
+  const have = await getJson<string[] | null>('search/manifest.json', null);
+  if (have && have.indexOf(code) < 0) return { obj: {}, keys: [] };
+  const obj = await getJson<Shard['obj']>('search/' + code + '.json', {});
+  let keys = shardKeys.get(code);
+  if (!keys) {
+    keys = Object.keys(obj);
+    if (keys.length) shardKeys.set(code, keys);
   }
-  return p;
+  return { obj, keys };
 }
-let stopP: Promise<Set<string>> | null = null;
 function loadStop(): Promise<Set<string>> {
-  if (!stopP) stopP = getJson<string[]>('search/stop.json', []).then((a) => new Set(a));
-  return stopP;
+  return getJson<string[]>('search/stop.json', []).then((a) => new Set(a));
 }
 
-const snips = new Map<number, Promise<string[]>>();
 function snipFile(n: number): Promise<string[]> {
-  let p = snips.get(n);
-  if (!p) { p = getJson<string[]>('snip/' + ('00' + n).slice(-3) + '.json', []); snips.set(n, p); }
-  return p;
+  return getJson<string[]>('snip/' + ('00' + n).slice(-3) + '.json', []);
 }
 
 type Cand = { term: string; v: number; prefix: boolean };

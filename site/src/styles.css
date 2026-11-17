@@ -87,6 +87,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   overflow-anchor: none; min-height: 100vh;
 }
 .sentinel { height: 1px; }
+.reader[data-state="offline"]::before {
+  content: "אין חיבור לרשת, והדף הזה עוד לא נשמר במכשיר. הוא ייטען כשהחיבור יחזור.";
+  display: block; margin: 40px 0; color: var(--muted); font-size: 18px; line-height: 1.7;
+}
 .reader p { margin: 0 0 .35em; }
 .reader article.e { margin: 0 0 1.15em; scroll-margin-top: calc(var(--top) + 8px); border-radius: 6px; }
 .reader article.e.flash { animation: flash 2.2s ease-out; }

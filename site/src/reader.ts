@@ -53,25 +53,44 @@ export class Reader {
     root.addEventListener('click', this.click);
     root.addEventListener('auxclick', this.aux);
     window.addEventListener('scroll', this.scroll, { passive: true });
+    window.addEventListener('online', this.online);
   }
+
+  // the first chunk could not load (offline): open it again when the connection is back
+  private last: [number, string | undefined, number, boolean] | null = null;
+  private online = () => {
+    if (this.root.dataset.state === 'offline' && this.last) this.open(...this.last);
+    else this.fill();
+  };
 
   destroy() {
     this.gen++;
+    window.clearTimeout(this.retry);
     this.io.disconnect();
     this.root.removeEventListener('click', this.click);
     this.root.removeEventListener('auxclick', this.aux);
     window.removeEventListener('scroll', this.scroll);
+    window.removeEventListener('online', this.online);
   }
 
   /** Show chunk n, at entry id (or at the chunk's start), `offset` px below the header. */
   async open(n: number, id?: string, offset = 0, flash = false) {
+    this.last = [n, id, offset, flash];
     const gen = ++this.gen;
+    // a load still on its way belongs to the old generation: it will be dropped, so it no longer blocks new ones
+    this.busy.up = this.busy.down = false;
+    window.clearTimeout(this.retry);
     await loadToc();
     const c = byNum.get(n) || chunks[0];
     if (!c) return;
     if (c.pos < this.lo || c.pos > this.hi) {
-      const html = await chunkHtml(c.n);
+      let html: string;
+      try { html = await chunkHtml(c.n); } catch {
+        if (gen === this.gen) this.root.dataset.state = 'offline';
+        return;
+      }
       if (gen !== this.gen) return;
+      delete this.root.dataset.state;
       this.list.innerHTML = '';
       this.list.append(this.render(c, html));
       this.lo = this.hi = c.pos;
@@ -134,8 +153,17 @@ export class Reader {
       this.lo--;
       this.keepAnchor(a);
       while (this.hi - this.lo + 1 > KEEP) { this.list.lastElementChild!.remove(); this.hi--; }
-    } finally { if (gen === this.gen) this.busy.up = false; }
+    } catch { this.later(gen); return; } finally { if (gen === this.gen) this.busy.up = false; }
     this.fill();
+  }
+
+  // a chunk that failed to load (no signal): try again in a while; the observer won't tell us, the sentinel is
+  // still in view
+  private retry = 0;
+  private later(gen: number) {
+    if (gen !== this.gen) return;
+    window.clearTimeout(this.retry);
+    this.retry = window.setTimeout(() => { if (gen === this.gen) this.fill(); }, 3000);
   }
 
   private async next() {
@@ -154,7 +182,7 @@ export class Reader {
         this.lo++;
         this.keepAnchor(a);
       }
-    } finally { if (gen === this.gen) this.busy.down = false; }
+    } catch { this.later(gen); return; } finally { if (gen === this.gen) this.busy.down = false; }
     this.fill();
   }
 

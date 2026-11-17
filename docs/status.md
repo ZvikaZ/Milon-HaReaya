@@ -1,67 +1,126 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 17/11/2026, night. Branch `pdf-revival`, nothing pushed.*
+*Updated 17/11/2026, 23:00. Branch `pdf-revival`, nothing pushed.*
 
 - **Preview link** (for the phone): https://milonhareaya--preview-uzu4bvad.web.app (until 17/12; each redeploy renews it).
 - The main address, https://milonhareaya.web.app, stays empty until publication.
 
+**How this file was checked (17/11, 23:00):** every message you wrote in today's session was pulled out of the session's transcript (`parser/lab/scripts/user_msgs.py`), along with the design file's phases and risks (`docs/next-phase-web-apps.md`) and the Android code, and each item was compared with this file. The first version of the file missed 15 items. They are added below and marked 🆕.
+
 ## Now
 
-**Working on: the letter rail on phones** (your screenshot, 22:11). The work:
-- Bigger letters.
-- The finger slides along the rail, and a big bubble shows the letter.
-- A rail in every alphabetical section, not only where the book has letter headings.
+- **Working on:** the + beside the tab counter on phones (#26).
+- **Next, in order:**
+  1. hover previews (#34);
+  2. webber:
+     - the punctuation (#46);
+     - short sources on one line (F2);
+     - the נספחות contents (#31, #38);
+     - the glossary (#P2);
+  3. headword fuzzy search and "did you mean" (#9).
+- **Not committed:** `parser/src/webber.py` (the half-done נספחות work, and the punctuation fix).
+- **Last commits:**
+  - `6468095`: the letter rail;
+  - `40ff996`: search loads ahead; references inside cards.
 
-**Next, in this order:**
-1. Source tags that hold only a mark: the webber fix is written; rebuilding the data and testing it remain.
-2. Hover previews.
-3. The phone's + tab button.
-4. The נספחות contents. The webber code is half written: it splits at headwords, and it detects the contents list, but the two aren't wired together yet.
+## Standing rules (yours)
 
-**Not committed:** `parser/src/webber.py`, holding:
-- the half-done נספחות work;
-- the punctuation fix.
+- Every fix gets tests: a test that fails without the fix.
+- A bug the site exposes in the parse is fixed in the parser, so the PDF gets it too.
+- Cheaper subagents for mechanical work.
+- Commit freely; never push without asking.
+- Few permission prompts.
+- Fast on old and weak devices.
+- No paid domain.
+- iPhone: a PWA only.
+- Offline is nice to have.
+- SEO doesn't matter.
+- A look of its own (not the look-alike of other apps).
+- The book is read continuously AND looked up in.
+- No iPhone browser tests until after deployment.
 
-**Last commit:** `40ff996`: search loads ahead; references inside cards work; browser tests can run against the preview link.
+## Your requests (all of them, in order)
 
-## Your requests (all of them, by date)
+| # | Time | Request | State |
+|---|---|---|---|
+| 1 | 10:36 | A plan for the next phase, web (https) and phones | ✅ `docs/next-phase-web-apps.md` |
+| 2 | 10:53 | Weak devices, no domain, iPhone = PWA, a new modern UI, tabs | ✅ the design; the weak-device test is in Tests |
+| 3 | 12:04 | A survey of similar apps for UX ideas | ✅ design §7 |
+| 4 | 12:05 | A book to read continuously AND a dictionary | ✅ the continuous reader |
+| 5 | 13:26 | Firebase hosting | ✅ preview; production in Publish |
+| 6 | 13:26 | Tell the Vikisheva copy's people, שלומי פנסטר, קובי מלצר | ⬜ Publish |
+| 7 | 13:36 | Search as you type | ✅ |
+| 8 | 13:36 | Inexact search: full and defective spelling (כתיב מלא/חסר) | ✅ |
+| 9 | 13:36 | 🆕 Inexact search, the rest of level 1 that you agreed to for the first version: **one typo in a headword** (כ/ח, ט/ת, ס/ש… cost less); **"did you mean…"** when nothing is found | ⬜ Polish |
+| 10 | 13:36 | 🆕 Inexact search, level 2: **related entries** (ערכים קרובים, by meaning, computed at build time) | ⬜ after deployment (design phase 8) |
+| 11 | 13:36 | 🆕 Level 3: an **"ask"** tab (a server and a cost per question) | ⬜ later, optional |
+| 12 | 13:40 | Not the look of every other app | ✅ direction A |
+| 13 | 13:42 | Refresh the Google Play listing (ancient screenshots) | ⬜ Publish |
+| 14 | 14:00 | The front matter (פתיחה) in the book now | ✅ |
+| 15 | 14:00 | 🆕 **New versions of the front matter will come**: rebuild from them | ⬜ waiting on you; then `qa/doc2docx.py` + checks |
+| 16 | 14:33 | Mockups for phone and desktop, in Hebrew | ✅ `design/mockups/` |
+| 17 | 16:11 | A theme switcher for layouts | ✖ you withdrew it |
+| 18 | 16:12 | An extensive test suite, planned, reviewed by an agent | ✅ `docs/site-tests.md`; the rest in Tests |
+| 19 | 16:16 | Circle references as links | ✅ |
+| 20 | 16:16 | Your case (אליליות … הרשעה־העולמית°) in the tests | ✅ `qa/xref_cases.csv` |
+| 21 | 16:16 | The header's search box opened a second box | ✅ one box (direction A) |
+| 22 | 16:18 | Switch to the Jerusalem tile look | ✅ |
+| 23 | 16:19 | The app icon | ✅ ל1, keeps its blue |
+| 24 | 16:24 | Use the old code for circle links as a reference | ✅ |
+| 25 | 16:34 | Unlinked circles to 0 (our misses fixed, the Rav's slips listed for him); an ambiguous circle shows all its entries | ⬜ Polish |
+| 26 | 16:19, 20:30 | **Tabs:** how does a user know a new tab can be opened? On the phone a + like Chrome's | ⏳ now |
+| 27 | 18:13 | First screen: a clear table of contents | ✅ tested |
+| 28 | 18:14 | All the prefaces under one section | ✅ tested |
+| 29 | 18:16, 18:40 | The site from another device / the phone | ✅ the preview link |
+| 30 | 18:17 | "Jerusalem stone"? | ✅ settled: A |
+| 31 | 18:36 | **נספחות** in the contents: "פתח, א, ב" is unclear; its opening list of contents | ⏳ webber half done |
+| 32 | 18:36 | A section chosen again goes back to its start | ✅ tested |
+| 33 | 18:40 | Polish more before publishing | standing |
+| 34 | 18:37, 20:29 | **Hover previews** of references and notes (desktop) | ⬜ next |
+| 35 | 18:38 | The mouse wheel over the contents column | ✅ tested |
+| 36 | 18:38 | Tests for all of these | standing |
+| 37 | 18:39 | Find the two appendix parts | ✅ found (inside other entries) |
+| 38 | 18:40 | **"שמות הערכים"** (the list opening מחקרים) into the side contents | ⬜ with 31 |
+| 39 | 18:40 | Is Vite set up right? | ✅ checked |
+| 40 | 18:41 | Search while typing lagged | ✅ tested |
+| 41 | 18:42 | Fewer permission prompts | standing |
+| 42 | 18:51 | Status and plan in a file | ✅ this file |
+| 43 | 18:54 | Firebase details, the icon, no iPhone tests yet | ✅ |
+| 44 | 18:57 | The preview link for longer | ✅ 30 days |
+| 45 | 18:58 | Open it yourself | ✅ the browser tests run against it; they found #47 |
+| 46 | 20:29 | Grey tags around dashes, periods, quote marks | ⏳ webber fix written; the rebuild and test are left |
+| 47 | — | Search on the deployed site found nothing for the first letters, with no sign of loading | ✅ tested |
+| 48 | 19:xx | A reference inside a preview card did nothing ("דעת אלהים") | ✅ tested |
+| 49 | 20:30 | Fixes the site finds may change the PDF too, and that's good | standing |
+| 50 | 20:32 | **Letter rail:** too small on the phone; not always there | ✅ tested (`6468095`) |
+| 51 | 20:33 | Plan + status: everything, kept current | ✅ this file |
 
-| # | Request | State |
+## Found along the way (not requested)
+
+| # | Item | State |
 |---|---|---|
-| 1 | First screen: a clear table of contents, not the dedication; the front matter under one row | ✅ done, tested |
-| 2 | Direction A, "Jerusalem ceramic" | ✅ done |
-| 3 | "בעלי חיים" chosen again goes back to its start | ✅ done, tested |
-| 4 | The mouse wheel over the contents column scrolled the text | ✅ done, tested |
-| 5 | Search while typing lagged a letter behind | ✅ done, tested |
-| 6 | The phone can't open the local link | ✅ the preview link instead |
-| 7 | The preview link for longer than a week | ✅ 30 days, renewed by each deploy |
-| 8 | Search on the deployed site: the first letters found nothing (found by the tests against the link) | ✅ done, tested |
-| 9 | A reference inside a preview card did nothing ("דעת אלהים") | ✅ done, tested |
-| 10 | Grey tags around dashes, periods and quote marks (the list of names in מחקרים) | ⏳ fix written; test next |
-| 11 | **Letter rail:** too small on the phone; it doesn't always appear | ⏳ now |
-| 12 | **Hover previews** (desktop): resting on a reference or a note opens its card | ⬜ next |
-| 13 | **Tabs on the phone** aren't clear: a + beside the counter, like Chrome | ⬜ |
-| 14 | **נספחות in the contents:** "פתח, א, ב" is unclear; the opening list of contents. Its four parts become headings and rows: מחקרים, כללים להבנה נכונה, פרושי מילים, שני מכתבים (מכתב א, מכתב ב) | ⏳ webber half done |
-| 15 | **"שמות הערכים"** (the list opening מחקרים) goes into the side contents | ⬜ after 14 |
-| 16 | Keep the icon's blue | ✅ |
-| 17 | No iPhone browser tests now; after deployment | ✅ moved to "After deployment" |
-| 18 | Every fix gets tests | standing rule |
-| 19 | A bug the site exposes in the parse is fixed in the parser, so the PDF gets it too | standing rule |
+| F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ⬜ Polish |
+| F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ⬜ with the webber rebuild |
+| F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
+| F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
+| F5 | The browser tests against the preview link timed out on tonight's slow connection | ⬜ rerun on a good one |
+| F6 | 🆕 A stray `node_modules/` at the repository root (untracked) | ⬜ remove |
 
 ## Plan to deployment
 
 ### 1. Polish
-- [ ] 10, 11, 12, 13, 14, 15 above, each with tests.
-- [ ] **The glossary** (פרושי מילים) is one entry of 54 terms today. Each term becomes its own entry, so search finds it. This comes with 14: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל.
-- [ ] **For the Rav (next question batch):** should those part titles print as headings in the book too?
-- [ ] **Fonts:** the page waits for Google's font stylesheet before it shows anything (5 s on a slow connection tonight). Load it without blocking, or serve the font from the site itself.
-- [ ] **A pass over every screen in A:** settings, tabs, saved, history, night and sepia. Checked from screenshots.
-- [ ] **Circle references:** unlinked ones go to 0 (our misses fixed, the Rav's slips listed for him), and an ambiguous circle shows all its entries.
+- [ ] #26 tabs, #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
+- [ ] **#P2 The glossary** (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
+- [ ] #9 one typo in a headword, "did you mean".
+- [ ] #25 circle references.
+- [ ] F1 fonts, F3 keyboard, F4 export and import.
+- [ ] **A pass over every screen in A:** settings, tabs, saved, history, night and sepia. Screenshots: `SHOTS=<folder> npm --prefix site run e2e -- e2e/shots.full.spec.ts`.
+- [ ] **For the Rav (next question batch):** should the appendices' part titles print as headings in the book too?
 
 ### 2. Tests
-- [ ] **Browser suite against the preview link** after every deploy (`MILON_URL=... npm --prefix site run e2e`). Tonight's run there timed out on a slow connection (the page itself took 3.6 s): run it again on a good one.
+- [ ] **The browser suite against the preview link** after every deploy (`MILON_URL=<link> npm --prefix site run e2e`), F5.
 - [ ] **Browser suite, the rest:**
-  - a throttled weak phone;
+  - a throttled weak phone (6× CPU, slow 4G): search and long reading, the design's first risk;
   - the service worker (update, offline);
   - Back and history;
   - no sideways scroll at 320-1280 px;
@@ -69,16 +128,28 @@
 - [ ] **`site/test/devices.md`:** a checklist for real phones (Android, an old weak one).
 
 ### 3. Publish
+- [ ] **🆕 Rebuild from the newest sources:** the DOCX the Rav edited on 16/11, and the front matter (#15). Then all the checks (`qa/check_web.py`, `qa/web_check.py`).
 - [ ] Redeploy the preview; you check it on your phone.
 - [ ] Production: deploy to https://milonhareaya.web.app (I'll ask first).
 - [ ] Before the first `git push`: rewrite the unpushed history so no commit holds book text (I'll ask first), then push.
-- [ ] **Android app:** point it at the new site; the new icon (mipmaps, Play icon); the Play listing (screenshots, description, feature graphic); release.
+- [ ] **🆕 The old site:** `.github/workflows/deploy-frontend.yml` deploys the dead React site (`frontend/`) to GitHub Pages on every push to master. Replace it with a page that sends visitors to the new address, or stop it.
+- [ ] **Android app:**
+  - 🆕 the address (`MainActivity.java` loads `http://18.159.236.82/milon`), https, and drop the clear-text permission;
+  - 🆕 **Back:** today Back closes the app. It must go back in the site: a sheet, then the previous screen;
+  - 🆕 **the app's own toolbar** stacks above the site's bars: remove it;
+  - 🆕 **SDK:** it targets 34; Play's yearly requirement probably needs a higher one by now (check);
+  - the new icon (mipmaps, the Play icon);
+  - the Play listing: screenshots, description, feature graphic (#13);
+  - release.
 - [ ] **iPhone:** "add to home screen" (the PWA), with a short how-to on the site.
-- [ ] **Retire the old stack:** the 2022 EC2 app and the dead GitHub Pages site.
-- [ ] **Announcements:** the Vikisheva copy; שלומי פנסטר; קובי מלצר.
+- [ ] **Retire the old stack:** the 2022 EC2 app (redirect, then shut it down) and the dead site.
+- [ ] **Announcements** (#6).
+- [ ] **🆕 Docs:** `CLAUDE.md` still describes the dead web stack (React `frontend/`, `db_updater.py`). Document `site/`: commands, tests, deploy.
 
 ### After deployment
-- [ ] iPhone browser tests (Playwright's WebKit, about 150 MB): the suite as an iPhone too.
+- [ ] iPhone browser tests (Playwright's WebKit, about 150 MB).
+- [ ] #10 related entries (level 2).
+- [ ] #11 the "ask" tab (level 3), if wanted.
 
 ### Print (with the Rav, alongside)
 - [ ] His answers to batch 3 (sent 17/11), then the real full PDF.
@@ -86,3 +157,8 @@
 
 ### Close
 - [ ] TODO sweep in the .tex and Python files. TODO comments stay; their status goes in a review file.
+
+## Questions for you (none blocks the work)
+
+1. 🆕 **Dead code:** after the new site is live, delete `frontend/` (the old React site), the empty `backend/` and `db_updater.py`? (They stay in git history.)
+2. 🆕 **Merging `pdf-revival` into `master`:** this branch holds both the print and the web work. When?

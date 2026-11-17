@@ -749,6 +749,24 @@ describe('the tab strip', () => {
     expect(text('.ts-go')).toBe('בית');
   });
 
+  // the user, 17/11/2026: "the tabs aren't communicated well enough in phone. maybe like Chrome, with a plus sign"
+  it('phones: a + beside the tabs\' counter opens a new tab at the contents, and the counter shows it', async () => {
+    store('tabs', [{ key: 't1', hash: '#/saved', title: 'שמורים' }]);
+    store('tab', 't1');
+    const m = await app('#/saved');
+    const plus = $('.acts .act-new')!;
+    expect(plus.getAttribute('aria-label')).toBe('לשונית חדשה');
+    // it stands right before the counter, as in Chrome's toolbar
+    const counter = plus.nextElementSibling as HTMLElement;
+    expect(counter.getAttribute('aria-label')).toBe('לשוניות');
+    expect(counter.textContent).toBe('1');
+    click(plus);
+    expect(location.hash).toBe('#/');
+    expect(m.S.tabs.get().length).toBe(2);
+    expect(m.S.currentTab().hash).toBe('#/');
+    await until(() => counter.textContent === '2', 'the counter showing 2');
+  });
+
   it('the tabs sheet lists the tabs and opens a new one', async () => {
     store('tabs', [{ key: 't1', hash: '#/saved', title: 'שמורים' }, { key: 't2', hash: '#/history', title: 'היסטוריה' }]);
     store('tab', 't2');

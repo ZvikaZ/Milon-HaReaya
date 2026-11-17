@@ -141,6 +141,29 @@ test('the letter rail on a phone: big enough for a finger, in an alphabetical se
   await expect(page.locator('.rail a.cur')).toHaveText(want);
 });
 
+// the user, 17/11/2026: "the tabs aren't communicated well enough in phone. maybe like Chrome, with a plus sign"
+test('phones: a + beside the tabs\' counter; wide screens: the tab strip\'s own + instead', async ({ page }, info) => {
+  await page.goto('/#/');
+  const plus = page.locator('.acts .act-new');
+  if (info.project.name.startsWith('wide')) {
+    await expect(plus).toBeHidden();
+    await expect(page.locator('.tabstrip .ts-new')).toBeVisible();
+    return;
+  }
+  await expect(plus).toBeVisible();
+  const b = (await plus.boundingBox())!;
+  expect(b.width).toBeGreaterThanOrEqual(40);              // a finger's target
+  const counter = page.getByRole('button', { name: 'לשוניות' });
+  await expect(counter).toHaveText('1');
+  const c = (await counter.boundingBox())!;
+  expect(Math.abs(c.y - b.y)).toBeLessThan(4);             // on one line, side by side
+  expect(Math.abs((c.x + c.width) - b.x) < 8 || Math.abs((b.x + b.width) - c.x) < 8).toBe(true);
+  await page.goto('/#/saved');
+  await plus.click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(counter).toHaveText('2');
+});
+
 test('the mouse wheel over the contents column scrolls the contents, not the text', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('wide'), 'the column is on wide screens only');
   await page.goto('/#/read');

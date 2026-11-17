@@ -292,7 +292,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .searchpill input:focus-visible { outline: none; }
   .searchpill .clear { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); }
   .acts { margin-right: 0; }
-  .act-search { display: none !important; }
+  .act-search, .act-new { display: none !important; }
   .tabstrip {
     display: flex; align-items: center; gap: 6px; position: fixed; top: var(--top); right: 0; left: 0; z-index: 19;
     height: var(--strip); padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--mist); overflow: hidden; font-family: var(--ui);

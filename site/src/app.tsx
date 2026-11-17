@@ -59,7 +59,10 @@ function Header({ r }: { r: Route }) {
       <div class="acts">
         <button class="act-search" aria-label="חיפוש" onPointerDown={warmSearch} onClick={() => go('#/search')}><Icon n="search" /></button>
         <button aria-label="תצוגה" onClick={() => openSheet({ kind: 'settings' })}><Icon n="aa" /></button>
-        <button aria-label="לשוניות" onClick={() => openSheet({ kind: 'tabs' })}><TabsIcon count={t.length} /></button>
+        {/* phones: a new tab beside the tabs' counter, as in Chrome's toolbar (the user, 17/11: "the tabs aren't
+            communicated well enough in phone"); wide screens have the + at the end of the tab strip */}
+        <button class="act-new" aria-label="לשונית חדשה" title="לשונית חדשה" onClick={() => openTab('#/', 'בית')}><Icon n="plus" /></button>
+        <button aria-label="לשוניות" title="הלשוניות הפתוחות" onClick={() => openSheet({ kind: 'tabs' })}><TabsIcon count={t.length} /></button>
       </div>
     </header>
   );

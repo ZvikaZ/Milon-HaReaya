@@ -1,13 +1,40 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useStore } from './store';
-import { entryHash, go } from './route';
+import { store, useStore } from './store';
+import { entryHash, go, parse, route } from './route';
 import { loadIndex, loadToc } from './data';
 import { addSearch, searches } from './state';
 import { Icon } from './icons';
 import { loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
 
-// Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. On phones the box sits at
-// the bottom, within the thumb's reach (direction B); on wide screens at the top of the column.
+// Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
+// address (#/search?q=...), and two boxes write it: on phones the page's own box, at the bottom within the thumb's
+// reach (direction B); on wide screens the box in the header (the page's box is hidden there).
+
+export const wide = () => window.matchMedia('(min-width: 960px)').matches;
+
+// what the boxes call while typing: the address follows the query without adding history steps
+export function setQuery(v: string) {
+  const h = v ? '#/search?q=' + encodeURIComponent(v) : '#/search';
+  if (route.get().name === 'search') {
+    history.replaceState(history.state, '', h);
+    route.set(parse(h));
+  } else go(h);
+}
+
+// the first result, for Enter in either box
+export const firstHit = store<string | null>(null);
+export function openResult(id: string, q: string) {
+  addSearch(q);
+  go(entryHash(id));
+}
+export function searchKey(e: KeyboardEvent, q: string) {
+  if (e.key === 'Escape') { setQuery(''); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const id = firstHit.get();
+    if (id) openResult(id, q);
+  }
+}
 
 type Group = { hw: string; sec: string; id: string; n: number };
 type Found = { q: string; groups: Group[]; hits: Hit[]; total: number; match: (w: string) => boolean } | null;
@@ -23,25 +50,30 @@ function group(s: Sugg[]): Group[] {
 }
 
 export function SearchView({ q }: { q: string }) {
-  const [text, setText] = useState(q);
   const [found, setFound] = useState<Found>(null);
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
   const gen = useRef(0);
   const timer = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   const recent = useStore(searches);
 
   useEffect(() => {
-    loadToc().then(() => Promise.all([loadIndex(), loadHeads()])).then(() => run(text));
-    if (input.current && window.matchMedia('(hover: hover)').matches) input.current.focus();
-    else if (input.current && !q) input.current.focus();
-    return () => { window.clearTimeout(timer.current); delete document.documentElement.dataset.typing; };
+    loadToc().then(() => Promise.all([loadIndex(), loadHeads()])).then(() => setReady(true));
+    if (!wide() && input.current && !q) input.current.focus();
+    return () => {
+      window.clearTimeout(timer.current);
+      firstHit.set(null);
+      delete document.documentElement.dataset.typing;
+    };
   }, []);
 
-  // the address changed under us (back, a link to another query)
+  // every change of the query (either box, back, a link): search after a short pause
   useEffect(() => {
-    if (q !== text) { setText(q); run(q); }
-  }, [q]);
+    if (!ready) return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => run(q), found ? 120 : 0);
+  }, [q, ready]);
 
   // the phone's keyboard: keep the box above it (iOS leaves fixed elements under the keyboard)
   useEffect(() => {
@@ -63,39 +95,21 @@ export function SearchView({ q }: { q: string }) {
   async function run(v: string) {
     const g = ++gen.current;
     const t = v.trim();
-    if (!t) { setFound(null); setBusy(false); return; }
+    if (!t) { setFound(null); setBusy(false); firstHit.set(null); return; }
     const groups = group(suggest(t, 12)).slice(0, 6);
     setFound((f) => ({ q: t, groups, hits: f && f.q && t.startsWith(f.q) ? f.hits : [], total: f ? f.total : 0, match: f ? f.match : () => false }));
+    firstHit.set(groups[0] ? groups[0].id : null);
     setBusy(true);
     const r = await searchText(t);
     if (g !== gen.current) return;
     setFound({ q: t, groups, hits: r.hits, total: r.total, match: r.match });
+    if (!groups[0]) firstHit.set(r.hits[0] ? r.hits[0].id : null);
     setBusy(false);
   }
 
-  function onInput(v: string) {
-    setText(v);
-    history.replaceState(history.state, '', v ? '#/search?q=' + encodeURIComponent(v) : '#/search');
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => run(v), 120);
-  }
-
-  function open(id: string) {
-    addSearch(text);
-    go(entryHash(id));
-  }
-
-  function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') { onInput(''); return; }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const first = found && (found.groups[0] ? found.groups[0].id : found.hits[0] && found.hits[0].id);
-      if (first) open(first);
-    }
-  }
-
-  const t = text.trim();
-  const empty = found && !busy && t && found.groups.length === 0 && found.hits.length === 0;
+  const t = q.trim();
+  const empty = ready && found && !busy && t && found.groups.length === 0 && found.hits.length === 0;
+  const open = (id: string) => (e: MouseEvent) => { e.preventDefault(); openResult(id, q); };
   return (
     <div class="page search">
       <div class="results">
@@ -104,7 +118,7 @@ export function SearchView({ q }: { q: string }) {
             <section class="recent">
               <h2>חיפושים אחרונים</h2>
               <div class="chips">{recent.slice(0, 12).map((x) => (
-                <button key={x.q} onClick={() => { onInput(x.q); run(x.q); }}>{x.q}</button>))}</div>
+                <button key={x.q} onClick={() => setQuery(x.q)}>{x.q}</button>))}</div>
               <button class="link" onClick={() => searches.set([])}>נקה חיפושים אחרונים</button>
             </section>
           ) : <p class="empty">הקלידו ערך או מילה. התוצאות מופיעות תוך כדי הקלדה: קודם הערכים, אחר כך כל מקום בספר שהמילה מופיעה בו.</p>
@@ -113,7 +127,7 @@ export function SearchView({ q }: { q: string }) {
           <section>
             <h2>ערכים</h2>
             <ul class="sugg">{found.groups.map((g) => (
-              <li key={g.id}><a href={entryHash(g.id)} onClick={(e) => { e.preventDefault(); open(g.id); }}>
+              <li key={g.id}><a href={entryHash(g.id)} onClick={open(g.id)}>
                 <span class="t"><Head hw={g.hw} q={t} /></span>
                 <span class="s">{g.sec}{g.n > 1 ? ', ' + g.n + ' ערכים' : ''}</span>
               </a></li>))}</ul>
@@ -123,7 +137,7 @@ export function SearchView({ q }: { q: string }) {
           <section>
             <h2>בכל הטקסט{found.total > found.hits.length ? ` (${found.hits.length} הראשונים מתוך ${found.total})` : ` (${found.total})`}</h2>
             {found.hits.map((h) => (
-              <a key={h.id} class="hit" href={entryHash(h.id)} onClick={(e) => { e.preventDefault(); open(h.id); }}>
+              <a key={h.id} class="hit" href={entryHash(h.id)} onClick={open(h.id)}>
                 <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
                 <span class="p"><Marked text={h.snip} match={found.match} /></span>
               </a>))}
@@ -133,15 +147,30 @@ export function SearchView({ q }: { q: string }) {
       </div>
       <form class="sbox" role="search" onSubmit={(e) => e.preventDefault()}>
         <Icon n="search" />
-        <input ref={input} type="search" enterKeyHint="search" value={text} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
+        <input ref={input} type="search" enterKeyHint="search" value={q} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
           autoComplete="off" autoCorrect="off" spellcheck={false}
-          onInput={(e) => onInput((e.currentTarget as HTMLInputElement).value)} onKeyDown={onKey}
+          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)}
           onFocus={() => { document.documentElement.dataset.typing = '1'; }}
           onBlur={() => { delete document.documentElement.dataset.typing; }} />
         {busy && <span class="spin" aria-hidden="true" />}
-        {text && <button type="button" class="clear" aria-label="נקה" onClick={() => { onInput(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
+        {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
       </form>
     </div>
+  );
+}
+
+// The header's box on wide screens: the same query, typed where the eye already is.
+export function HeaderSearch({ q, on }: { q: string; on: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (on && wide() && input.current) input.current.focus(); }, [on]);
+  return (
+    <form class="searchpill" role="search" onSubmit={(e) => e.preventDefault()}>
+      <Icon n="search" size={18} />
+      <input ref={input} type="search" value={on ? q : ''} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
+        autoComplete="off" autoCorrect="off" spellcheck={false}
+        onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)} />
+      {on && q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={16} /></button>}
+    </form>
   );
 }
 

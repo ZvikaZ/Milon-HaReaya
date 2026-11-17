@@ -254,9 +254,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   }
   .rail a { font: 400 16px/1.45 "Bellefair", serif; color: var(--muted); text-decoration: none; padding: 0 6px; }
   .rail a.cur { color: var(--gold); font-size: 22px; }
-  .page.search { display: flex; flex-direction: column; }
-  .search .sbox { position: sticky; top: calc(var(--top) + 10px); right: auto; left: auto; bottom: auto; order: -1; margin-bottom: 8px; }
+  .search .sbox { display: none; }   /* the header's box is the search box here */
   .search .results { padding-bottom: 0; }
+  .searchpill input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 16.5px "David Libre", serif; color: var(--ink); -webkit-appearance: none; appearance: none; }
+  .searchpill input::-webkit-search-cancel-button { -webkit-appearance: none; }
+  .searchpill input::placeholder { color: var(--muted); }
+  .searchpill:focus-within { box-shadow: 0 0 0 2px var(--gold), 0 2px 12px var(--shadow); }
+  .searchpill input:focus-visible { outline: none; }
+  .searchpill .clear { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 13px; color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

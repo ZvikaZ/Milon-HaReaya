@@ -78,6 +78,25 @@ function lower(arr: HeadRow[], key: string): number {
 
 export type Sugg = { idx: number; hw: string; sec: string; id: string };
 
+// The headwords by their spelling skeleton (without ו and י), sorted, made once on the first need.
+const skelOf = (s: string) => s.replace(/[וי]/g, '');
+let skel: [string, number][] | null = null;
+function skelHeads(): [string, number][] {
+  if (!skel) {
+    skel = (heads || []).filter((r) => r[3] === 0).map((r) => [skelOf(r[0]), r[2]] as [string, number]);
+    skel.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+  }
+  return skel;
+}
+function lowerSkel(arr: [string, number][], key: string): number {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (arr[m][0] < key) lo = m + 1; else hi = m;
+  }
+  return lo;
+}
+
 // Headword suggestions for the query as typed: the exact headword first, then headwords it begins, then the same
 // through a prefix letter (the query's or the headword's); at most `max`.
 export function suggest(q: string, max = 8): Sugg[] {
@@ -94,6 +113,17 @@ export function suggest(q: string, max = 8): Sugg[] {
       const rank = r[0] === c.k ? (alt ? 2 : 0) : (alt ? 3 : 1);
       const prev = seen.get(r[2]);
       if (!prev || prev.rank > rank) seen.set(r[2], { rank, len: r[0].length, idx: r[2] });
+    }
+  }
+  // the other spellings (level 1): חוכמה finds the headword חכמה and the other way round
+  const sq = skelOf(toks.join(' '));
+  const sk = skelHeads();
+  if (sq.length >= 2) {
+    let i = lowerSkel(sk, sq), n = 0;
+    for (; i < sk.length && sk[i][0].indexOf(sq) === 0 && n < 300; i++, n++) {
+      const rank = sk[i][0] === sq ? 4 : 5;
+      const prev = seen.get(sk[i][1]);
+      if (!prev || prev.rank > rank) seen.set(sk[i][1], { rank, len: sk[i][0].length, idx: sk[i][1] });
     }
   }
   const found: { rank: number; len: number; idx: number }[] = [];

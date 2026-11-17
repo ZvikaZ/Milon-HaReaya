@@ -9,7 +9,7 @@ import {
 import { Icon, TabsIcon } from './icons';
 import { SheetHost, letterStarts } from './sheets';
 import { Home, SavedView, HistoryView } from './views';
-import { SearchView } from './searchview';
+import { HeaderSearch, SearchView } from './searchview';
 
 export function App() {
   const r = useStore(route);
@@ -50,7 +50,7 @@ function Header({ r }: { r: Route }) {
         <a href="#/saved" class={r.name === 'saved' ? 'on' : ''}>שמורים</a>
         <a href="#/history" class={r.name === 'history' ? 'on' : ''}>היסטוריה</a>
       </nav>
-      <a class="searchpill" href="#/search"><Icon n="search" size={18} /><span>חיפוש ערך או מילה</span></a>
+      <HeaderSearch q={r.name === 'search' ? r.q : ''} on={r.name === 'search'} />
       <div class="acts">
         <button class="act-search" aria-label="חיפוש" onClick={() => go('#/search')}><Icon n="search" /></button>
         <button aria-label="תצוגה" onClick={() => openSheet({ kind: 'settings' })}><Icon n="aa" /></button>

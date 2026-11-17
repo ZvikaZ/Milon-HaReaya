@@ -122,6 +122,26 @@ Decide only if it comes to that.
 3. show the section next to duplicate headwords (אהבה appears in 5 sections);
 4. still check once on a real phone over a slow network.
 
+**Search as you type:** headword suggestions update on every keystroke. Full-text results update live about 250 ms after typing pauses, shown below the suggestions. They take milliseconds once their shards are cached, and about a second the first time on a slow network.
+
+**Inexact search, in three levels (decided 2026-11-17):**
+1. **Hebrew-aware fuzzy, in the first version, static:**
+   - **Spelling skeleton:** each term is also indexed without its ו/י (matres lectionis), so full and defective spelling find each other (תיקון ↔ תקון).
+   - **One typo on headwords:** an edit distance of 1 against all ~5.6k headword keys on each keystroke (a few ms on a weak phone), with lower cost for common confusions (כ/ח, ט/ת, ס/ש, ק/כ, א/ע, ב/ו).
+   - **"Did you mean…" in full text:** shown when nothing is found, from a terms-only list loaded on demand.
+   - **Already in place:** niqqud stripping, prefix-letter stripping, and prefix match on terms (אהב → אהבתו).
+   - Ranking keeps exact matches first, and fuzzy hits are marked as such.
+2. **Semantic "related entries" (ערכים קרובים), soon after, static:**
+   - At build time, embed every entry (an embedding API; a few cents per build for ~6k entries) and store each entry's 5–10 nearest neighbours in the entry data.
+   - Each entry shows them, including related entries that share no words with it.
+   - No runtime cost; works offline.
+   - Embeddings are cached by entry text, so a rebuild only pays for changed entries.
+3. **Semantic free-text search / "ask" (שאל), later, optional:**
+   - Needs a server to embed the query or call an LLM: Firebase Blaze plus a Cloud Function, or a Cloudflare Worker, calling OpenAI. A model inside the browser is tens of MB, too heavy for weak phones.
+   - Builds on the existing `llm/` project (OpenAI Responses API + file_search vector store).
+   - Costs money per query, and needs a usage cap.
+   - Answers must cite and link the entries they rest on, because a paraphrase of the Rav can be wrong. Hidden when offline.
+
 Pagefind is a third option to compare in the test. It does on-demand chunk loading and supports Hebrew text, but has no Hebrew prefix handling, so our normalization would be needed anyway.
 
 ### 3.5 Frontend tech
@@ -242,11 +262,13 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
    - Decide static or Worker.
 2. **`webber.py`:** chunks, TOC, ids and search files, plus checks (every entry, footnote and cross-reference resolves; compare with `dict_check.docx`).
 3. **Frontend skeleton:** the shell, reader with chunk loading, TOC and position memory. Test the full book on a weak profile.
-4. **Lookup:** suggestions, full-text search, preview and footnote sheets.
+4. **Lookup:** suggestions, live full-text search, Hebrew-aware fuzzy search (level 1), preview and footnote sheets.
 5. **Tabs, saved, history, settings, share,** PWA and offline caching.
 6. **Deploy** to Firebase Hosting, then the Android update (URL, SDK, back button) and a Play release.
 7. **Retire EC2:** redirect, then shut it down.
-8. **Announce:** tell the Vikisheva (Yeshiva.org.il wiki) maintainers, and שלומי פנסטר and קובי מלצר.
+8. **Related entries:** build-time embeddings (search level 2).
+9. **Later, optional:** the "ask" tab (search level 3).
+10. **Announce:** tell the Vikisheva (Yeshiva.org.il wiki) maintainers, and שלומי פנסטר and קובי מלצר.
 
 ## 7. Research notes (summaries from the 2026-11-17 survey)
 - **An existing copy online:** the Yeshiva.org.il wiki (Vikisheva) has a `מילון הראי"ה:` namespace, e.g. `https://www.yeshiva.org.il/wiki/index.php/מילון_הראי%22ה:מלך`, with bracketed sources, ע"ע links and redirects (יונק → יניקה). It is an old version of this project (the user, 2026-11-17).
@@ -272,6 +294,6 @@ Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wiki
 3. **The Vikisheva copy** is an old version of this project. When the new site is done, tell them, and שלומי פנסטר and קובי מלצר.
 4. **Intros and approbations:** yes, they are part of the continuous book and the TOC.
 
-5. **Search:** static and client-side. The test showed it is fast enough (3.4).
+5. **Search:** static and client-side. The test showed it is fast enough (3.4). It works as you type and is fuzzy in Hebrew's ways (level 1). Related entries come from build-time embeddings (level 2). The server-backed "ask" is a later option (level 3).
 
 Still open: the Firebase project ID, which sets the URL; one check on a real phone.

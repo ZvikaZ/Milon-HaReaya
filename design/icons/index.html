@@ -6,105 +6,119 @@
 <title>מילון הראיה: סמל האפליקציה</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bellefair&family=David+Libre:wght@400;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bellefair&family=David+Libre:wght@400;700&family=Frank+Ruhl+Libre:wght@500;700;900&display=swap">
 <style>
-  :root { --paper:#F5F7FB; --ink:#232A4D; --muted:#696F92; --gold:#9E6B12; --line:#E1E5F0; }
+  :root { --paper:#F5F7FB; --ink:#232A4D; --muted:#696F92; --line:#E1E5F0; }
   body { margin:0; background:var(--paper); color:var(--ink); font-family:"David Libre",serif; }
   header { max-width:1100px; margin:0 auto; padding:28px 16px 8px; }
   h1 { font:400 34px "Bellefair",serif; margin:0 0 6px; }
-  header p { margin:0; color:var(--muted); font-size:17px; line-height:1.6; }
-  .grid { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr)); gap:18px; }
+  header p { margin:0 0 6px; color:var(--muted); font-size:17px; line-height:1.6; max-width:70ch; }
+  .grid { max-width:1100px; margin:0 auto; padding:16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); gap:18px; }
   .opt { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px; }
   .opt h2 { font:400 24px "Bellefair",serif; margin:0 0 2px; }
   .opt p { margin:0 0 14px; color:var(--muted); font-size:15px; line-height:1.55; }
   .shots { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px; }
-  .shots svg { display:block; }
+  .shots svg, .shots img { display:block; width:100%; height:100%; }
   .ios { width:120px; height:120px; border-radius:27px; overflow:hidden; box-shadow:0 2px 10px rgba(35,42,77,.18); }
-  .droid { width:84px; height:84px; border-radius:50%; overflow:hidden; box-shadow:0 2px 8px rgba(35,42,77,.18); }
-  .tab { display:flex; flex-direction:column; gap:6px; align-items:center; font-size:12px; color:var(--muted); }
-  .tab .chrome { display:flex; align-items:center; gap:6px; background:#E9ECF4; border-radius:8px 8px 0 0; padding:6px 10px; font:12px system-ui,sans-serif; color:#333; }
-  .tab .chrome svg { width:16px; height:16px; border-radius:3px; }
+  .droid { width:84px; height:84px; border-radius:50%; overflow:hidden; display:grid; place-items:center; box-shadow:0 2px 8px rgba(35,42,77,.18); }
+  .droid svg { width:80%; height:80%; }
+  .chrome { display:flex; align-items:center; gap:6px; background:#E9ECF4; border-radius:8px 8px 0 0; padding:6px 10px; font:12px system-ui,sans-serif; color:#333; }
+  .chrome svg { width:16px; height:16px; border-radius:2px; }
   .lbl { font-size:12px; color:var(--muted); text-align:center; margin-top:4px; }
   .home { max-width:1100px; margin:0 auto 40px; padding:0 16px; }
   .home h2 { font:400 24px "Bellefair",serif; margin:12px 0 8px; }
   .screen { display:flex; flex-wrap:wrap; gap:22px; padding:22px; border-radius:22px; background:linear-gradient(160deg,#3a4a7a,#9a6f8f 60%,#e0b67a); }
+  .screen.light { background:#EDEFF3; }
+  .screen.light .app { color:#222; }
   .app { width:72px; text-align:center; color:#fff; font:12px system-ui,sans-serif; }
-  .app svg { width:64px; height:64px; border-radius:15px; display:block; margin:0 auto 4px; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .app .ic { width:64px; height:64px; border-radius:15px; overflow:hidden; margin:0 auto 4px; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .app .ic svg, .app .ic img { width:100%; height:100%; display:block; }
 </style>
 </head>
 <body>
 <header>
-  <h1>סמל האפליקציה: אפשרויות</h1>
-  <p>כל אפשרות מוצגת כסמל אייפון (ריבוע מעוגל), כסמל אנדרואיד (עיגול) ובגודל של לשונית בדפדפן. למטה: כולן יחד על מסך בית. הסמל הנוכחי הוא "זריחה".</p>
+  <h1>סמל האפליקציה: כריכת הספר</h1>
+  <p>ארבע דרכים לצייר את הכריכה המודפסת: הכחול שלה, מסגרת הכסף והכותרת. כל אחת מוצגת כסמל אייפון, כסמל אנדרואיד וכלשונית בדפדפן.</p>
+  <p>בלשונית (16 פיקסלים) הכותרת אינה נקראת, ולכן שם מופיעה הכריכה עם האות מ בלבד. בסוף העמוד: הסמל של היום, להשוואה.</p>
 </header>
 <div class="grid" id="grid"></div>
-<div class="home"><h2>על מסך הבית</h2><div class="screen" id="screen"></div></div>
-
-<template id="i-diamond">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#2B3160"/>
-    <path d="M256 92 L420 256 L256 420 L92 256 Z" fill="none" stroke="#E3B04B" stroke-width="22"/>
-    <path d="M256 186 L326 256 L256 326 L186 256 Z" fill="#E3B04B"/></svg>
-</template>
-<template id="i-mem">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#2B3160"/>
-    <text x="256" y="372" text-anchor="middle" font-family="Bellefair" font-size="380" fill="#E3B04B">מ</text></svg>
-</template>
-<template id="i-book">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#2B3160"/>
-    <g fill="none" stroke="#E3B04B" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M256 372 C214 340 160 330 100 334 V196 C160 192 214 202 256 234 C298 202 352 192 412 196 V334 C352 330 298 340 256 372 Z"/>
-      <path d="M256 234 V372"/>
-      <path d="M256 168 V112 M196 178 L172 134 M316 178 L340 134 M146 204 L110 178 M366 204 L402 178"/>
-    </g></svg>
-</template>
-<template id="i-lamp">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#2B3160"/>
-    <path d="M256 112 C298 168 312 204 312 238 C312 272 288 296 256 296 C224 296 200 272 200 238 C200 204 214 168 256 112 Z" fill="#E3B04B"/>
-    <path d="M256 196 C272 222 278 238 278 252 C278 268 268 278 256 278 C244 278 234 268 234 252 C234 238 240 222 256 196 Z" fill="#F6E3B4"/>
-    <path d="M150 330 H362 C362 372 318 400 256 400 C194 400 150 372 150 330 Z" fill="none" stroke="#E3B04B" stroke-width="16" stroke-linejoin="round"/>
-    <path d="M362 342 C392 338 410 322 412 302" fill="none" stroke="#E3B04B" stroke-width="16" stroke-linecap="round"/></svg>
-</template>
-<template id="i-tile">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#F4F7FA"/>
-    <rect x="40" y="40" width="432" height="432" rx="20" fill="#1C4E9B"/>
-    <rect x="64" y="64" width="384" height="384" rx="10" fill="none" stroke="#F4F7FA" stroke-width="8"/>
-    <path d="M64 64 L118 64 L64 118 Z M448 64 L394 64 L448 118 Z M64 448 L118 448 L64 394 Z M448 448 L394 448 L448 394 Z" fill="#2BA4B5"/>
-    <text x="256" y="350" text-anchor="middle" font-family="Frank Ruhl Libre" font-weight="700" font-size="260" fill="#F4F7FA">מ</text></svg>
-</template>
-<template id="i-dawn">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#2B3160"/>
-    <path d="M136 360a120 120 0 0 1 240 0z" fill="#E3B04B"/>
-    <g stroke="#E3B04B" stroke-width="14" stroke-linecap="round"><path d="M256 196v-52M166 226l-30-34M346 226l30-34"/></g>
-    <rect x="72" y="356" width="368" height="10" rx="5" fill="#F2DCAE"/></svg>
-</template>
-<template id="i-light">
-  <svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#F5F7FB"/>
-    <text x="256" y="340" text-anchor="middle" font-family="Bellefair" font-size="300" fill="#2B3160">מה</text>
-    <rect x="132" y="392" width="248" height="10" rx="5" fill="#9E6B12"/></svg>
-</template>
+<div class="home">
+  <h2>על מסך הבית</h2>
+  <div class="screen" id="screen"></div>
+  <h2>על רקע בהיר</h2>
+  <div class="screen light" id="screen2"></div>
+</div>
 
 <script>
+const F = 'font-family="Frank Ruhl Libre" text-anchor="middle"';
+const BLUE = '#41587A', DEEP = '#22324F', SILVER = '#DCE2EA', LINE = '#C3CCD8';
+
+// each option: [title, description, background (for the round Android icon), full svg, small svg (the tab)]
 const OPTS = [
-  ['diamond', 'א. המעוין', 'הסימן ◊ שבספר עצמו, המפריד בין ענייני ערך. זהב על כחול לילה. מופשט ואינו דומה לשום אפליקציה אחרת.'],
-  ['mem', 'ב. האות מ', 'מ גדולה בגופן הערכים (בלפייר), זהב על כחול לילה. ברור מיד על מסך הבית.'],
-  ['book', 'ג. ספר ואורות', 'ספר פתוח וקרני אור מעליו: ספר לקריאה ושם "אורות". קווים בלבד.'],
-  ['lamp', 'ד. נר', 'נר שמן ולהבה: "נר ה\' נשמת אדם". חם ומוכר.'],
-  ['tile', 'ה. אריח ירושלמי', 'אריח קרמי כחול כשלטי הרחוב בירושלים, ובמרכזו מ. מתאים לכיוון א אם תעברו אליו.'],
-  ['dawn', 'ו. זריחה (מחודש)', 'הסמל הנוכחי, פשוט יותר: שמש עולה וקו אופק, בלי שכבות.'],
-  ['light', 'ז. בהיר', 'האותיות מה (מילון הראיה) בכחול על לבן, וקו זהב. הסמל היחיד הבהיר.'],
+  ['א. הכריכה כמו שהיא',
+   'הכותרת למעלה, שתי שורות המשנה מתחתיה ומסגרת דקה, כבספר עצמו. נאמן לספר, אבל שורות המשנה נעלמות בסמל קטן.',
+   BLUE,
+   `<rect width="512" height="512" fill="${BLUE}"/>
+    <rect x="60" y="48" width="392" height="416" fill="none" stroke="${LINE}" stroke-width="5"/>
+    <text x="256" y="168" ${F} font-weight="700" font-size="72" fill="${SILVER}">מילון הראיה</text>
+    <text x="256" y="250" ${F} font-weight="500" font-size="32" fill="${LINE}">ערכים ומונחים בכתבי</text>
+    <text x="256" y="294" ${F} font-weight="500" font-size="32" fill="${LINE}">הרב הראי״ה קוק זצ״ל</text>`,
+   'frame'],
+  ['ב. הכותרת במרכז',
+   'אותה כריכה ואותה מסגרת, והכותרת בלבד, גדולה, בשתי שורות. נקראת גם בסמל קטן.',
+   BLUE,
+   `<rect width="512" height="512" fill="${BLUE}"/>
+    <rect x="44" y="44" width="424" height="424" fill="none" stroke="${LINE}" stroke-width="7"/>
+    <text x="256" y="232" ${F} font-weight="700" font-size="134" fill="${SILVER}">מילון</text>
+    <text x="256" y="398" ${F} font-weight="700" font-size="134" fill="${SILVER}">הראיה</text>`,
+   'frame'],
+  ['ג. הספר',
+   'הספר עצמו, עומד על רקע בהיר, עם הכותרת על הכריכה. ברור מיד שזה ספר, כמו בסמל של היום, אבל חד.',
+   '#EEF1F5',
+   `<rect width="512" height="512" fill="#EEF1F5"/>
+    <rect x="128" y="62" width="284" height="400" rx="6" fill="#1B2638" opacity=".18" transform="translate(10 12)"/>
+    <rect x="118" y="56" width="284" height="400" rx="6" fill="${BLUE}"/>
+    <rect x="384" y="56" width="18" height="400" fill="#33486A"/>
+    <rect x="138" y="80" width="232" height="352" fill="none" stroke="${LINE}" stroke-width="4"/>
+    <text x="254" y="230" ${F} font-weight="700" font-size="86" fill="${SILVER}">מילון</text>
+    <text x="254" y="330" ${F} font-weight="700" font-size="86" fill="${SILVER}">הראיה</text>`,
+   'book'],
+  ['ד. כחול עמוק, מסגרת כפולה',
+   'כריכה כהה יותר ומסגרת כפולה, כמו בכריכת ספר קודש. ניגוד חזק יותר, בולט על מסך הבית.',
+   DEEP,
+   `<rect width="512" height="512" fill="${DEEP}"/>
+    <rect x="34" y="34" width="444" height="444" fill="none" stroke="${LINE}" stroke-width="10"/>
+    <rect x="58" y="58" width="396" height="396" fill="none" stroke="${LINE}" stroke-width="3"/>
+    <text x="256" y="236" ${F} font-weight="700" font-size="126" fill="${SILVER}">מילון</text>
+    <text x="256" y="392" ${F} font-weight="700" font-size="126" fill="${SILVER}">הראיה</text>`,
+   'frame2'],
 ];
-const svg = id => document.getElementById('i-' + id).innerHTML.trim();
-const grid = document.getElementById('grid');
-const screen = document.getElementById('screen');
-for (const [id, title, desc] of OPTS) {
-  const s = svg(id);
-  grid.insertAdjacentHTML('beforeend', `<div class="opt"><h2>${title}</h2><p>${desc}</p><div class="shots">
-    <div><div class="ios">${s}</div><div class="lbl">אייפון</div></div>
-    <div><div class="droid">${s}</div><div class="lbl">אנדרואיד</div></div>
-    <div class="tab"><div class="chrome">${s}<span>מילון הראיה</span></div><div class="lbl">לשונית</div></div>
-  </div></div>`);
-  screen.insertAdjacentHTML('beforeend', `<div class="app">${s}${title.split('. ')[1]}</div>`);
+
+// the tab icon: the same cover with מ only
+function small(kind, bg) {
+  if (kind === 'book') return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#EEF1F5"/>
+    <rect x="12" y="4" width="40" height="56" rx="2" fill="${BLUE}"/><rect x="16" y="8" width="32" height="48" fill="none" stroke="${LINE}" stroke-width="1.5"/>
+    <text x="32" y="44" ${F} font-weight="700" font-size="34" fill="${SILVER}">מ</text></svg>`;
+  const inner = kind === 'frame2'
+    ? `<rect x="3" y="3" width="58" height="58" fill="none" stroke="${LINE}" stroke-width="3"/>`
+    : `<rect x="4" y="4" width="56" height="56" fill="none" stroke="${LINE}" stroke-width="2.5"/>`;
+  return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/>${inner}
+    <text x="32" y="47" ${F} font-weight="700" font-size="44" fill="${SILVER}">מ</text></svg>`;
 }
+
+const full = (s) => `<svg viewBox="0 0 512 512">${s}</svg>`;
+const grid = document.getElementById('grid');
+const scr = [document.getElementById('screen'), document.getElementById('screen2')];
+for (const [title, desc, bg, s, kind] of OPTS) {
+  grid.insertAdjacentHTML('beforeend', `<div class="opt"><h2>${title}</h2><p>${desc}</p><div class="shots">
+    <div><div class="ios">${full(s)}</div><div class="lbl">אייפון</div></div>
+    <div><div class="droid" style="background:${bg}">${full(s)}</div><div class="lbl">אנדרואיד</div></div>
+    <div><div class="chrome">${small(kind, bg)}<span>מילון הראיה</span></div><div class="lbl">לשונית</div></div>
+  </div></div>`);
+  for (const el of scr) el.insertAdjacentHTML('beforeend', `<div class="app"><div class="ic">${full(s)}</div>${title.split('. ')[0]}</div>`);
+}
+const today = '../../android/app/src/main/milon-playstore.png';
+for (const el of scr) el.insertAdjacentHTML('beforeend', `<div class="app"><div class="ic"><img src="${today}" alt=""></div>היום</div>`);
 </script>
 </body>
 </html>

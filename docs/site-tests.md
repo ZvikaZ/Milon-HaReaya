@@ -1,6 +1,6 @@
 # The web book's test suite: plan
 
-Status: a plan, revised after review rounds 1 and 2 (17/11/2026). The user does not read it: a reviewer agent approves it.
+Status: a plan, approved by the reviewer agent in round 3 (17/11/2026). The user does not read it: a reviewer agent approves it.
 Already built:
 - the parser's `qa/web_check.py`, with circle reference cases;
 - the code fixes the review found (listed under each layer as "fixed").
@@ -78,7 +78,7 @@ It checks every git-tracked file (`git ls-files`) in this order:
   - each `entries.json` section index is in range.
 - **Budgets** (raw bytes, from today's sizes + 20%): `entries.json`, `heads.json`, the largest shard and the largest snippet file. Each chunk is ≤ webber's `LIMIT` (60,000 bytes) unless it holds a single entry. webber splits only at entry boundaries, so one giant entry may exceed `LIMIT`; such chunks are listed.
 - **Circle references:**
-  - The unlinked count may not grow. `qa/xref_unlinked.txt` holds the ceiling, 1,438 of 17,933 on 17/11. More fails; fewer passes and prints "lower the ceiling to N".
+  - The unlinked count may not grow. `qa/xref_unlinked.txt` holds the ceiling, 1,438 of 17,933 on 17/11. More fails; fewer passes and prints "lower the ceiling in qa/xref_unlinked.txt from OLD to NEW", a one-line edit.
   - The goal is 0 (the user, 17/11). Each unlinked circle is our bug (a missing rule) or an error in the DOCX, which goes to the Rav in a list.
   - Later, when one circle may link to several entries (`data-to` with several ids, all shown in the preview), the check accepts every id.
   - `report.txt` lists every loose link by rule, which stays an eye review;
@@ -212,7 +212,8 @@ Logic that needs rendering only:
 **Devices:**
 - Chromium as a weak Android phone: a 360×640 screen, 4× CPU slowdown, Slow 4G. That approximates a 2017-2018 mid-range phone; the site's build target is Chrome 61 / Safari 12.
 - WebKit as an iPhone: 390×844, touch, without throttling. CPU slowdown and network conditions come through CDP, which is Chromium-only.
-- In WebKit, offline with a service worker is less reliable (on Windows above all). The offline step runs in Chromium; WebKit runs it as allowed-to-fail and reports the result.
+- In WebKit, offline with a service worker is less reliable (on Windows above all). The offline step runs in Chromium; WebKit runs it as allowed-to-fail and reports the result. If it passes in the first real runs, it becomes a hard failure.
+- Every build is checked for book files that must not ship: no `report.txt` (webber's report quotes the book's text and is filtered out by `vite.config.ts`).
 
 Playwright downloads its browsers once, about 300 MB.
 

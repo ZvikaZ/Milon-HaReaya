@@ -1,0 +1,247 @@
+# Next phase: website, Android, iPhone
+
+*Status: design draft, 2026-11-17. Nothing here is implemented yet.*
+
+## 1. Where we are
+
+| Piece | Where | State (checked 2026-11-17) |
+|---|---|---|
+| React site (`frontend/`) | `https://zvikaz.github.io/Milon-HaReaya/` | The shell loads, but all data calls fail. The MongoDB Atlas login returns `410 "Atlas App Services and Device Sync have reached EOL"`. No TOC, pages or search. |
+| Backend | MongoDB Atlas App Services functions (`backend/` is empty) | Dead. The functions were never saved in git. |
+| Old site + Solr | `http://18.159.236.82/milon/` (AWS EC2, Apache 2.4, Solr via CGI) | Alive, with **December 2022 content**. HTTP only: port 443 accepts the connection but the TLS handshake fails. It is a paid instance plus a paid fixed IP. |
+| Android app | Google Play, `com.haramaty.zvika.milon` v2.1 (401) | A WebView that loads the 2022 EC2 site over plain HTTP (`usesCleartextTraffic`). `targetSdk 34`, below Play's current minimum for updates. |
+| iPhone | none | none |
+
+Eras, from git history:
+
+- **2016:** DOCX → HTML pages, wrapped with PhoneGap and published on Play.
+- **2021:** Cordova + an Electron desktop app, with elasticlunr search in the browser. Everything ran offline, but search was slow on old devices.
+- **Dec 2022:** the content moved to the EC2 server (static HTML + Solr), and the app became a thin client of it.
+- **2024:** a React + Mantine SPA on GitHub Pages over MongoDB Atlas. It was never finished: the TODOs say mobile layout, PWA, lighthouse.
+- **2025:** Cordova was tried again and abandoned, then replaced by a native WebView wrapper pointed at the 2022 server.
+- **Sep 2025:** MongoDB EOL. The new site lost its data.
+
+**Lesson:** each era added a runtime dependency, and each of them died or froze. The data changes only when the DOCX changes, so the new design keeps runtime dependencies to a minimum.
+
+## 2. Requirements (the user's, 2026-11-17)
+
+- **The app is both a book and a dictionary.** It is a Jewish text to be *read* continuously, a few pages in a row like a sefer, and also a reference to look things up in.
+- **Fast on old and weak devices.** Don't demand much of the device. Search speed is the known risk.
+- **HTTPS.** No domain purchase unless it is really necessary.
+- **Android:** keep the Play app. **iPhone: a PWA only,** with no App Store.
+- **Offline:** nice to have, not required.
+- **A fresh, light, modern UI.** It does not follow the book's typography, and the current UI/UX is thrown away.
+- **SEO:** not required, but welcome if it comes easily.
+- **A free server search is acceptable** if static search proves too slow.
+
+## 3. Architecture
+
+```
+DOCX ─ parser ─┬─ texer.py  ─▶ print PDF        (unchanged)
+               └─ webber.py ─▶ site/data/...    (new; replaces db_updater.py)
+                                 ├─ chunks/<section>/<letter>.html   pre-rendered entry HTML fragments
+                                 ├─ toc.json                          sections → letters → headwords (ids)
+                                 ├─ heads.json                        headword search index (normalized)
+                                 └─ search/<shard>.json               full-text inverted index, sharded
+frontend (new) ─ vite build ─▶ site/ (app shell)  ─▶ static host (HTTPS)
+android WebView ─▶ the same HTTPS site            iPhone ─▶ PWA (Add to Home Screen)
+```
+
+### 3.1 No backend
+`--web` writes static files instead of uploading. The data has no keys and no secrets, so it cannot expire.
+
+### 3.2 The parser renders the HTML
+A new `webber.py`, a sibling of `texer.py`, turns typed items into **HTML fragments**: one fragment per letter of each section, split further if it gets large.
+
+Why render in Python rather than in the browser:
+- **Weak devices:** the phone inserts ready HTML and never builds the DOM from JSON in JavaScript. This is the cheapest path there is.
+- **SEO almost for free:** the same fragment, wrapped in a page template, is a standalone page that search engines can read.
+- **One home for all type-to-markup knowledge.** It lives in the parser, as it already does for the TeX output.
+
+Markup is semantic, and all behaviour comes from `data-*` attributes, which the app handles through a few page-wide click handlers:
+
+```html
+<article class="entry" id="e-<id>" data-head="אהבה">
+  <h3 class="head">אהבה</h3>
+  <p class="def">… <a class="xref" data-to="<id>">יראה</a> … <sup class="fn" data-fn="12">12</sup></p>
+  <span class="src" data-book="אורות">אורות קכ</span> …
+</article>
+```
+
+Footnote bodies go in the same chunk, in a hidden `<template>`, and they open in a bottom sheet.
+
+### 3.3 Stable entry ids
+Today's keys (`page__page_N`) are positions, so they change with every DOCX edit. Saved entries, history, shared links and tabs all need ids that survive edits.
+
+- **id = section slug + normalized headword,** plus `-2`, `-3` for duplicate headwords.
+- Saved items also store the headword text. If an id disappears after a DOCX edit, the app re-finds the entry by headword search instead of breaking.
+
+### 3.4 Search: fast on weak devices
+Two layers. In the 2021 setup, the whole index was loaded and parsed on every launch, which is the likely cause of the slowness (a guess; nobody remembers). Here no step loads a large file.
+
+1. **Headword index (`heads.json`).**
+   - **Contents:** a sorted array of `[normalized key, display, id]`, including prefix-stripped variants.
+   - **Loading:** on the first focus of the search box, then cached.
+   - **Lookup:** a binary-search prefix match. That is instant on any device and covers most lookups.
+2. **Full-text shards (`search/<shard>.json`).** An inverted index split by the first two letters of each normalized word. A query fetches only the shards for its own words, a few KB to tens of KB each, then intersects and ranks. Results are paged at 20.
+
+**Normalization** happens at build time and again on the query:
+- strip niqqud, cantillation, punctuation and geresh/gershayim;
+- fold final letters (ך→כ etc.);
+- also index each word without one leading prefix letter (ו/ה/ב/ל/מ/ש/כ, and the pairs וה/וב/ול/שב/שה…). The parser's `clean_non_letters` already does the first part.
+
+**Ranking:**
+1. exact headword
+2. headword prefix
+3. headword after removing a prefix letter
+4. hit in the definition text
+5. hit in a source or footnote (the old Solr weighted headword : text : footnotes as 10 : 1 : 0.5)
+
+Exact matches always come first.
+
+**Fallback (only if the test fails):** a Cloudflare Worker with D1 (SQLite FTS5), built from the same normalized data. It is free and HTTPS on `*.workers.dev`. Keep it to one function and one table so it is easy to drop.
+
+Pagefind is a third option to compare in the test. It does on-demand chunk loading and supports Hebrew text, but has no Hebrew prefix handling, so our normalization would be needed anyway.
+
+### 3.5 Frontend tech
+- **Tooling:** Vite, TypeScript, **Preact** (~4 KB), no UI library. Theming through CSS variables, so a settings change costs no re-render.
+- **Budget:** under 100 KB of compressed JS at first load; no web fonts by default (system Hebrew fonts), or one subset font at most.
+- **Long reading:** `content-visibility: auto` with `contain-intrinsic-size` on chunks. Chunks are loaded and dropped around the viewport, and anchored by entry id rather than pixel offset.
+- **Browser support:** a modest baseline, roughly Android 8 WebView (Chrome 60+) and iOS 13+. Avoid features newer than that, or have a fallback for them.
+- **Routing:** hash or path routes `#/e/<id>`, `#/read/<section>/<letter>`, `#/search?q=`. Every sheet and tab change goes through `history.pushState`, so the Android back button and the iOS swipe close the sheet first, then step back through history.
+
+### 3.6 Hosting (HTTPS, no domain)
+| Option | URL | Notes |
+|---|---|---|
+| **GitHub Pages** (exists today) | `zvikaz.github.io/Milon-HaReaya/` | Free HTTPS. **But** Actions builds from the repo, and the repo is public and must not contain full-dictionary content, so the generated data has no clean way in. |
+| **Cloudflare Pages** (recommended) | `milon-hareaya.pages.dev` | Free HTTPS. Uploads straight from the local build (`wrangler pages deploy site/`) with **no git involved**. The site sits at the domain root. The fallback Worker search lives on the same account. A custom domain can be added later if ever wanted. |
+
+The old EC2 site: once the app update has spread, Apache answers `301` to the new site. After a few months, terminate the instance and release the fixed IP. This needs the AWS console.
+
+### 3.7 Android
+Keep the existing native WebView app, with the same package and signing key, so this is a normal Play update.
+- Load the HTTPS URL, and remove `usesCleartextTraffic`.
+- Raise `targetSdk`/`compileSdk` to Play's current requirement, and bump `versionCode`.
+- Route the hardware back button through `webView.canGoBack()/goBack()`, which works with the `pushState` scheme above.
+- Open external links in the browser, and let the page set the toolbar/status-bar colour (light/dark).
+- Later, if offline is wanted: serve the site from the APK assets through `WebViewAssetLoader`, or rely on the service worker.
+
+A TWA is not needed. It would need `assetlinks.json` at the domain root, which Cloudflare Pages would allow, so the option stays open.
+
+### 3.8 iPhone and desktop: PWA
+- Provide a manifest, icons and a theme colour, plus an "Add to Home Screen" hint on iOS Safari.
+- **Service worker:** caches the app shell, plus each chunk as it is read.
+- **Offline (later):** a "download the whole book" switch that shows its size.
+- **iOS limits:** iOS may evict storage from a PWA that goes unused. Treat saved items and history as conveniences, and offer **export/import** as a JSON file or a share link.
+
+## 4. UX design
+
+Sources: a survey of Sefaria, Otzaria, AlHaTorah, TorahApp, the Hebrew Academy terms site, Rav-Milim/Morfix, Pleco, the Wikipedia app, Kindle, Apple Books, YouVersion and Readwise. See section 7.
+
+### 4.1 Principles
+1. **Reading and lookup share one text.** Lookup lands you *inside the book* at the entry, not on an isolated card. Both modes render the same entry markup, so save and share behave the same everywhere.
+2. **The reading place is never lost.** Every lookup from the text opens over it, in a sheet or a new tab, never instead of it.
+3. **Quiet, light screen.** Generous whitespace, no boxes around entries, a bold headword and a hairline between entries. The chrome hides while you read.
+4. **One sheet at a time.** Small screens (360 px) get crowded fast.
+
+### 4.2 Structure (RTL)
+Bottom bar on phones, side rail on desktop. Five destinations, all visible: Wikipedia hid History and its users got confused.
+
+| Tab | Content |
+|---|---|
+| **בית** | "המשך מ-X" (continue reading), recent searches, recent entries, sections of the book (intros, ערכים כלליים, …), "entry at random" |
+| **קריאה** | The continuous reader (4.3) |
+| **חיפוש** | Search (4.4) |
+| **שמורים** | Saved entries, with an optional note on each and later named lists. Sort by headword or by date; filter. Export/import. |
+| **היסטוריה** | Recently viewed entries and searches, grouped by day. Clear. |
+
+### 4.3 Reader (book mode)
+- **Continuous vertical scroll** through the whole book: intros, then sections, then letters, then entries, crossing chunk boundaries with no breaks. Scrolling is the default, because HTML can't be paged reliably; a paged mode is an optional extra.
+- **Sticky thin header, "you are here":** `section › letter › current headword`. Tapping it opens the TOC sheet: sections → letters → headwords, with the current place highlighted and auto-scrolled into view.
+- **Alphabet strip** on the left edge, away from the iOS back-swipe edge in RTL, for a fast jump within the current section. Tap targets of at least 44 px.
+- **Progress:** a thin progress line, and a scroll slider to jump through the section (as in Apple Books).
+- **Immersive:** scrolling down hides the top and bottom bars, scrolling up or tapping the middle shows them.
+- **Position memory:** the last entry id and offset, saved after a pause and on `visibilitychange`. This feeds the "המשך מ-X" card. Each tab remembers its own place.
+- **Reader settings (an "Aa" popover):**
+  - text size (stepper), line spacing, theme (light / sepia / dark / system);
+  - show or hide source chips ("plain reading");
+  - optionally, the print page number in the margin, so people can cite the book. This needs the PDF build to report each entry's page; with the two-volume book it is (volume, page).
+
+### 4.4 Lookup (dictionary mode)
+- **Search box at the top,** with an always-visible search icon in the reader too.
+- **Headword suggestions while typing** from `heads.json`:
+  - exact and prefix matches first, with no Enter needed;
+  - a hit on a variant shows "נמצא תחת: X";
+  - the first suggestion is highlighted, and Enter opens it.
+- **"חפש בכל הטקסט"** (search all the text) as the final row, or after Enter. Results are grouped by entry, with a highlighted snippet and the section shown, paged at 20. A filter chip limits to: headwords / text / footnotes, and to a section.
+- **When the box is empty:** recent searches and recent entries.
+- **Opening a result** goes into the reader at that entry, with a short highlight. A setting can open it in a new tab instead.
+
+### 4.5 Entry interactions
+- **Cross-reference (ע"ע / ○):**
+  - **tap:** a **preview sheet** with the headword and the first lines, plus buttons "פתח כאן" (open here) and "פתח בלשונית חדשה" (open in a new tab);
+  - **long-press:** opens it in a new tab directly. In the Wikipedia app's testing, 10 of 13 people long-pressed a link to open a new tab.
+- **Headwords inside running text:** linked at build time, never at runtime. They open the same preview sheet. Not every word is linked; the rules are decided together with the content.
+- **Footnote marker:** a bottom sheet with the footnote, and a drag handle; swiping down or Back closes it. A footnote that refers to another footnote opens in the same sheet.
+- **Source chip** (e.g. `אורות קכ`): tapping shows the full book name and place (from `books-acronyms`). Many sources in a row are grouped so they don't clutter.
+- **Entry menu (⋯ or long-press the headword):**
+  - save, with an optional note;
+  - share: a link, plus clean text "headword, definition, sources, link";
+  - copy;
+  - open in a new tab.
+
+### 4.6 Tabs
+- Each tab is a place in the book (reader + position) or a search. Tab switcher cards show the headword, the first line and the section.
+- "Close all"; at most about 5 tabs on phones, and on overflow the least recently used one closes.
+- Tabs persist on the device. Search can be a tab of its own.
+
+### 4.7 Look
+- System Hebrew font stack, comfortable size (~18 px base), line height ~1.7, and a line length capped on wide screens.
+- Neutral light background, one accent colour, real dark and sepia themes.
+- The headword is bold and slightly larger. Sources are in a muted smaller style; footnote markers are small and accented.
+- Sticky, translucent bars; rounded bottom sheets; nothing that imitates the printed page.
+- Icons from one light set (e.g. Tabler), inlined as SVG, mirrored for RTL where they show direction.
+
+## 5. Risks and checks
+- **Search speed on a weak device: this decides the search design.** Before any UI work, run a test (6.1) and measure with Chrome DevTools at 6× CPU slowdown plus Slow 4G, and on whatever old phone is at hand.
+- **Long continuous reading on old devices:** YouVersion users report freezes. Load and drop chunks, and test the full book, not a sample.
+- **`content-visibility` support** on old WebViews: if it's missing, fall back to plain rendering of the chunks near the screen.
+- **iOS storage eviction:** export/import, and a silent re-cache.
+- **Content parity:** the web types the print has and the web doesn't (`WEB_TYPE` in `db_updater.py`) must map cleanly. Check them against `dict_check.docx`.
+
+## 6. Phases
+1. **Search test (throwaway, under `parser/lab/`):**
+   - from `dict_100.pkl`, build `heads.json` and the shards;
+   - measure the sizes and the number of headwords and distinct words;
+   - a bare HTML page times queries at 6× slowdown; compare with Pagefind.
+   - Decide static or Worker.
+2. **`webber.py`:** chunks, TOC, ids and search files, plus checks (every entry, footnote and cross-reference resolves; compare with `dict_check.docx`).
+3. **Frontend skeleton:** the shell, reader with chunk loading, TOC and position memory. Test the full book on a weak profile.
+4. **Lookup:** suggestions, full-text search, preview and footnote sheets.
+5. **Tabs, saved, history, settings, share,** PWA and offline caching.
+6. **Deploy** to Cloudflare Pages, then the Android update (URL, SDK, back button) and a Play release.
+7. **Retire EC2:** redirect, then shut it down.
+
+## 7. Research notes (summaries from the 2026-11-17 survey)
+- **An existing copy online:** the Yeshiva.org.il wiki (Vikisheva) has a `מילון הראי"ה:` namespace, e.g. `https://www.yeshiva.org.il/wiki/index.php/מילון_הראי%22ה:מלך`, with bracketed sources, ע"ע links and redirects (יונק → יניקה). Its origin hasn't been checked.
+- **Sefaria:** an "A/א" font popover; tapping text opens a bottom resources panel. Hebrew search goes to Dicta for morphology, and it sometimes returns odd top hits, so keep exact matches first.
+- **Otzaria:** text and commentary side by side (desktop). TorahApp: multiple tabs for sefarim. AlHaTorah: select a word for a menu.
+- **Hebrew Academy terms:** a dropdown while typing, plus a separate browse-dictionaries page.
+- **Wikipedia app:**
+  - link previews keep your place;
+  - long-press opens a new tab;
+  - tabs remember scroll;
+  - moving History under Search confused users.
+- **Pleco:** one-tap save from any entry, tap-a-word lookup in a reader, offline-first.
+- **Kindle and Apple Books:** continuous scroll as an option; a centre tap shows the controls; a progress slider.
+- **YouVersion:** reader settings; footnotes in a sheet return you to the text. Users asked for cross-references that open directly, and for markers on noted verses.
+- **Performance:**
+  - `content-visibility: auto` rendered about 7× faster in web.dev's demo;
+  - service workers work in Android WebView from API 24;
+  - an installed iOS PWA has storage separate from Safari and can lose it after long non-use.
+
+## 8. Open questions
+1. **Hosting:** Cloudflare Pages (no git, root URL) or GitHub Pages (needs a way to get the generated data in without committing it to this public repo)?
+2. **Print page numbers in the reader:** wanted? (They depend on the PDF build and the two-volume split.)
+3. **The Vikisheva copy:** is it yours or the Rav's? Should anything link to it or replace it?
+4. **The intros and approbations** are part of the continuous book: confirm their order and whether they show in the TOC.

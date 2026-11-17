@@ -23,6 +23,50 @@
   - `4a3f677`: the + for a new tab on phones (#26 ✅);
   - `6468095`: the letter rail.
 
+## Handoff notes (for the next session: details not written anywhere else)
+
+**The uncommitted `parser/src/webber.py`** holds three changes:
+1. **The punctuation fix** in `render_entry`: a source holding no letter or digit becomes text. It's done; left: rebuild and a check that no `.src` holds only marks.
+2. **A cut in `split_page`** before a real headword that opens a line. It's **active but unchecked**, and it changes the number of entries and their ids: about 700 blocks. Before committing:
+   - compare `report.txt` with the old numbers: 6439 entries; 16495 links / 1438 unlinked of the circle references;
+   - check that saved ids still exist, or accept that they move.
+3. **The נספחות parts:** `CONTENTS`, `pnorm`, `text_of`, `lines_of`, `contents_titles(events)`, `split_parts(events, pending)` are written but **not wired**. Left:
+   - call them in pass1;
+   - give `part_heading` a case in `header_html`;
+   - record each part's chunk in pass2/flush;
+   - add `toc.json` `sections[].parts`;
+   - show the parts in `TocList` (sheets.tsx);
+   - the two letters as "מכתב א/ב";
+   - "שמות הערכים" (#38) beside the text, in the same way.
+
+Rebuild: `uv run src/main.py --web --load dict_100.pkl` from `parser/`, then `uv run python qa/web_check.py`.
+
+**#53, a footnote link, the design:**
+- route `{ name: 'entry', id, note?: string }` from `#/e/<id>?n=<number shown>`; ids are URI-encoded, so a `?` in the hash is always ours;
+- a Reader method opens the note: the `sup.fn` (else `sup.fnr`) whose text is the number, inside `article#id`, then `ev.note`. Call it after `e.open()` in ReaderView's route effect, also when the place is already there;
+- the note's SheetState gains `entry` (`fn.closest('article.e').id`), and the Note card a "copy link" button like EntryMenu's;
+- tests: route parse, the reader opening the note, the button's text;
+- front-matter notes work the same way.
+
+**#34, left:** an e2e test with a real mouse (`e2e/reader.full.spec.ts`, wide-full only):
+- hover a `.reader a.x[data-to]` → `.sheethost.peek .sheet-ref` within ~1 s;
+- move in steps into the card → it stays;
+- move away → it's gone;
+- a click → an ordinary card (`.scrim`);
+- phone-full: no card on hover.
+
+The card stands beside the column, up to ~600 px from the mark: if the e2e shows it closing on the way, raise `CLOSE_MS` in `site/src/peek.ts`.
+
+**Commands:**
+- Redeploy the preview (PowerShell tool; may ask permission):
+  1. `npm --prefix site run build`
+  2. `firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c --expires 30d --non-interactive`
+- e2e against it: `MILON_URL=<link> npm --prefix site run e2e`.
+- Everything: `uv run --directory parser python qa/check_web.py`.
+- Unit tests: `npm --prefix site test -- --run`.
+
+**Checking this file against your messages:** `uv run --directory parser python lab/scripts/user_msgs.py <copy of the session .jsonl>` prints every message you typed. Copy the transcript into the scratchpad first.
+
 ## Standing rules (yours)
 
 - Every fix gets tests: a test that fails without the fix.

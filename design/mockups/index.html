@@ -12,15 +12,15 @@
 :root { --board:#dcdfe3; --board-ink:#2a2d33; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--board); color:var(--board-ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; }
-.board-head { max-width:1180px; margin:0 auto; padding:32px 16px 8px; direction:ltr; text-align:left; }
+.board-head { max-width:1180px; margin:0 auto; padding:32px 16px 8px; }
 .board-head h1 { font-size:22px; margin:0 0 6px; font-weight:600; }
 .board-head p { margin:0; font-size:14px; line-height:1.5; max-width:70ch; }
 .dir { max-width:1180px; margin:0 auto; padding:28px 16px 40px; }
-.dir-head { direction:ltr; text-align:left; margin-bottom:18px; }
+.dir-head { margin-bottom:18px; }
 .dir-head h2 { font-size:19px; margin:0 0 4px; font-weight:600; }
 .dir-head p { margin:0; font-size:14px; line-height:1.5; max-width:78ch; }
 .phones { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
-.cap { direction:ltr; text-align:center; font-size:13px; margin-top:10px; color:#4a4f57; }
+.cap { text-align:center; font-size:13px; margin-top:10px; color:#4a4f57; }
 .phone { width:360px; height:740px; border-radius:34px; overflow:hidden; position:relative;
   box-shadow:0 0 0 9px #1d1f23, 0 18px 40px rgba(20,22,28,.28); }
 .screen { position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; }
@@ -281,25 +281,25 @@ mark { background:none; }
 </head>
 <body>
 <header class="board-head">
-  <h1>Milon HaRe'aya: three visual directions</h1>
-  <p>Static mockups with real entries from the book. Each direction shows the same three phone screens (continuous reading, search as you type, a cross-reference opened over the text) and one desktop screen. They differ in palette, type, layout and how the screen chrome behaves. Pick one, or mix specific parts.</p>
+  <h1>מילון הראיה: שלושה כיווני עיצוב</h1>
+  <p>הדמיות עם ערכים אמיתיים מהספר. בכל כיוון אותם שלושה מסכי טלפון (קריאה רציפה, חיפוש תוך כדי הקלדה, הפניה שנפתחת מעל הטקסט) ומסך מחשב אחד. הכיוונים נבדלים בצבעים, בגופנים, בפריסה ובהתנהגות המסך. בחרו אחד, או שלבו חלקים מכמה.</p>
 </header>
 
 <section class="dir a">
-  <div class="dir-head"><h2>A. Jerusalem tile</h2>
-  <p>Cobalt and turquoise on cool glaze white, from the ceramic street signs of Jerusalem. Letters are framed tiles, in the text and in the side index. Frank Ruhl Libre for the text. Sources are small chips. A classic app layout: bottom tab bar always visible.</p></div>
+  <div class="dir-head"><h2>א. אריח ירושלמי</h2>
+  <p>כחול קובלט וטורקיז על לבן מזוגג וקריר, בהשראת שלטי הרחוב הקרמיים של ירושלים. האותיות הן אריחים ממוסגרים, בטקסט ובאינדקס הצדדי. הטקסט בגופן פרנק רוהל. מראי המקומות בתגיות קטנות. פריסת אפליקציה קלאסית: סרגל לשוניות תחתון גלוי תמיד.</p></div>
   <div class="phones"></div>
 </section>
 
 <section class="dir b">
-  <div class="dir-head"><h2>B. Dawn (Orot)</h2>
-  <p>Light as the theme of Orot: airy cool white, night-indigo ink, one gold accent. Headwords in Bellefair, text in David Libre, large and open. Reading is immersive: the chrome disappears, and a dawn-coloured horizon line at the bottom shows where you are in the book. The search box sits at the bottom, within thumb reach.</p></div>
+  <div class="dir-head"><h2>ב. שחר (אורות)</h2>
+  <p>האור כנושא של "אורות": לבן אוורירי וקריר, דיו בכחול־לילה, הדגשה אחת בזהב. הערכים בגופן בלפייר, הטקסט בדוד, גדול ומרווח. הקריאה שקועה: הסרגלים נעלמים, וקו אופק בצבעי שחר בתחתית מראה היכן אתם בספר. תיבת החיפוש בתחתית המסך, בהישג האגודל.</p></div>
   <div class="phones"></div>
 </section>
 
 <section class="dir c">
-  <div class="dir-head"><h2>C. Study sheet</h2>
-  <p>A beit-midrash study sheet: headwords hang in a right margin like glosses (repeated headwords fade), sources in Rashi script, oxblood like a sefer's binding on sage paper. Open tabs are visible as a tab strip under the header. Denser, for long study sessions.</p></div>
+  <div class="dir-head"><h2>ג. דף לימוד</h2>
+  <p>דף לימוד של בית מדרש: הערכים תלויים בשוליים הימניים כמו הגהות (ערך שחוזר מופיע דהוי), מראי המקומות בכתב רש"י, אדום־בורדו כמו כריכת ספר על נייר בגוון מרווה. הלשוניות הפתוחות גלויות כפס מתחת לכותרת. צפוף יותר, ללימוד ממושך.</p></div>
   <div class="phones"></div>
 </section>
 
@@ -363,12 +363,12 @@ function phones(dir) {
     ? `<div class="horizon"><span>אב</span><div class="line"><i></i></div><span>ת</span></div>`
     : `<div class="prog"><i></i></div>${tabbar('read')}`;
   const sbox = `<div class="sbox">${I.search}<span class="q">אהב</span>${I.x}</div>`;
-  const p1 = `<div><div class="phone"><div class="screen">${bar('אב')}${tabs}<main class="read">${READ1}</main>${dir==='b'?'':alpha('א')}${bottomRead}</div></div><div class="cap">Reading</div></div>`;
+  const p1 = `<div><div class="phone"><div class="screen">${bar('אב')}${tabs}<main class="read">${READ1}</main>${dir==='b'?'':alpha('א')}${bottomRead}</div></div><div class="cap">קריאה</div></div>`;
   const p2 = dir==='b'
-    ? `<div><div class="phone"><div class="screen"><main class="results">${SUGG}</main>${sbox}${tabbar('search')}</div></div><div class="cap">Search as you type (box at the bottom)</div></div>`
-    : `<div><div class="phone"><div class="screen">${dir==='c'?`<header class="bar"><div class="where"><span class="w-hw">חיפוש</span></div><div class="acts">${tabsBtn(3)}</div></header><div class="tabs"><span>אב</span><span>אמונה</span><span class="on">חיפוש: אהב</span></div>`:''}${sbox}<main class="results">${SUGG}</main>${tabbar('search')}</div></div><div class="cap">Search as you type</div></div>`;
+    ? `<div><div class="phone"><div class="screen"><main class="results">${SUGG}</main>${sbox}${tabbar('search')}</div></div><div class="cap">חיפוש תוך כדי הקלדה (התיבה בתחתית)</div></div>`
+    : `<div><div class="phone"><div class="screen">${dir==='c'?`<header class="bar"><div class="where"><span class="w-hw">חיפוש</span></div><div class="acts">${tabsBtn(3)}</div></header><div class="tabs"><span>אב</span><span>אמונה</span><span class="on">חיפוש: אהב</span></div>`:''}${sbox}<main class="results">${SUGG}</main>${tabbar('search')}</div></div><div class="cap">חיפוש תוך כדי הקלדה</div></div>`;
   const p3 = `<div><div class="phone"><div class="screen">${bar('אהבה')}${tabs}<main class="read">${READ2}</main>${dir==='b'?`<div class="horizon"><span>אהבה</span><div class="line"><i></i></div><span>ת</span></div>`:`<div class="prog"><i></i></div>${tabbar('read')}`}
-    <div class="scrim"></div><div class="sheet">${SHEET}</div></div></div><div class="cap">Tap on a cross-reference: preview over the text</div></div>`;
+    <div class="scrim"></div><div class="sheet">${SHEET}</div></div></div><div class="cap">הקשה על הפניה: תצוגה מקדימה מעל הטקסט</div></div>`;
   return p1 + p2 + p3;
 }
 const TOCSECS = ['הקדשה','הסכמות','אקדמות מילין','הקדמות','ראשי תיבות'];
@@ -414,7 +414,7 @@ document.querySelectorAll('.dir').forEach(s => {
   s.querySelector('.phones').innerHTML = phones(d);
   const desks = document.createElement('div');
   desks.className = 'desks';
-  desks.innerHTML = `<div>${desktop(d)}<div class="cap">Desktop: ${d==='a' ? 'contents on the right, the text, a preview panel on the left' : d==='b' ? 'one centred column, letter rail, the preview as a floating card' : 'three panes: contents, the study sheet, connections and footnotes'}</div></div>`;
+  desks.innerHTML = `<div>${desktop(d)}<div class="cap">מחשב: ${d==='a' ? 'תוכן העניינים מימין, הטקסט, ולוח תצוגה מקדימה משמאל' : d==='b' ? 'טור אחד במרכז, פס אותיות, והתצוגה המקדימה ככרטיס צף' : 'שלושה לוחות: תוכן העניינים, דף הלימוד, הפניות והערות'}</div></div>`;
   s.appendChild(desks);
 });
 </script>

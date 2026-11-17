@@ -13,6 +13,8 @@ const P: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   back: 'M9 6l6 6-6 6',
   minus: 'M5 12h14',
+  toc: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5',
+  chev: 'M6 9.5l6 6 6-6',
 };
 
 export function Icon({ n, size = 22 }: { n: keyof typeof P | string; size?: number }) {

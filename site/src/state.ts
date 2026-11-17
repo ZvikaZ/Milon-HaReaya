@@ -15,7 +15,7 @@ function applySettings(s: Settings) {
   d.dataset.theme = s.theme === 'sepia' ? 'sepia' : dark ? 'dark' : 'light';
   d.dataset.sources = s.sources ? 'on' : 'off';
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.setAttribute('content', getComputedStyle(d).getPropertyValue('--paper').trim() || '#F5F7FB');
+  if (meta) meta.setAttribute('content', getComputedStyle(d).getPropertyValue('--paper').trim() || '#FAFBFC');
 }
 applySettings(settings.get());
 settings.sub(applySettings);
@@ -95,14 +95,13 @@ export function closeTab(key: string) {
 }
 export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entryHash(id), hw || 'קריאה');
 
-// ---- sheets (one at a time) and the immersive reading mode ----
+// ---- sheets (one at a time) ----
 export type SheetState =
   | { kind: 'ref'; id: string; anchor?: DOMRect }
   | { kind: 'note'; html: string; num: string; anchor?: DOMRect }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
 export const sheet = store<SheetState | null>(null);
-export const immersive = store(false);
 
 // Back (the Android button, a swipe) closes the sheet before it leaves the page.
 let sheetPushed = false;

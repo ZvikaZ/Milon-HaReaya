@@ -7,8 +7,8 @@ import { Icon } from './icons';
 import { loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
 
 // Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
-// address (#/search?q=...), and two boxes write it: on phones the page's own box, at the bottom within the thumb's
-// reach (direction B); on wide screens the box in the header (the page's box is hidden there).
+// address (#/search?q=...), and two boxes write it: on phones the page's own box, at the top of the screen
+// (direction A; B had it at the bottom); on wide screens the box in the header (the page's box is hidden there).
 
 export const wide = () => window.matchMedia('(min-width: 960px)').matches;
 
@@ -75,23 +75,6 @@ export function SearchView({ q }: { q: string }) {
     timer.current = window.setTimeout(() => run(q), found ? 120 : 0);
   }, [q, ready]);
 
-  // the phone's keyboard: keep the box above it (iOS leaves fixed elements under the keyboard)
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const fit = () => {
-      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      document.documentElement.style.setProperty('--kb', kb > 80 ? kb + 'px' : '0px');
-    };
-    vv.addEventListener('resize', fit);
-    vv.addEventListener('scroll', fit);
-    return () => {
-      vv.removeEventListener('resize', fit);
-      vv.removeEventListener('scroll', fit);
-      document.documentElement.style.setProperty('--kb', '0px');
-    };
-  }, []);
-
   async function run(v: string) {
     const g = ++gen.current;
     const t = v.trim();
@@ -124,6 +107,16 @@ export function SearchView({ q }: { q: string }) {
   });
   return (
     <div class="page search">
+      <form class="sbox" role="search" onSubmit={(e) => e.preventDefault()}>
+        <Icon n="search" />
+        <input ref={input} type="search" enterKeyHint="search" value={q} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
+          autoComplete="off" autoCorrect="off" spellcheck={false}
+          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)}
+          onFocus={() => { document.documentElement.dataset.typing = '1'; }}
+          onBlur={() => { delete document.documentElement.dataset.typing; }} />
+        {busy && <span class="spin" aria-hidden="true" />}
+        {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
+      </form>
       <div class="results">
         {!t && (
           recent.length ? (
@@ -157,16 +150,6 @@ export function SearchView({ q }: { q: string }) {
         )}
         {empty && <p class="empty">לא נמצא דבר עבור "{t}". נסו מילה קצרה יותר, צורה אחרת של המילה או כתיב אחר.</p>}
       </div>
-      <form class="sbox" role="search" onSubmit={(e) => e.preventDefault()}>
-        <Icon n="search" />
-        <input ref={input} type="search" enterKeyHint="search" value={q} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
-          autoComplete="off" autoCorrect="off" spellcheck={false}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)}
-          onFocus={() => { document.documentElement.dataset.typing = '1'; }}
-          onBlur={() => { delete document.documentElement.dataset.typing; }} />
-        {busy && <span class="spin" aria-hidden="true" />}
-        {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
-      </form>
     </div>
   );
 }

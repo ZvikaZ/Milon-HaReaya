@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash, go, isReader, quietHash, route, type Route } from './route';
-import { byNum, chunks, entryIndex, entryRow, loadIndex, loadToc, sections } from './data';
+import { byNum, entryIndex, entryRow, loadIndex, loadToc, sections, startChunk } from './data';
 import { Reader } from './reader';
 import {
-  activeTab, addVisit, closeTab, immersive, openEntryInNewTab, openSheet, openTab, place, sheet, switchTab, tabs,
-  updateTab, type Place,
+  activeTab, addVisit, closeTab, openEntryInNewTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
 } from './state';
 import { Icon, TabsIcon } from './icons';
-import { SheetHost, letterStarts } from './sheets';
+import { SheetHost, TocList, letterStarts } from './sheets';
 import { Home, SavedView, HistoryView } from './views';
 import { HeaderSearch, SearchView } from './searchview';
 
+// Direction A, "Jerusalem ceramic" (design/mockups/index.html): a classic app frame, the bars always in sight.
 export function App() {
   const r = useStore(route);
-  const imm = useStore(immersive);
   const reading = isReader(r);
-  useEffect(() => { if (!reading) immersive.set(false); }, [reading]);
   return (
-    <div class={'app' + (imm && reading ? ' imm' : '') + (reading ? ' reading' : '')}>
+    <div class={'app' + (reading ? ' reading' : '')}>
       <Header r={r} />
       <TabStrip />
+      {reading && <TocSide />}
       <main class="main">
         {reading ? <ReaderView r={r} /> :
           r.name === 'search' ? <SearchView q={r.q} /> :
@@ -28,7 +27,7 @@ export function App() {
           r.name === 'history' ? <HistoryView /> : <Home />}
       </main>
       {reading && <LetterRail />}
-      {reading && <Horizon />}
+      {reading && <Progress />}
       <TabBar r={r} />
       <SheetHost />
     </div>
@@ -41,13 +40,14 @@ function Header({ r }: { r: Route }) {
   const reading = isReader(r);
   return (
     <header class="top">
-      <a class="brand" href="#/">מילון הראיה</a>
+      <a class="brand" href="#/"><span class="tile" aria-hidden="true">מ</span>מילון הראיה</a>
       {reading && p ? (
         <button class="where" onClick={() => openSheet({ kind: 'toc' })} aria-label="תוכן">
-          {p.sec}{p.letter ? <><em>/</em>{p.letter}</> : null}
+          <span class="w-sec">{p.sec}</span>{p.hw ? <span class="w-hw">{p.hw}</span> : p.letter ? <span class="w-hw">{p.letter}</span> : null}
         </button>
       ) : <span class="where-title">{titleOf(r)}</span>}
       <nav class="topnav">
+        <a href="#/" class={r.name === 'home' ? 'on' : ''}>תוכן</a>
         <a href="#/read" class={reading ? 'on' : ''}>קריאה</a>
         <a href="#/saved" class={r.name === 'saved' ? 'on' : ''}>שמורים</a>
         <a href="#/history" class={r.name === 'history' ? 'on' : ''}>היסטוריה</a>
@@ -84,7 +84,7 @@ const titleOf = (r: Route) =>
 
 function TabBar({ r }: { r: Route }) {
   const items: [string, string, string, boolean][] = [
-    ['#/', 'home', 'בית', r.name === 'home'],
+    ['#/', 'toc', 'תוכן', r.name === 'home'],
     ['#/read', 'read', 'קריאה', isReader(r)],
     ['#/search', 'search', 'חיפוש', r.name === 'search'],
     ['#/saved', 'saved', 'שמורים', r.name === 'saved'],
@@ -99,18 +99,23 @@ function TabBar({ r }: { r: Route }) {
   );
 }
 
-function Horizon() {
+// how far into the book the place is: a thin line above the tab bar
+function Progress() {
   const p = useStore(place);
   const frac = p ? Math.min(1, Math.max(0, p.frac)) : 0;
-  return (
-    <div class="horizon" aria-hidden="true">
-      <span class="h-now">{p ? p.hw || p.sec : ''}</span>
-      <div class="line"><i style={{ right: (frac * 100).toFixed(2) + '%' }} /></div>
-    </div>
-  );
+  return <div class="prog" aria-hidden="true"><i style={{ width: (frac * 100).toFixed(2) + '%' }} /></div>;
 }
 
-// wide screens: the current section's letters beside the text
+// wide screens: the table of contents beside the text, the place marked
+function TocSide() {
+  const p = useStore(place);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { loadToc().then(() => setReady(true)); }, []);
+  if (!ready) return <aside class="tocside" />;
+  return <aside class="tocside" aria-label="תוכן"><TocList cur={p ? byNum.get(p.n) : undefined} /></aside>;
+}
+
+// phones: the current section's letters at the edge of the text
 function LetterRail() {
   const p = useStore(place);
   const [, setReady] = useState(0);
@@ -151,13 +156,16 @@ function ReaderView({ r }: { r: Route }) {
       },
       note(html, num, el) { openSheet({ kind: 'note', html, num, anchor: el.getBoundingClientRect() }); },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
-      tap() { if (!sheet.get()) immersive.set(!immersive.get()); },
-      scrollDir(down) { immersive.set(down); },
+      // B hid the bars while reading; A keeps them in sight (a tap and the scrolling direction are not used now)
+      tap() {},
+      scrollDir() {},
     });
     return () => { eng.current!.destroy(); eng.current = null; };
   }, []);
 
-  const key = r.name === 'entry' ? 'e:' + r.id : r.name === 'chunk' ? 'c:' + r.n : 'read';
+  // every navigation opens, also to where the reader already is: a section chosen again in the contents after
+  // some scrolling goes back to its start (the user, 17/11/2026; until then the reader stayed put, as the address
+  // named the same place). Each route.set is a navigation (hashchange, go, navigate), a new object each time.
   useEffect(() => {
     let live = true;
     (async () => {
@@ -172,17 +180,18 @@ function ReaderView({ r }: { r: Route }) {
         if (row) {
           addVisit({ id: row[0], hw: row[1], sec: sections[row[3]] ? sections[row[3]].short : '' });
           await e.open(row[2], row[0], 0, true);
-        } else await e.open(chunks[0].n);
+        } else await e.open(startChunk().n);
       } else if (r.name === 'chunk') {
         await e.open(r.n);
       } else {
+        // nothing read yet: the dictionary's start, after the book's opening pages (they are in the contents)
         const p = place.get();
-        await e.open(p ? p.n : chunks[0].n, p ? p.id : undefined);
+        await e.open(p ? p.n : startChunk().n, p ? p.id : undefined);
       }
     })();
     loadIndex();
     return () => { live = false; };
-  }, [key]);
+  }, [r]);
 
   return <div class="reader" ref={box} />;
 }

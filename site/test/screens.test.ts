@@ -15,6 +15,7 @@ const ctl = vi.hoisted(() => ({
   calls: [] as string[],
   results: new Map<string, { hits: { id: string }[]; total: number }>(),
   gate: null as Map<string, () => void> | null,
+  opened: [] as number[],
 }));
 vi.mock('../src/search', async (importOriginal) => {
   const m = await importOriginal<typeof import('../src/search')>();
@@ -29,9 +30,9 @@ vi.mock('../src/search', async (importOriginal) => {
     },
   };
 });
-// the reader needs layout; here it only has to exist
+// the reader needs layout; here it only has to exist, and say which chunk it was asked to open
 vi.mock('../src/reader', () => ({
-  Reader: class { open() { return Promise.resolve(); } destroy() {} },
+  Reader: class { open(n: number) { ctl.opened.push(n); return Promise.resolve(); } destroy() {} },
 }));
 
 // the screen's width: (min-width: 960px) matches when `wide`
@@ -107,6 +108,7 @@ beforeEach(() => {
   ctl.calls = [];
   ctl.results.clear();
   ctl.gate = null;
+  ctl.opened = [];
   vi.stubGlobal('matchMedia', (q: string) => ({
     media: q,
     get matches() { return /min-width:\s*960px/.test(q) ? media.wide : false; },
@@ -386,16 +388,87 @@ describe('sheets', () => {
   });
 });
 
+/** The spec book with its first section made the book's opening (the spec book has no front matter). */
+async function withFront() {
+  const D = await import('../src/data');
+  await D.loadToc();
+  D.sections[0].kind = 'front';
+  return D;
+}
+const tocRows = () => $$('.page.home .toclist > .tl-row');
+const rowButton = (r: HTMLElement) => r.querySelector('.tl-sec') as HTMLElement;
+
 describe('home, saved, history', () => {
-  it('home, first visit: start reading, and the book\'s sections', async () => {
+  it('home, first visit: start reading, and the table of contents', async () => {
     const m = await app('#/');
     expect(text('.continue')).toContain('התחל לקרוא');
     expect(text('.page.home')).not.toContain('חיפושים אחרונים');
     expect(text('.page.home')).not.toContain('ערכים אחרונים');
     expect(text('.page.home')).not.toContain('לשוניות פתוחות');
-    await until(() => $$('.secs li').length, 'the sections');
-    expect($$('.secs li').length).toBe(m.D.sections.length);
-    expect($('.secs li a')!.getAttribute('href')).toBe('#/c/' + m.D.sections[0].chunks[0].n);
+    await until(() => tocRows().length, 'the contents');
+    expect(text('.contents h2')).toBe('תוכן הספר');
+    const secs = m.D.sections;
+    expect(tocRows().map((r) => rowButton(r).textContent!.trim())).toEqual(secs.map((s) => s.title));
+    expect(text('.continue .c-hw')).toBe(secs[0].title);
+
+    // a section with letters opens to its letters, as tiles; a letter opens its chunk
+    const lettered = tocRows()[0];
+    expect(lettered.querySelector('.tl-letters')).toBeNull();
+    click(rowButton(lettered));
+    await until(() => lettered.querySelector('.tl-letters'), 'the letters');
+    expect(rowButton(lettered).getAttribute('aria-expanded')).toBe('true');
+    const tiles = Array.from(lettered.querySelectorAll('.tl-letters .tile')) as HTMLElement[];
+    const starts = (await import('../src/sheets')).letterStarts(secs[0]);
+    expect(tiles.map((t) => t.textContent)).toEqual(starts.map(([l]) => l));
+    click(tiles[1]);
+    expect(location.hash).toBe('#/c/' + starts[1][1]);
+  });
+
+  it('home: a section without letters opens at once', async () => {
+    const m = await app('#/');
+    await until(() => tocRows().length, 'the contents');
+    const { letterStarts } = await import('../src/sheets');
+    const plain = m.D.sections.findIndex((s) => letterStarts(s).length < 2);
+    expect(plain).toBeGreaterThanOrEqual(0);
+    expect(rowButton(tocRows()[plain]).hasAttribute('aria-expanded')).toBe(false);
+    click(rowButton(tocRows()[plain]));
+    expect(location.hash).toBe('#/c/' + m.D.sections[plain].chunks[0].n);
+  });
+
+  it('home: the book\'s opening is one row, "הקדמות", that opens to its parts; reading starts after it', async () => {
+    const D = await withFront();
+    await app('#/');
+    await until(() => tocRows().length, 'the contents');
+    expect(tocRows().length).toBe(D.sections.length);    // the one front section became the one "הקדמות" row
+    expect(rowButton(tocRows()[0]).textContent!.trim()).toBe('הקדמות');
+    expect(text('.continue .c-hw')).toBe(D.sections[1].title);
+    click(rowButton(tocRows()[0]));
+    await until(() => $('.tl-parts button'), 'the parts');
+    expect($$('.tl-parts button').map((b) => b.textContent)).toEqual([D.sections[0].title]);
+    click($('.tl-parts button')!);
+    expect(location.hash).toBe('#/c/' + D.sections[0].chunks[0].n);
+  });
+
+  it('a section chosen again goes back to its start, after scrolling and without (the user, 17/11)', async () => {
+    const m = await app('#/c/2');
+    await until(() => ctl.opened.length, 'the first open');
+    await tick(50);                       // app() set the address just before the app loaded: its hashchange may come
+    const k = ctl.opened.length;
+    history.replaceState(history.state, '', m.R.entryHash('x/1'));   // the reader's quietHash, after scrolling
+    m.S.navigate('#/c/2');
+    await until(() => ctl.opened.length === k + 1, 'opened again after scrolling');
+    expect(ctl.opened[k]).toBe(2);
+    m.R.go('#/c/2');                                                  // the very same address
+    await until(() => ctl.opened.length === k + 2, 'opened again at the same address');
+    expect(ctl.opened[k + 1]).toBe(2);
+  });
+
+  it('reading with no place starts at the dictionary, not the book\'s opening', async () => {
+    const D = await withFront();
+    await app('#/read');
+    await until(() => ctl.opened.length, 'the reader opened');
+    expect(ctl.opened[0]).toBe(D.sections[1].chunks[0].n);
+    expect(D.startChunk()).toBe(D.sections[1].chunks[0]);
   });
 
   it('home, later: the place, recent searches and entries, the open tabs', async () => {
@@ -495,7 +568,7 @@ describe('the tab strip', () => {
 // keep `net` in use: the screens fetch only the spec book's data
 it('the screens read only /data/ of the spec book', async () => {
   const m = await app('#/');
-  await until(() => $$('.secs li').length, 'the sections');
+  await until(() => tocRows().length, 'the contents');
   expect(net.log.length).toBeGreaterThan(0);
   expect(net.log.every((u) => /\/data\//.test(u))).toBe(true);
   void m;

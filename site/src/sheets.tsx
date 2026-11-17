@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash } from './route';
-import { byNum, chunks, entryArticle, loadIndex, loadToc, sections, entryRow, type Section } from './data';
+import {
+  byNum, chunks, entryArticle, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo, type Section,
+} from './data';
 import {
   activeTab, closeSheet, closeTab, isSaved, navigate, openEntryInNewTab, openTab, place, saved, settings, sheet,
   SIZES, SPACINGS, switchTab, tabs, toggleSaved, type SheetState,
@@ -139,38 +141,70 @@ function EntryMenu({ id, hw, sec }: { id: string; hw: string | null; sec: string
 function Toc() {
   const p = useStore(place);
   const [ready, setReady] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { loadToc().then(() => loadIndex()).then(() => setReady(true)); }, []);
-  const cur = p ? byNum.get(p.n) : undefined;
-  const curSec = cur ? cur.sec : -1;
-  const shown = open === null ? curSec : open;
-  const curRef = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (curRef.current) curRef.current.scrollIntoView({ block: 'center' }); }, [ready]);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => { loadToc().then(() => setReady(true)); }, []);
+  useEffect(() => {
+    const row = body.current && body.current.querySelector('.tl-row.cur');
+    if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+  }, [ready]);
   if (!ready) return <div class="sheet-body"><p class="muted">טוען…</p></div>;
   return (
-    <div class="sheet-body toc">
+    <div class="sheet-body toc" ref={body}>
       <h2 class="sh-hw">תוכן</h2>
-      <ul>
-        {sections.map((s) => (
-          <li key={s.sec} ref={s.sec === curSec ? curRef : undefined} class={s.sec === curSec ? 'cur' : ''}>
-            <button class="toc-sec" onClick={() => (s.chunks.length > 1 && hasLetters(s) ? setOpen(shown === s.sec ? -1 : s.sec) : navigate('#/c/' + s.chunks[0].n))}>
-              {s.title}
-            </button>
-            {shown === s.sec && hasLetters(s) && (
-              <div class="toc-letters">
-                {letterStarts(s).map(([l, n]) => (
-                  <button key={l} class={cur && cur.letter === l && s.sec === curSec ? 'cur' : ''} onClick={() => navigate('#/c/' + n)}>{l}</button>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      <TocList cur={p ? byNum.get(p.n) : undefined} />
     </div>
   );
 }
 
-const hasLetters = (s: Section) => s.chunks.some((c) => c.letter);
+// The table of contents (the home screen, the contents sheet, the column beside the text on wide screens): the
+// book's opening pages as one row, "הקדמות", that opens to its parts, then the sections; a section with letters
+// opens to its letters, as tiles. The place (`cur`) is marked and its row open.
+export function TocList({ cur }: { cur?: ChunkInfo }) {
+  const curSec = cur ? sections[cur.sec] : undefined;
+  const at = !curSec ? null : isFront(curSec) ? 'front' : 's' + curSec.sec;
+  // the row the reader opened, until the place moves to another row (then that row is the open one); kept with
+  // the place it was opened at rather than reset by an effect, which runs late and could close a row just opened
+  const [st, setSt] = useState<{ at: string | null; open: string | null }>({ at, open: at });
+  const open = st.at === at ? st.open : at;
+  const toggle = (k: string) => setSt({ at, open: open === k ? null : k });
+  const front = sections.filter(isFront);
+  return (
+    <ul class="toclist">
+      {front.length > 0 && (
+        <li class={'tl-row' + (at === 'front' ? ' cur' : '')}>
+          <button class="tl-sec" aria-expanded={open === 'front'} onClick={() => toggle('front')}>
+            <span>{FRONT_TITLE}</span><Icon n="chev" size={18} />
+          </button>
+          {open === 'front' && (
+            <ul class="tl-parts">{front.map((s) => (
+              <li key={s.sec}><button class={curSec === s ? 'cur' : ''} onClick={() => navigate('#/c/' + s.chunks[0].n)}>{s.title}</button></li>
+            ))}</ul>
+          )}
+        </li>
+      )}
+      {sections.filter((s) => !isFront(s)).map((s) => {
+        const k = 's' + s.sec;
+        const letters = letterStarts(s);
+        const lettered = letters.length > 1;
+        return (
+          <li key={s.sec} class={'tl-row' + (at === k ? ' cur' : '')}>
+            <button class="tl-sec" aria-expanded={lettered ? open === k : undefined}
+              onClick={() => (lettered ? toggle(k) : navigate('#/c/' + s.chunks[0].n))}>
+              <span>{s.title}</span>{lettered && <Icon n="chev" size={18} />}
+            </button>
+            {lettered && open === k && (
+              <div class="tl-letters">{letters.map(([l, n]) => (
+                <button key={l} class={'tile' + (l.length > 1 ? ' word' : '') + (cur && cur.sec === s.sec && cur.letter === l ? ' cur' : '')}
+                  onClick={() => navigate('#/c/' + n)}>{l}</button>
+              ))}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function letterStarts(s: Section): [string, number][] {
   const out: [string, number][] = [];
   const seen = new Set<string>();

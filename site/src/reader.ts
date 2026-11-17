@@ -36,6 +36,12 @@ export class Reader {
   private lastY = 0;
   private ticking = false;
   private current = '';
+  // what the reader is looking at: an element and its distance from the window's top. When the text's height
+  // changes (the web font arriving after the first layout, a new text size in the settings), the text above moves
+  // it; it is put back. Until Nov 2026 the first visit opened the dictionary with the end of the book's opening
+  // above its title: the place was set in the fallback font, and Frank Ruhl Libre then made the chunk above taller.
+  private pin: { el: Element; top: number } | null = null;
+  private ro: ResizeObserver | null = null;
 
   constructor(private root: HTMLElement, private ev: ReaderEvents) {
     root.innerHTML = '';
@@ -54,6 +60,10 @@ export class Reader {
     root.addEventListener('auxclick', this.aux);
     window.addEventListener('scroll', this.scroll, { passive: true });
     window.addEventListener('online', this.online);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => { if (this.pin) this.keepAnchor(this.pin); });
+      this.ro.observe(this.list);
+    }
   }
 
   // the first chunk could not load (offline): open it again when the connection is back
@@ -67,6 +77,8 @@ export class Reader {
     this.gen++;
     window.clearTimeout(this.retry);
     this.io.disconnect();
+    if (this.ro) this.ro.disconnect();
+    this.pin = null;
     this.root.removeEventListener('click', this.click);
     this.root.removeEventListener('auxclick', this.aux);
     window.removeEventListener('scroll', this.scroll);
@@ -100,6 +112,7 @@ export class Reader {
     const el = (id && chunkEl && byId(chunkEl, id)) || chunkEl;
     if (el) {
       window.scrollTo(0, el.getBoundingClientRect().top + window.pageYOffset - headOffset() - 8 + offset);
+      this.pin = { el, top: el.getBoundingClientRect().top };
       if (flash && id && el !== chunkEl) {
         el.classList.remove('flash');
         void el.offsetWidth;
@@ -131,12 +144,16 @@ export class Reader {
   }
 
   private anchor(): { el: Element; top: number } | null {
-    const el = this.atTop() || this.list.firstElementChild;
+    const el = (this.pin && this.pin.el.isConnected && this.pin.el) || this.atTop() || this.list.firstElementChild;
     return el ? { el, top: el.getBoundingClientRect().top } : null;
   }
 
   private keepAnchor(a: { el: Element; top: number } | null) {
-    if (a && a.el.isConnected) window.scrollBy(0, a.el.getBoundingClientRect().top - a.top);
+    if (a && a.el.isConnected) {
+      const dy = a.el.getBoundingClientRect().top - a.top;
+      if (dy) window.scrollBy(0, dy);
+      this.pin = a;                    // back where it was
+    }
     this.lastY = window.pageYOffset;   // our own jump, not the reader's scrolling
   }
 
@@ -213,8 +230,14 @@ export class Reader {
     return null;
   }
 
-  private read() {
-    const a = this.atTop();
+  // the first chunk that reaches below the bars
+  private firstShown(): Element | null {
+    const top = headOffset();
+    for (const c of Array.from(this.list.children)) if (c.getBoundingClientRect().bottom > top) return c;
+    return null;
+  }
+
+  private read(a = this.atTop()) {
     if (!a || a.id === this.current) return;
     this.current = a.id;
     const chunkEl = a.closest<HTMLElement>('.chunk');
@@ -235,7 +258,14 @@ export class Reader {
       const y = window.pageYOffset;
       const dy = y - this.lastY;
       if (Math.abs(dy) > 6) { this.ev.scrollDir(dy > 0 && y > 80); this.lastY = y; }
-      this.read();
+      const a = this.atTop();
+      // the reader scrolled: what is at the top now is the place to keep. Our own jumps (open, keepAnchor) leave
+      // lastY where they land, so they don't move it: the pin stays exact (a chunk's start has no entry at the top)
+      if (dy) {
+        const el = a || this.firstShown();
+        this.pin = el ? { el, top: el.getBoundingClientRect().top } : null;
+      }
+      this.read(a);
     });
   };
 

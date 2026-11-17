@@ -195,6 +195,7 @@ Logic that needs rendering only:
   - the note sheet; the entry menu (save/unsave, copy with link);
   - Escape closes.
 - **Home, Saved, History:** they render from the stores, including the empty texts and the open tabs list.
+- **The table of contents** (home; built 17/11 with direction A): the book's opening is one row, "הקדמות", that opens to its parts; a section with letters opens to letter tiles, one without opens at once; "התחל לקרוא" and the reader with no place start at the dictionary, after the opening. The spec book has no front matter, so the test marks its first section as front.
 - **The tab strip:** + opens a tab; × closes; the active tab is marked.
 
 ## Layer 4: real browsers (Playwright: Chromium and WebKit, minutes)
@@ -223,7 +224,8 @@ Playwright downloads its browsers once, about 300 MB.
 - Slow chunks: a route delays each chunk 2 s, then fast scrolling up and down: no blank screen that stays, no stuck loading.
 - A 404 chunk (route): the retry, then the next chunk loads when the route heals.
 - Reload keeps the place.
-- The bars hide while scrolling down and come back on scrolling up or a tap.
+- The bars stay in sight while reading (direction A; B hid them).
+- The first visit's "התחל לקרוא" opens at the dictionary's title, also when the web font arrives late (a route delays it 1 s): the reader keeps its place when the text's height changes (a ResizeObserver; until 17/11 the end of the book's opening showed above the title). Changing the text size in the settings keeps the entry at the top.
 
 **History, for real:**
 - Follow a reference from inside its preview ("פתח כאן"), then press Back once: you are at the first entry, with no sheet open.
@@ -231,7 +233,7 @@ Playwright downloads its browsers once, about 300 MB.
 - On the full book: in אליליות, tap הרשעה־העולמית° and get the preview of רשעה (the user's case, end to end).
 
 **Search:**
-- typing on the phone, the keyboard emulated: the box stays above it (`--kb`);
+- typing on the phone: the box is at the top and stays in view while the results scroll; the tab bar hides while typing;
 - on the wide screen, the header box: a single box, not two (the user's report, 17/11).
 
 **Service worker, two builds:**
@@ -244,7 +246,7 @@ Playwright downloads its browsers once, about 300 MB.
 **Layout:**
 - no horizontal scroll at 320, 360, 768 and 1280 px;
 - right to left;
-- the tab strip, letter rail and floating previews only at 960 px and up.
+- the tab strip, the contents column beside the text and floating previews only at 960 px and up; the letter rail and the tab bar only below.
 
 **Budgets** (deterministic, fail):
 - the cold load's bytes and request count on the phone profile;

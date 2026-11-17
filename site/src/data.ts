@@ -103,3 +103,13 @@ export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk
 }
 
 export function sectionOf(c: ChunkInfo): Section { return sections[c.sec]; }
+
+// The book's opening (dedication, approbations, prefaces, abbreviations, signs: webber's sections of kind
+// "front") is one row of the table of contents, "הקדמות", and reading with no saved place starts after it, at
+// the dictionary itself (the user, 17/11/2026: a first visit shows a clear table of contents, not the dedication).
+export const FRONT_TITLE = 'הקדמות';
+export const isFront = (s: Section | undefined) => !!s && s.kind === 'front';
+export function startChunk(): ChunkInfo {
+  const s = sections.find((x) => !isFront(x));
+  return s ? s.chunks[0] : chunks[0];
+}

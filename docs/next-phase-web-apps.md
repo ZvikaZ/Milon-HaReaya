@@ -308,12 +308,13 @@ The remaining points are a baseline under whichever direction is picked:
 3. **The Vikisheva copy** is an old version of this project. When the new site is done, tell them, and שלומי פנסטר and קובי מלצר.
 4. **Intros and approbations:** yes, they are part of the continuous book and the TOC. They aren't in the main DOCX: they live in `parser/input_dict/פתיחה.doc` (Word 97 format; convert it to .docx through Word COM, as `qa/word_render.py` drives Word). Use that file for now. Newer versions will come later and replace it (the user, 2026-11-17).
 
-6. **Look: direction B, "Dawn (Orot)"** (the user, 2026-11-17, "but I might regret"). The mockups of all three directions are kept in `design/mockups/index.html`.
-   - Airy cool white (#F5F7FB), night-indigo ink (#232A4D, #2B3160), one gold accent (#9E6B12).
-   - Bellefair for headwords, David Libre for the text.
-   - Immersive reading: the chrome hides, and a dawn-coloured horizon line shows the place in the book.
-   - Search box at the bottom on phones.
-   - Desktop: one centred column, a letter rail, and previews as floating cards.
+6. **Look: direction A, "Jerusalem ceramic" (קרמיקה ירושלמית)** (the user, the evening of 2026-11-17; B "Dawn (Orot)" was chosen that morning, "but I might regret", and built first). The mockups of all three directions are kept in `design/mockups/index.html`; its A section is the spec.
+   - Glazed white (#FAFBFC), cobalt (#1E4D8F) and turquoise (#13706F) as on Jerusalem's ceramic street signs, deep-navy ink (#1C2A3F), one ochre accent (#B9831C), mist (#E3EAF2) for lines and tiles.
+   - Frank Ruhl Libre for the text and headwords, the system's sans for the controls. Letters are framed tiles (cobalt, a thin inner white frame), in the text and the indexes.
+   - A classic app frame: the bars stay in sight; a thin ochre line above the tab bar shows the place in the book.
+   - Search box at the top on phones; sources as small cobalt tags; references underlined in turquoise.
+   - Desktop: the table of contents in a column beside the text (the book's opening as one row, letter tiles), tabs as pills, previews as floating cards.
+7. **The first screen is the table of contents** (the user, 2026-11-17: "a first-time user sees a clear table of contents, not the dedication"). The book's opening (dedication, approbations, prefaces, abbreviations, signs) is one row, "הקדמות", that opens to its parts (the user: "put all the prefaces under one section"); reading with no saved place starts at the dictionary itself. Grouped in the site (`isFront`, `startChunk` in `site/src/data.ts`); webber's sections and the entry ids are unchanged.
 5. **Search:** static and client-side. The test showed it is fast enough (3.4). It works as you type and is fuzzy in Hebrew's ways (level 1). Related entries come from build-time embeddings (level 2). The server-backed "ask" is a later option (level 3).
 
 Still open: the Firebase project ID, which sets the URL; one check on a real phone.

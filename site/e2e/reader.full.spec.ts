@@ -141,6 +141,68 @@ test('the letter rail on a phone: big enough for a finger, in an alphabetical se
   await expect(page.locator('.rail a.cur')).toHaveText(want);
 });
 
+// the centre of the first element matching sel that is wholly on screen, below the bars (scrolling on until one is)
+async function onScreen(page: Page, sel: string) {
+  for (let i = 0; i < 30; i++) {
+    const at = await page.evaluate((s) => {
+      const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
+      for (const el of Array.from(document.querySelectorAll(s))) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.top > pad + 40 && r.bottom < innerHeight - 160) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+      return null;
+    }, sel);
+    if (at) return at;
+    // the page itself, not the wheel: over the contents column the wheel scrolls the contents
+    await page.evaluate(() => window.scrollBy(0, 500));
+    await page.waitForTimeout(250);
+  }
+  throw new Error('nothing on screen matches ' + sel);
+}
+
+// the user, 17/11/2026: "when hovering over a note or a reference, can it open the popup window?"
+test('wide screens: the mouse resting on a reference opens its card, kept while the mouse is in it', async ({ page }, info) => {
+  await page.goto('/#/read');
+  await page.waitForTimeout(600);
+  const ref = await onScreen(page, '.reader a.x[data-to]');
+  const peek = page.locator('.sheethost.peek .sheet-ref');
+  await page.mouse.move(ref.x, ref.y);
+  if (!info.project.name.startsWith('wide')) {
+    await page.waitForTimeout(900);
+    await expect(page.locator('.sheethost')).toHaveCount(0);     // phones: a tap opens it, not the mouse
+    return;
+  }
+  await expect(peek.locator('.sh-hw')).toBeVisible({ timeout: 2000 });
+  await expect(page.locator('.scrim')).toHaveCount(0);
+  // across the text into the card, at a hand's pace (20 steps of 15 ms), and resting there
+  const card = (await peek.boundingBox())!;
+  const to = { x: card.x + card.width / 2, y: card.y + Math.min(60, card.height / 2) };
+  for (let k = 1; k <= 20; k++) {
+    await page.mouse.move(ref.x + (to.x - ref.x) * k / 20, ref.y + (to.y - ref.y) * k / 20);
+    await page.waitForTimeout(15);
+  }
+  await page.waitForTimeout(1000);
+  await expect(peek, 'kept while the mouse is in it').toBeVisible();
+  // out to the contents column: gone
+  const side = (await page.locator('.tocside').boundingBox())!;
+  await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 4 });
+  await expect(page.locator('.sheethost')).toHaveCount(0, { timeout: 2000 });
+  // a note mark too
+  const fn = await onScreen(page, '.reader sup.fn[data-fn]');
+  await page.mouse.move(fn.x, fn.y);
+  await expect(page.locator('.sheethost.peek .sheet-note .sh-text')).toBeVisible({ timeout: 2000 });
+  await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 4 });
+  await expect(page.locator('.sheethost')).toHaveCount(0, { timeout: 2000 });
+  // a click on the reference: an ordinary card, which stays when the mouse goes
+  const ref2 = await onScreen(page, '.reader a.x[data-to]');
+  await page.mouse.click(ref2.x, ref2.y);
+  await expect(page.locator('.sheethost:not(.peek) .sheet-ref .sh-hw')).toBeVisible();
+  await expect(page.locator('.scrim')).toHaveCount(1);
+  await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2, { steps: 4 });
+  await page.waitForTimeout(1000);
+  await expect(page.locator('.sheet-ref')).toBeVisible();
+});
+
 // the user, 17/11/2026: "the tabs aren't communicated well enough in phone. maybe like Chrome, with a plus sign"
 test('phones: a + beside the tabs\' counter; wide screens: the tab strip\'s own + instead', async ({ page }, info) => {
   await page.goto('/#/');

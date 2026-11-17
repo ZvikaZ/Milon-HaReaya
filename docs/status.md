@@ -9,9 +9,9 @@
 
 ## Now
 
-- **Stopped at 23:20** (you asked to stop to change login). Hover previews (#34) are built and their unit tests pass, committed; left: a browser test with a real mouse (`e2e/reader.full.spec.ts`), then a redeploy of the preview.
+- **Working on:** the footnote link (#53).
+- **Done after the login change:** hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  0. the footnote link (#53);
   1. webber:
      - the punctuation (#46);
      - short sources on one line (F2);
@@ -72,7 +72,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - Every fix gets tests: a test that fails without the fix.
 - A bug the site exposes in the parse is fixed in the parser, so the PDF gets it too.
 - Cheaper subagents for mechanical work.
-- Commit freely; never push without asking.
+- Commit freely. Merge, push and deploy when I judge the time is right (your OK, 17/11 23:15); not while you sleep, since they may ask for permission.
+- No commands that ask for permission while you're away.
 - Few permission prompts.
 - Fast on old and weak devices.
 - No paid domain.
@@ -120,7 +121,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 31 | 18:36 | **נספחות** in the contents: "פתח, א, ב" is unclear; its opening list of contents | ⏳ webber half done |
 | 32 | 18:36 | A section chosen again goes back to its start | ✅ tested |
 | 33 | 18:40 | Polish more before publishing | standing |
-| 34 | 18:37, 20:29 | **Hover previews** of references and notes (desktop) | ⬜ next |
+| 34 | 18:37, 20:29 | **Hover previews** of references and notes (desktop) | ✅ tested (`b2c4a46` + the browser test) |
 | 35 | 18:38 | The mouse wheel over the contents column | ✅ tested |
 | 36 | 18:38 | Tests for all of these | standing |
 | 37 | 18:39 | Find the two appendix parts | ✅ found (inside other entries) |

@@ -46,3 +46,5 @@ scoreboard.jsonl
 webdata/
 # page-cutting lab (milonpage.sty experiments): builds of dictionary text
 lab/
+# the brackets waiting for a decision, with their text (src/brackets.py; the answers go to brackets.csv)
+brackets_open.csv

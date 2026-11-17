@@ -39,6 +39,12 @@ ALLOWED = [
     "parser/output.golden.check/",
     "parser/tex.golden.short/",
     "site/test/fixtures/",
+    # public since 2024 (the old site's front matter and abbreviations, the old parser): allowed by the user,
+    # 17/11/2026
+    "TEMP/input_web/index.html",
+    "TEMP/input_web/opening_",
+    "frontend/src/utils/books-acronyms.tsx",
+    "parser/src/OLD-main.py",
 ]
 
 # app icons, splash screens and the icon design sheets: no book text (Claude's choice of 17/11/2026, for the user to confirm)

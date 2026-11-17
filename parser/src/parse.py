@@ -241,7 +241,7 @@ def analyze_and_fix(para, brackets=None, where=""):
             g = closing.fullmatch(text)
         if g and "source" not in type:
             before, bracket, after = g.group(1), g.group(2), g.group(3)
-            depth, opened = 0, -1  # nested: [… … … … (… … … […])] - split the outer one
+            depth, opened = 0, -1  # nested: [a b (c d [e])] - split the outer one
             for i, c in enumerate(before):
                 if c == "[":
                     depth += 1

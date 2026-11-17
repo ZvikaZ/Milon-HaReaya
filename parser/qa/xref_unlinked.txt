@@ -1,0 +1,4 @@
+1438
+# The ceiling of the full book's circle references (°) that link nowhere: qa/web_check.py --xref-ceiling fails
+# above it and asks to lower it below it (17/11/2026: 1438 of 17933). The goal is 0 (the user, 17/11/2026): each
+# is a rule missing in webber.resolve, or an error of the DOCX, which goes to the Rav in a list.

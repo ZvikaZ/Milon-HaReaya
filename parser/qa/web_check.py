@@ -15,6 +15,12 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
 - The search files load, the headword index is sorted, postings point to real entries, snippets cover every entry.
 - qa/xref_cases.csv: circle references that must link to a given entry, or to none (cases from the user and from
   wrong links found when webber.resolve's rules were written).
+- The contract the site relies on (docs/site-tests.md, layer 1): each shard's file name is webber.hex2 of each of
+  its terms (without "~"); toc.json has its build stamp, no empty section, entry numbers (e0) running on from chunk
+  to chunk; the index's section numbers are toc.json's. Sizes within budget (BUDGET: today's + about 20%), every
+  chunk within webber.LIMIT unless it is a single entry (listed).
+- --xref-ceiling FILE (the full book: qa/xref_unlinked.txt): the circle references that link nowhere may not grow.
+  The goal is none (the user, 17/11/2026): each is a rule missing in webber.resolve or an error of the DOCX.
 """
 import argparse
 import collections
@@ -25,7 +31,15 @@ import re
 import sys
 from html.parser import HTMLParser
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+import webber  # noqa: E402  (its hex2 and LIMIT: the site's contract is webber's own)
+
 OUT = []
+
+# raw bytes, the full book of 17/11/2026 + about 20% (the site's first load and a search's cost)
+#   (17/11/2026: entries.json 502,475; heads.json 491,981; the largest shard 322,858; the largest snippet file 5,189)
+BUDGET = {"index/entries.json": 603000, "search/heads.json": 590000, "largest shard": 388000,
+          "largest snippet file": 6300}
 
 
 def say(*a):
@@ -237,6 +251,72 @@ def check_xref_cases(arts, fail):
         ok, skipped))
 
 
+def check_unlinked(arts, ceiling_file, fail):
+    """the circle references that link nowhere: at most the ceiling in the file; fewer: say to lower it"""
+    total = sum(len(a["xrefs"]) for a in arts)
+    unlinked = sum(1 for a in arts for to, _ in a["xrefs"] if to is None)
+    say("circle references: %d, linking nowhere: %d" % (total, unlinked))
+    if not ceiling_file:
+        return
+    with open(ceiling_file, encoding="utf-8") as f:
+        ceiling = int(next(ln for ln in f if ln.strip() and not ln.startswith("#")).split()[0])
+    if unlinked > ceiling:
+        fail("circle references linking nowhere: %d, more than the ceiling %d (%s)" % (unlinked, ceiling, ceiling_file))
+    elif unlinked < ceiling:
+        say("lower the ceiling in %s from %d to %d" % (ceiling_file, ceiling, unlinked))
+
+
+def check_contract(web, toc, rows, fail):
+    """what the site relies on beyond the text: shard names, toc.json's numbering, sizes"""
+    secs = toc["sections"]
+    if not toc.get("built"):
+        fail("toc.json has no build stamp (built)")
+    for s in secs:
+        if not s["chunks"]:
+            fail("toc.json: section %r has no chunks" % s["title"])
+    e = 0
+    for s in secs:
+        for c in s["chunks"]:
+            if c["e0"] != e:
+                fail("toc.json: %s starts at entry %d, the chunks before it end at %d" % (c["file"], c["e0"], e))
+            e = c["e0"] + c["count"]
+    if any(not (0 <= r[3] < len(secs)) for r in rows):
+        fail("index/entries.json: a section number beyond toc.json's sections")
+    for f in os.listdir(os.path.join(web, "search")):
+        if f in ("heads.json", "manifest.json", "stop.json"):
+            continue
+        with open(os.path.join(web, "search", f), encoding="utf-8") as fh:
+            terms = json.load(fh)
+        bad = [t for t in terms if webber.hex2(t.lstrip("~")) + ".json" != f]
+        if bad:
+            fail("search/%s holds terms of other shards: %r" % (f, bad[:5]))
+
+    def size(*p):
+        return os.path.getsize(os.path.join(web, *p))
+    sizes = {
+        "index/entries.json": size("index", "entries.json"),
+        "search/heads.json": size("search", "heads.json"),
+        "largest shard": max(size("search", f) for f in os.listdir(os.path.join(web, "search"))
+                             if f not in ("heads.json", "manifest.json", "stop.json")),
+        "largest snippet file": max(size("snip", f) for f in os.listdir(os.path.join(web, "snip"))),
+    }
+    say("sizes (raw bytes, budget): " + ", ".join("%s %d (%d)" % (k, v, BUDGET[k]) for k, v in sizes.items()))
+    for k, v in sizes.items():
+        if v > BUDGET[k]:
+            fail("%s: %d bytes, over its budget of %d" % (k, v, BUDGET[k]))
+    big = []
+    for s in secs:
+        for c in s["chunks"]:
+            n = size(*c["file"].split("/"))
+            if n > webber.LIMIT:
+                if c["count"] == 1:
+                    big.append("%s (%d bytes, one entry)" % (c["file"], n))
+                else:
+                    fail("%s: %d bytes, over webber.LIMIT %d with %d entries" % (c["file"], n, webber.LIMIT, c["count"]))
+    if big:
+        say("chunks over webber.LIMIT, each a single entry: %s" % ", ".join(big))
+
+
 def note_text(note):
     return "".join("\n" if c["style"] == "new_line" else c["text"] for c in note["content"])
 
@@ -251,6 +331,8 @@ def main():
     ap.add_argument("--web", default="webdata")
     ap.add_argument("--debug", default="debug.json")
     ap.add_argument("--front", default="debug_front.json", help="what main.py built the front matter from")
+    ap.add_argument("--xref-ceiling", help="the full book: qa/xref_unlinked.txt, the most circle references that may "
+                                           "link nowhere")
     args = ap.parse_args()
     fails = []
 
@@ -313,6 +395,8 @@ def main():
         check_front(args, front, arts, rows, fail, say)
 
     check_xref_cases(arts, fail)
+    check_unlinked(arts, args.xref_ceiling, fail)
+    check_contract(args.web, toc, rows, fail)
 
     # text
     exp, exp_heads = expected_entries(pages)

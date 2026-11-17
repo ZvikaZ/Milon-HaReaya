@@ -253,6 +253,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hit .h span { font: 400 12px var(--ui); color: var(--muted); margin-right: 6px; }
 .hit .p { display: block; margin-top: 3px; font: 15.5px/1.6 var(--text); color: var(--ink); }
 .hit mark { background: var(--mark); color: inherit; border-radius: 2px; }
+.hits.stale .hit { opacity: .45; transition: opacity .15s ease; }   /* the previous letters' hits, until the new ones come */
 @media (max-width: 959px) {
   [data-typing="1"] .tabbar, [data-typing="1"] .prog { display: none; }
 }
@@ -296,6 +297,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .tocside {
     display: block; position: fixed; right: 0; top: calc(var(--top) + var(--strip)); bottom: var(--pg); width: var(--side);
     overflow: auto; padding: 14px 12px 20px; background: var(--card); border-left: 1px solid var(--mist); z-index: 9;
+    overscroll-behavior: contain;   /* the wheel at the column's end doesn't go on to scroll the text (the user, 17/11) */
   }
   .tocside .toclist { border: 0; border-radius: 0; background: transparent; }
   .tocside .tl-sec { font-size: 16.5px; padding: 9px 10px; border-radius: 8px; }

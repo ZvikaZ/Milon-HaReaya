@@ -37,17 +37,24 @@ export function searchKey(e: KeyboardEvent, q: string) {
 }
 
 type Group = { hw: string; sec: string; id: string; n: number };
-type Found = { q: string; groups: Group[]; hits: Hit[]; total: number; match: (w: string) => boolean } | null;
+// `hq`: the query the text's hits are for. While the search for a newer one runs, the older hits stay, dimmed.
+type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean } | null;
 
-// the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"), opening the first
+// the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"), opening the first; quote
+// marks aside ("אמון" and אמון are one headword)
+const bare = (s: string) => s.replace(/["'״׳]/g, '').trim();
 function group(s: Sugg[]): Group[] {
   const out: Group[] = [];
   for (const x of s) {
-    const g = out.find((y) => y.hw === x.hw && y.sec === x.sec);
+    const g = out.find((y) => bare(y.hw) === bare(x.hw) && y.sec === x.sec);
     if (g) g.n++; else out.push({ hw: x.hw, sec: x.sec, id: x.id, n: 1 });
   }
   return out;
 }
+// The headword rows for a query: up to 6 headwords. Many entries share a headword (12 are "אמונה"), so the
+// suggestions are taken wide before grouping; until 17/11/2026 the first 12 were grouped, and "אמונה" showed one
+// row, hiding "אמונה לעומת בטחון" and the rest.
+export const headRows = (t: string) => group(suggest(t, 80)).slice(0, 6);
 
 export function SearchView({ q }: { q: string }) {
   const [found, setFound] = useState<Found>(null);
@@ -68,30 +75,31 @@ export function SearchView({ q }: { q: string }) {
     };
   }, []);
 
-  // every change of the query (either box, back, a link): search after a short pause
+  // every change of the query (either box, back, a link): the headwords at once (they are in memory), the text
+  // after a short pause in the typing. Until 17/11/2026 both waited, and for a moment after each letter the screen
+  // showed the previous letters' headwords (the user: "something in search while typing doesn't work well").
   useEffect(() => {
     if (!ready) return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => run(q), found ? 120 : 0);
-  }, [q, ready]);
-
-  async function run(v: string) {
     const g = ++gen.current;
-    const t = v.trim();
+    const t = q.trim();
+    window.clearTimeout(timer.current);
     if (!t) { setFound(null); setBusy(false); firstHit.set(null); return; }
-    const groups = group(suggest(t, 12)).slice(0, 6);
-    setFound((f) => ({ q: t, groups, hits: f && f.q && t.startsWith(f.q) ? f.hits : [], total: f ? f.total : 0, match: f ? f.match : () => false }));
+    const groups = headRows(t);
+    setFound((f) => (f ? { ...f, q: t, groups } : { q: t, groups, hits: [], hq: '', total: 0, match: () => false }));
     firstHit.set(groups[0] ? groups[0].id : null);
     setBusy(true);
-    const r = await searchText(t);
-    if (g !== gen.current) return;
-    setFound({ q: t, groups, hits: r.hits, total: r.total, match: r.match });
-    if (!groups[0]) firstHit.set(r.hits[0] ? r.hits[0].id : null);
-    setBusy(false);
-  }
+    timer.current = window.setTimeout(async () => {
+      const r = await searchText(t);
+      if (g !== gen.current) return;
+      setFound({ q: t, groups, hits: r.hits, hq: t, total: r.total, match: r.match });
+      if (!groups[0]) firstHit.set(r.hits[0] ? r.hits[0].id : null);
+      setBusy(false);
+    }, found ? 120 : 0);
+  }, [q, ready]);
 
   const t = q.trim();
-  const empty = ready && found && !busy && t && found.groups.length === 0 && found.hits.length === 0;
+  const fresh = !!found && found.hq === t;
+  const empty = ready && found && fresh && !busy && t && found.groups.length === 0 && found.hits.length === 0;
   // a click opens the entry here; Ctrl/⌘+click or the middle button in a new tab
   const open = (id: string, hw: string) => ({
     onClick: (e: MouseEvent) => {
@@ -139,8 +147,8 @@ export function SearchView({ q }: { q: string }) {
           </section>
         )}
         {t && found && found.hits.length > 0 && (
-          <section>
-            <h2>בכל הטקסט{found.total > found.hits.length ? ` (${found.hits.length} הראשונים מתוך ${found.total})` : ` (${found.total})`}</h2>
+          <section class={'hits' + (fresh ? '' : ' stale')} aria-busy={!fresh}>
+            <h2>בכל הטקסט{!fresh ? '' : found.total > found.hits.length ? ` (${found.hits.length} הראשונים מתוך ${found.total})` : ` (${found.total})`}</h2>
             {found.hits.map((h) => (
               <a key={h.id} class="hit" href={entryHash(h.id)} {...open(h.id, h.hw)}>
                 <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>

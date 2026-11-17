@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The reader and the table of contents on the full book, in a real browser (layout, scrolling, the mouse wheel).
+// The user's reports of 17/11/2026.
+
+type Sec = { sec: number; title: string; kind: string; chunks: { file: string; letter: string | null }[] };
+const chunkN = (c: { file: string }) => parseInt(c.file.replace(/\D/g, ''), 10);
+async function toc(page: Page): Promise<Sec[]> {
+  return (await (await page.request.get('/data/toc.json')).json()).sections;
+}
+// the distance of an element's top from the bottom of the bars (the reader puts a place 8 px below them)
+const belowBars = (page: Page, sel: string) => page.evaluate((s) => {
+  const el = document.querySelector(s)!;
+  const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
+  return el.getBoundingClientRect().top - pad;
+}, sel);
+
+test('a first visit opens at the dictionary\'s title, also when the text above changes height', async ({ page }) => {
+  const secs = await toc(page);
+  const start = chunkN(secs.find((s) => s.kind !== 'front')!.chunks[0]);
+  await page.goto('/#/read');
+  const title = `.chunk[data-n="${start}"]`;
+  await expect(page.locator(title)).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(Math.abs(await belowBars(page, title) - 8)).toBeLessThanOrEqual(3);
+  // what a late web font does: the chunk above grows (until 17/11 the end of the book's opening came into view)
+  await page.addStyleTag({ content: `.chunk[data-n="${start - 1}"] p { line-height: 3 !important; }` });
+  await page.waitForTimeout(400);
+  expect(Math.abs(await belowBars(page, title) - 8)).toBeLessThanOrEqual(3);
+});
+
+test('a new text size keeps the entry at the top', async ({ page }) => {
+  await page.goto('/#/read');
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(600);
+  const before = await page.evaluate(() => {
+    const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
+    const a = Array.from(document.querySelectorAll('article.e')).find((e) => e.getBoundingClientRect().bottom > pad + 20)!;
+    return { id: a.id, top: a.getBoundingClientRect().top };
+  });
+  await page.getByRole('button', { name: 'תצוגה' }).click();
+  await page.getByRole('button', { name: 'הגדל' }).click();
+  await page.getByRole('button', { name: 'הגדל' }).click();
+  await page.waitForTimeout(400);
+  const top = await page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top, before.id);
+  expect(Math.abs(top - before.top)).toBeLessThanOrEqual(3);
+});
+
+test('a section chosen again goes back to its start', async ({ page }, info) => {
+  const wide = info.project.name.startsWith('wide');
+  const secs = await toc(page);
+  const plain = secs.find((s) => s.kind !== 'front' && s.chunks.every((c) => !c.letter) && s.chunks.length > 1)!;
+  const first = chunkN(plain.chunks[0]);
+  const choose = async () => {
+    if (!wide) {
+      await page.locator('.where').click();
+      await page.locator('.sheet .tl-sec', { hasText: plain.title }).first().click();
+    } else await page.locator('.tocside .tl-sec', { hasText: plain.title }).first().click();
+  };
+  await page.goto('/#/c/' + first);
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, 2500);
+  await page.waitForTimeout(600);
+  expect(await belowBars(page, `.chunk[data-n="${first}"]`)).toBeLessThan(-1000);
+  await choose();
+  await page.waitForTimeout(500);
+  expect(Math.abs(await belowBars(page, `.chunk[data-n="${first}"]`) - 8)).toBeLessThanOrEqual(3);
+});
+
+test('the mouse wheel over the contents column scrolls the contents, not the text', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('wide'), 'the column is on wide screens only');
+  await page.goto('/#/read');
+  const side = page.locator('.tocside');
+  await expect(side.locator('.tl-row').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const y0 = await page.evaluate(() => window.scrollY);
+  const box = (await side.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(400);
+  expect(await side.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y0);
+  // at the column's end the wheel stays there too
+  await side.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await page.waitForTimeout(100);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y0);
+});

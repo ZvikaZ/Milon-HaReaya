@@ -202,6 +202,8 @@ Logic that needs rendering only:
 
 `npm --prefix site run e2e`. It runs on a production build of the spec book's data, so the service worker is real. A second job runs on the full book when `parser/webdata` exists.
 
+**Built so far (17/11, `site/playwright.config.ts`, `site/e2e/`):** the installed Chrome (`channel: 'chrome'`, no browser download), a phone (390×844, touch) and a wide screen (1366×860), each on the spec build (port 4183) and the full book's (4184; `*.full.spec.ts`). Each server builds its book and then serves it (Playwright starts the servers before a global setup would run). `qa/check_web.py` runs it. The cases: search as you type, letter by letter (the headwords follow at once, older hits are marked, the box keeps its focus and value); the first visit at the dictionary's title, also when the text above grows (a late font); a new text size keeps the entry at the top; a section chosen again goes back to its start; the mouse wheel over the contents column (and at its end) scrolls it, not the text. WebKit, the throttled weak phone and the cases below come next.
+
 **How the builds are made** (built 17/11):
 - `site/vite.config.ts` reads `MILON_DATA`, the data folder relative to `site/`; the default is `../parser/webdata`. A build copies it into `<outDir>/data`, whatever `--outDir` is.
 - So `vite preview --outDir dist-a` serves build A's own data. The dev server's `/data` middleware serves the same `MILON_DATA` folder.

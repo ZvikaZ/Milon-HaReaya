@@ -93,6 +93,47 @@ test('typing at once on a first visit: "loading" until the search arrives, then 
   await theEnd(page, input, errors);
 });
 
+// The user's example (17/11): "לשם רמחל" finds exactly those two words, רמח"ל too, the closest first. Typed as a
+// person types it, the gershayim of רמח"ל included; then the switch takes the quotes away, and the inexact search
+// finds at least as much.
+test('exact search: "לשם רמח"ל" typed in quotes, then the switch', async ({ page }, info) => {
+  const errors = watch(page);
+  const wide = info.project.name.startsWith('wide');
+  await page.goto('/#/search');
+  await expect(page.locator('.results')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const input = wide ? page.locator('.searchpill input') : page.locator('.sbox input');
+  await input.click();
+  const positions = page.waitForRequest(/\/data\/pos\/[0-9a-f]+\.json/, { timeout: 10_000 });
+  await page.keyboard.type('"לשם רמח"ל"', { delay: 40 });
+  await positions;
+  const sw = page.locator('.smode .exact');
+  await expect(sw).toHaveAttribute('aria-pressed', 'true');
+  const hits = page.locator('.results section.hits');
+  await expect(hits).not.toHaveClass(/stale/);
+  await expect(page.locator('.spin')).toHaveCount(0);
+  const count = async () => Number(/\((?:\d+ הראשונים מתוך )?(\d+)\)/.exec((await hits.locator('h2').textContent()) || '')![1]);
+  const exact = await count();
+  expect(exact).toBeGreaterThan(0);
+  // the marked words are the two words as written, maybe behind a prefix letter: never שם alone, never לשמה
+  const marks = (await page.locator('.hit mark').allTextContents()).map((m) => m.replace(/["'״׳]/g, '').replace(/[^א-ת]/g, ''));
+  for (const m of marks) expect(/^[והבלמשכ]{0,2}(לשם|רמחל)$/.test(m), m).toBe(true);
+  await page.screenshot({ path: info.outputPath('exact.png') });
+  const hrefs = () => page.locator('a.hit').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  const exactHits = await hrefs();
+  // the switch off = the query as the user types it, without quotes (18/11): the exact hits first, then a line,
+  // then the looser ones
+  await sw.click();
+  await expect(page).toHaveURL(new RegExp('#/search\\?q=' + encodeURIComponent('לשם רמח"ל') + '$'));
+  await expect(sw).toHaveAttribute('aria-pressed', 'false');
+  await expect(hits).not.toHaveClass(/stale/);
+  await expect(page.locator('.spin')).toHaveCount(0);
+  expect(await count()).toBeGreaterThan(exact);
+  expect((await hrefs()).slice(0, exactHits.length).sort()).toEqual(exactHits.slice().sort());
+  await expect(page.locator('.hits h3.tier')).toHaveText('גם בצורות אחרות');
+  await page.screenshot({ path: info.outputPath('loose.png') });
+  expect(errors).toEqual([]);
+});
+
 test('the search\'s files load by themselves once the app is idle', async ({ page }) => {
   const got = page.waitForRequest(/\/data\/search\/heads\.json/, { timeout: 10_000 });
   await page.goto('/#/');

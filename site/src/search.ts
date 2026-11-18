@@ -54,6 +54,38 @@ export function skeleton(tok: string): string | null {
   return sk !== tok && cpLen(sk) >= 2 ? sk : null;
 }
 
+// ---- the query: exact words (17/11/2026, the user: "לשם רמחל" should find the entries holding exactly the word לשם
+// and exactly the word רמחל, רמח"ל too, the closer the two the better) ----
+// A word inside quotes ("לשם רמחל", the whole query when the "מדויק" switch is on: the switch adds the quotes) is
+// exact: as written, never another spelling, never a longer word that begins with it, never the word behind its own
+// first letter (לשם is not שם). The text's word may still carry a prefix letter (ולשם, הרמח"ל: the index lists a
+// word under its forms behind a prefix letter, webber.variants). A quote mark inside a word is the word's own
+// (רמח"ל), and like every quote mark it is dropped (normalize). An opening quote without its closing one: exact
+// to the end (the closing one may not be typed yet).
+// Each word keeps its place in the query, counted as webber counts the text's (every token of normalize, stop words
+// and one-letter words too), for how close the text's words are to each other in the query's order.
+const QUOTE = '"״“”„';
+const isQuote = (ch: string | undefined) => !!ch && QUOTE.indexOf(ch) >= 0;
+export type QWord = { t: string; off: number; exact: boolean };
+export function parseQuery(q: string): { words: QWord[]; exact: boolean } {
+  const words: QWord[] = [];
+  let off = 0, inQ = false, any = false;
+  for (const raw of q.split(/\s+/)) {
+    if (!raw) continue;
+    let w = raw;
+    if (inQ && Array.from(w).every(isQuote)) { inQ = false; continue; }     // a closing quote standing alone
+    if (!inQ && isQuote(w[0])) { inQ = true; any = true; w = w.replace(/^["״“”„]+/, ''); }
+    let close = false;
+    if (inQ && isQuote(w[w.length - 1])) { close = true; w = w.replace(/["״“”„]+$/, ''); }
+    for (const t of normalize(w)) words.push({ t, off: off++, exact: inQ });
+    if (close) inQ = false;
+  }
+  return { words, exact: any };
+}
+export const isExact = (q: string) => parseQuery(q).exact;
+// the query without its phrase quotes (a word's own quote mark stays: רמח"ל), for the switch
+export const unquote = (q: string) => q.replace(/(^|\s)["״“”„]+/g, '$1').replace(/["״“”„]+(?=\s|$)/g, '');
+
 // a shard's name: the first two characters' code points (webber.hex2)
 export function hex2(term: string): string {
   let o = '', i = 0;
@@ -126,6 +158,8 @@ function lowerSkel(arr: [string, number][], key: string): number {
 // Headword suggestions for the query as typed: the exact headword first, then headwords it begins, then the same
 // through a prefix letter (the query's or the headword's); at most `max`.
 export function suggest(q: string, max = 8): Sugg[] {
+  const pq = parseQuery(q);
+  if (pq.exact) return suggestExact(pq.words.map((w) => w.t).join(' '), max);
   const toks = normalize(q);
   if (!heads || !toks.length) return [];
   const cands = [{ k: toks.join(' '), qv: 0 }];
@@ -164,6 +198,24 @@ export function suggest(q: string, max = 8): Sugg[] {
   return out;
 }
 
+// An exact query's headwords: the headwords that are its words, nothing longer, no other spelling. A headword may
+// carry a prefix letter before them (its key without the letter, flag 1), as a word of the text may.
+function suggestExact(k: string, max: number): Sugg[] {
+  if (!heads || !k) return [];
+  const found: { rank: number; idx: number }[] = [];
+  for (let i = lower(heads, k); i < heads.length && heads[i][0] === k; i++) found.push({ rank: heads[i][3], idx: heads[i][2] });
+  found.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  const out: Sugg[] = [];
+  const seen = new Set<number>();
+  for (const f of found) {
+    if (seen.has(f.idx) || out.length >= max) continue;
+    seen.add(f.idx);
+    const row = entryRow(f.idx);
+    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]) });
+  }
+  return out;
+}
+
 const secName = (i: number) => (sections[i] ? sections[i].short : '');
 
 // ---- full text ----
@@ -191,8 +243,44 @@ function snipFile(n: number): Promise<string[]> {
 
 type Cand = { term: string; v: number; prefix: boolean };
 
-export type Hit = { idx: number; id: string; hw: string; sec: string; snip: string; score: number };
-export type Result = { hits: Hit[]; total: number; match: (word: string) => boolean };
+// `near`: how far the entry's words stand from the query's order (0: as typed, side by side; 1: one word between
+// them, ...; Infinity: not measured, a one-word query or a word found only through another spelling or completion)
+// `asWritten`: every word of a query of two words or more is in the entry as written (maybe behind a prefix letter
+// of the text); such hits come first. Always true in an exact search.
+export type Hit = { idx: number; id: string; hw: string; sec: string; snip: string; score: number; near: number; asWritten: boolean };
+export type Result = { hits: Hit[]; total: number; match: (word: string) => boolean; exact: boolean };
+
+// ---- word positions (pos/<shard>.json, webber: {term: [[entry, first position, gaps to the next...]]}), fetched
+// only for a query of two words or more ----
+type PosObj = { [term: string]: number[][] };
+async function posShard(code: string): Promise<PosObj> {
+  const have = await getJson<string[] | null>('search/manifest.json', null);
+  if (have && have.indexOf(code) < 0) return {};
+  return getJson<PosObj>('pos/' + code + '.json', {});
+}
+
+// The smallest spread of the text's words against the query's order: from each list (a word's positions in the
+// entry less the word's place in the query, sorted) one value, as close together as can be; the spread is the
+// largest less the smallest. 0 = the words stand as typed, side by side.
+export function spread(lists: number[][]): number {
+  const k = lists.length;
+  if (!k || lists.some((l) => !l.length)) return Infinity;
+  const at = new Array<number>(k).fill(0);
+  let best = Infinity;
+  for (;;) {
+    let lo = Infinity, hi = -Infinity, li = 0;
+    for (let i = 0; i < k; i++) {
+      const v = lists[i][at[i]];
+      if (v < lo) { lo = v; li = i; }
+      if (v > hi) hi = v;
+    }
+    if (hi - lo < best) best = hi - lo;
+    if (best === 0 || ++at[li] >= lists[li].length) return best;
+  }
+}
+// an exact search's order: the spread in steps (side by side, one word between, two, a few, a sentence, further),
+// then the score
+const nearStep = (d: number) => (d <= 2 ? d : d <= 5 ? 3 : d <= 15 ? 4 : d <= 40 ? 5 : 6);
 
 // What a word of a snippet must be to count as matched: one of the terms (or a prefix of it, for the last,
 // unfinished token), the same behind a prefix letter, or the same spelling skeleton.
@@ -216,18 +304,24 @@ const MAXKEYS = 400;
 
 // Level 1 of the inexact search: exact terms, prefix variants, the ו/י-free skeleton, and (for the last token,
 // which the user may not have finished) every term that begins with it. An entry must match every token.
+// A word in quotes is exact (parseQuery): the term as written only. With two words or more, the entries holding
+// every word as written come first, ordered by how close the words stand in the query's order (nearStep), then by
+// the score; an exact search has only those. After them, the rest, by the score raised for closeness.
 export async function searchText(q: string, limit = 50): Promise<Result> {
   const stop = await loadStop();
   await Promise.all([loadToc(), loadIndex()]);
-  let toks = normalize(q).filter((t) => t.length >= 2);
-  const none: Result = { hits: [], total: 0, match: () => false };
-  if (!toks.length) return none;
-  const real = toks.filter((t) => !stop.has(t));
-  if (toks.length > 1 && real.length) toks = real;
+  const pq = parseQuery(q);
+  let words = pq.words.filter((w) => w.t.length >= 2);
+  const none: Result = { hits: [], total: 0, match: () => false, exact: pq.exact };
+  if (!words.length) return none;
+  const real = words.filter((w) => !stop.has(w.t));
+  if (words.length > 1 && real.length) words = real;
+  const toks = words.map((w) => w.t);
   const last = toks.length - 1;
 
   const exact = new Set<string>(), prefixes: string[] = [], skels = new Set<string>();
   const perTok: Cand[][] = toks.map((t, i) => {
+    if (words[i].exact) { exact.add(t); return [{ term: t, v: 1, prefix: false }]; }
     const pre = i === last && t.length >= 3;
     const cs: Cand[] = [{ term: t, v: 1, prefix: pre }];
     exact.add(t);
@@ -251,7 +345,10 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
   const byCode: { [c: string]: Shard } = {};
   codes.forEach((c, i) => { byCode[c] = loaded[i]; });
 
-  const maps: Map<number, number>[] = perTok.map((cs) => {
+  // per word, the entries holding it as written (its own term: the word, or the word behind a prefix letter of the
+  // text), apart from those found only through another spelling, a longer word or the word without its first letter
+  const written: Set<number>[] = toks.map(() => new Set<number>());
+  const maps: Map<number, number>[] = perTok.map((cs, ti) => {
     const m = new Map<number, number>();
     for (const c of cs) {
       const sh = byCode[hex2(c.term.replace(/^~/, ''))];
@@ -260,6 +357,7 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
         const ps = sh.obj[term];
         if (!ps) return;
         for (const p of ps) m.set(p[0], (m.get(p[0]) || 0) + FW[p[1]] * p[2] * bonus * c.v);
+        if (term === toks[ti]) for (const p of ps) written[ti].add(p[0]);
       };
       if (!c.prefix) { add(c.term, 2); continue; }
       // the keys are sorted: find the first that is >= the term and walk while they begin with it
@@ -284,7 +382,48 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
     }
     list.push([idx, s]);
   });
-  list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+
+  // how close: each word's positions in each entry (the word as written and, for an inexact word, behind a prefix
+  // letter of the query: the terms the score came from, completions and other spellings aside)
+  const near = new Map<number, number>();
+  if (toks.length > 1 && list.length) {
+    const termsOf = toks.map((t, i) => (words[i].exact ? [t] : [t].concat(variants(t))));
+    const codes2: string[] = [];
+    termsOf.forEach((ts) => ts.forEach((t) => { const c = hex2(t); if (codes2.indexOf(c) < 0) codes2.push(c); }));
+    const got = await Promise.all(codes2.map(posShard));
+    const objOf: { [c: string]: PosObj } = {};
+    codes2.forEach((c, i) => { objOf[c] = got[i]; });
+    const want = new Set(list.map((x) => x[0]));
+    const at = termsOf.map((ts, i) => {
+      const m = new Map<number, number[]>();
+      for (const t of ts) {
+        for (const row of objOf[hex2(t)][t] || []) {
+          if (!want.has(row[0])) continue;
+          const l = m.get(row[0]) || [];
+          let p = row[1];
+          l.push(p - words[i].off);
+          for (let j = 2; j < row.length; j++) { p += row[j]; l.push(p - words[i].off); }
+          m.set(row[0], l);
+        }
+      }
+      if (ts.length > 1) m.forEach((l) => l.sort((a, b) => a - b));
+      return m;
+    });
+    for (const [idx] of list) near.set(idx, spread(at.map((m) => m.get(idx) || [])));
+  }
+  const d = (idx: number) => { const v = near.get(idx); return v === undefined ? Infinity : v; };
+  // With two words or more, typed without quotes too (the user, 18/11: "I'd type it without the quotes"): first the
+  // entries holding every word as written, the closest first, as an exact search orders them; then the rest, by
+  // the score raised for closeness (twice for the words side by side, less the further apart). One word: by score.
+  const asWritten = new Set<number>();
+  if (toks.length > 1 || pq.exact) for (const [idx] of list) if (written.every((s) => s.has(idx))) asWritten.add(idx);
+  if (!pq.exact) for (const x of list) x[1] *= 1 + 1 / (1 + d(x[0]));
+  list.sort((a, b) => {
+    const wa = asWritten.has(a[0]) ? 0 : 1, wb = asWritten.has(b[0]) ? 0 : 1;
+    if (wa !== wb) return wa - wb;
+    if (!wa) { const s = nearStep(d(a[0])) - nearStep(d(b[0])); if (s) return s; }
+    return b[1] - a[1] || a[0] - b[0];
+  });
   const top = list.slice(0, limit);
 
   const files: { [n: number]: string[] } = {};
@@ -298,7 +437,7 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
     const row = entryRow(idx);
     if (!row) continue;
     const f = Math.floor(idx / SNIP_ENTRIES);
-    hits.push({ idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score });
+    hits.push({ idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score, near: d(idx), asWritten: asWritten.has(idx) });
   }
-  return { hits, total: list.length, match: makeMatcher(exact, prefixes, skels) };
+  return { hits, total: list.length, match: makeMatcher(exact, prefixes, skels), exact: pq.exact };
 }

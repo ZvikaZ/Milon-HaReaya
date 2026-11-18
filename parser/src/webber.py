@@ -10,10 +10,12 @@ the full dictionary text, so it is gitignored):
     search/             heads.json (headword index), <hex>.json (full-text shards by the first two letters of a
                         term), stop.json (stoplist), manifest.json (shard names)
     snip/NNN.json       25 entries' text beginnings each (a search result's snippet)
+    pos/<hex>.json      word positions by term, the same shards as search/ (exact search ranks by how close the
+                        words are; loaded only for it): {term: [[entry, first position, gaps...]]}
     report.txt          counts, sizes, the stoplist, unresolved circle references, warnings
 
 Entries: the items between two new_line items of 2+ line breaks (what helpers.sectionize_in_pages calls a section),
-and a heading ends an entry as well. Headings are structure, not entries. An entry's headword is the text of its
+and a heading ends an entry as well, and so does a real headword opening a line (split_page). Headings are structure, not entries. An entry's headword is the text of its
 leading subject_* items; entries without one (intros, mottos, approbations) have headword null.
 
 build() works on a deep copy: main.py runs --web before --pdf on the same data. qa/web_check.py checks the files
@@ -38,6 +40,7 @@ import shutil
 OUT = "webdata"
 LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
 SNIP_ENTRIES = 25      # entries per snippet file
+POS_GAP = 50           # word positions: the gap between an entry's fields (headword, text, footnotes, sources)
 SNIP_CHARS = 120
 STOP_COUNT = 40
 FRONT_ID = "פתיחה"       # the front matter's entry ids: פתיחה/<section short name>/#n
@@ -425,15 +428,19 @@ class Builder:
         notes = self.pages[pi]["footnotes"]
         head, body, srcs, fns = [], [], [], []
         leading = True
+        # A piece glues to the one before it in the same field, as printed; a space only where something was taken
+        # out between them (a line break, a note mark, a piece of the other field). Until Nov 2026 the pieces were
+        # joined with a space, and a word Word printed in two runs was two words to the search: "ה" + "אידיאה"
+        # (האידיאה), "ולישר" + "י" (ולישרי), in 274 of the book's 7399 entries (lab/scripts/join_diff.py); the
+        # positions of exact search counted them as two.
+        last = None
         for t, v in items:
-            if t == "new_line":
-                continue
-            if t == "footnote":
-                note = notes.get(self.rel(v))
-                if note:
-                    fns.append(" ".join(c["text"] for c in note["content"] if c["style"] != "new_line"))
-                continue
-            if t in FOOT:
+            if t == "new_line" or t in FOOT:
+                if t == "footnote":
+                    note = notes.get(self.rel(v))
+                    if note:
+                        fns.append("".join(" " if c["style"] == "new_line" else c["text"] for c in note["content"]))
+                last = None
                 continue
             v = strip_marks(v)
             if leading and t.startswith("subject"):
@@ -441,13 +448,12 @@ class Builder:
                 continue
             if v.strip():
                 leading = False
-            if t.startswith("source"):
-                srcs.append(v)
-            else:
-                body.append(v)
+            field = srcs if t.startswith("source") else body
+            field.append(v if last is field else " " + v)
+            last = field
         hw_text = "".join(head).strip()
         return dict(sec=sec, page=pi, letter=letter, items=items, hw_text=hw_text, headless=False,
-                    head=hw_text, body=" ".join(body), src=" ".join(srcs), fn=" ".join(fns),
+                    head=hw_text, body="".join(body).strip(), src="".join(srcs).strip(), fn=" ".join(fns),
                     hw=re.sub(r"\s+", " ", hw_text).strip(" -:.,") or None)
 
     @staticmethod
@@ -825,6 +831,11 @@ class Builder:
         stop = set(self.stop)
 
         index = collections.defaultdict(dict)
+        # word positions, for exact search (the user, 17/11/2026: "לשם רמחל", the closer the two words the better):
+        # term -> entry -> the positions of the words it stands for (the word as written, or behind a prefix
+        # letter: the same words as its postings). An entry's words are numbered in its fields' order (headword,
+        # text, footnotes, sources), stop words counted, POS_GAP between fields.
+        pos = collections.defaultdict(lambda: collections.defaultdict(list))
 
         def add(term, key, w):
             d = index[term]
@@ -832,16 +843,20 @@ class Builder:
                 d[key] = w
 
         for e, fs in zip(E, fields):
+            p = 0
             for fc, toks in fs:
                 k = (e["idx"], fc)
                 f = FRONT_WEIGHT if e["front"] else 1
                 for tok in toks:
+                    p += 1
                     if len(tok) < 2 or (fc and tok in stop):
                         continue
                     add(tok, k, f)
+                    pos[tok][e["idx"]].append(p)
                     for v in variants(tok):
                         if not (fc and v in stop):
                             add(v, k, 0.5 * f)
+                            pos[v][e["idx"]].append(p)
                         # the spelling behind a prefix letter too: הרושם under ~רשמ, so "רשם" finds it (until Nov
                         # 2026 only the word as written had its skeleton, ~הרשמ: "רשם" missed 28 of the 72 entries
                         # of רושם, site/test/search.test.ts)
@@ -851,11 +866,20 @@ class Builder:
                     sk = skeleton(tok)
                     if sk:
                         add("~" + sk, k, 0.4 * f)
+                p += POS_GAP
         shards = collections.defaultdict(dict)
         for term in sorted(index):
             shards[hex2(term.lstrip("~"))][term] = [[i, f, w] for (i, f), w in sorted(index[term].items())]
         self.nterms = len(index)
         self.nskel = sum(1 for t in index if t[0] == "~")
+        # pos/<shard>.json: {term: [[entry, first position, the gaps to the next ones...], ...]} (gaps: smaller files)
+        pshards = collections.defaultdict(dict)
+        for term in sorted(pos):
+            rows = []
+            for i, ps in sorted(pos[term].items()):
+                ps = sorted(set(ps))
+                rows.append([i, ps[0]] + [b - a for a, b in zip(ps, ps[1:])])
+            pshards[hex2(term)][term] = rows
 
         heads = {}
         for e in E:
@@ -881,6 +905,12 @@ class Builder:
         with open(os.path.join(OUT, "search", "stop.json"), "wb") as f:
             f.write(dump(self.stop))
         self.nshards = len(shards)
+        # one for every shard of search/ (manifest.json), an empty one where its terms are all skeletons: the site
+        # fetches pos/<code> only for a code the manifest lists, and finds it
+        os.makedirs(os.path.join(OUT, "pos"))
+        for code in shards:
+            with open(os.path.join(OUT, "pos", code + ".json"), "wb") as f:
+                f.write(dump(pshards.get(code, {})))
 
         os.makedirs(os.path.join(OUT, "snip"))
         for n in range((len(E) + SNIP_ENTRIES - 1) // SNIP_ENTRIES):
@@ -901,7 +931,7 @@ class Builder:
 
     def sizes(self):
         groups = {}
-        for g in ("chunks", "index", "search", "snip", "toc.json"):
+        for g in ("chunks", "index", "search", "snip", "pos", "toc.json"):
             path = os.path.join(OUT, g)
             files = [path] if os.path.isfile(path) else [os.path.join(path, n) for n in sorted(os.listdir(path))]
             raw = zipd = 0

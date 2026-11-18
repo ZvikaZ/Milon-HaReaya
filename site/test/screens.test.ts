@@ -229,6 +229,58 @@ describe('search as you type', () => {
     expect($('a.hit')).toBeNull();
   });
 
+  it('the exact switch puts the query in quotes and takes them away', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), 'אור');
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const sw = () => $('.smode .exact') as HTMLButtonElement;
+    expect(sw().getAttribute('aria-pressed')).toBe('false');
+    expect($$('ul.sugg li .t').length).toBeGreaterThan(1);
+    click(sw());
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent('"אור"'));
+    await until(() => ctl.calls.includes('"אור"') && $$('ul.sugg li .t').length === 1, 'the exact results');
+    expect(sw().getAttribute('aria-pressed')).toBe('true');
+    expect(text('.smode span')).toBe('המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם');
+    expect(text('ul.sugg li .t')).toBe('אור');
+    const loose = new Set(ctl.results.get('אור')!.hits.map((h) => h.id));
+    await until(() => $$('a.hit').length > 0 && !$('.hits.stale'), 'the exact text results');
+    expect(ctl.results.get('"אור"')!.hits.every((h) => loose.has(h.id))).toBe(true);
+    click(sw());
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent('אור'));
+    await until(() => sw().getAttribute('aria-pressed') === 'false', 'the switch off');
+    expect($('.smode span')).toBeNull();
+  });
+
+  it('two words typed without quotes: a line where the hits holding both as written end', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    // a two-word headword of the spec book whose search has both kinds of hits
+    let q = '';
+    for (const k of ROWS.map((r) => r[1] || '').filter((h) => /^[א-ת]+ [א-ת]+$/.test(h))) {
+      const r = await m.Q.searchText(k, 1000);
+      if (r.hits.some((h) => h.asWritten) && r.hits.some((h) => !h.asWritten)) { q = k; break; }
+    }
+    expect(q).not.toBe('');
+    type(pageBox(), q);
+    await until(() => $$('a.hit').length > 0 && !$('.hits.stale') && ctl.results.has(q), 'the text results');
+    const r = ctl.results.get(q)! as unknown as { hits: { asWritten: boolean }[] };
+    const n = r.hits.filter((h) => h.asWritten).length;
+    const kids = Array.from($('.results section.hits')!.children).filter((e) => e.matches('a.hit, h3.tier'));
+    expect(kids.map((e) => e.tagName)).toEqual([...Array(n).fill('A'), 'H3', ...Array(r.hits.length - n).fill('A')]);
+    expect(text('.hits h3.tier')).toBe('גם בצורות אחרות');
+  });
+
+  it('an exact search that finds nothing says so and offers the inexact one', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), '"' + NONSENSE + '"');
+    await until(() => (text('.results .empty') || '').includes('לא נמצא'), 'the nothing-found text');
+    expect(text('.results .empty')).toBe('לא נמצא דבר עבור "' + NONSENSE + '" בחיפוש מדויק. חיפוש לא מדויק מוצא גם צורות וכתיב אחרים.');
+    click(button('חיפוש לא מדויק')!);
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent(NONSENSE));
+  });
+
   it('the empty box shows the recent searches; a chip searches again; the list clears', async () => {
     store('searches', [{ q: HW, t: 2 }, { q: HW2, t: 1 }]);
     const m = await app('#/search');

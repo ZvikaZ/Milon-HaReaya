@@ -1,6 +1,6 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 17/11/2026, 23:00. Branch `pdf-revival`, nothing pushed.*
+*Updated 18/11/2026, 09:30. Branch `pdf-revival`, nothing pushed.*
 
 - **Preview link** (for the phone): https://milonhareaya--preview-uzu4bvad.web.app (until 17/12; each redeploy renews it).
 - The main address, https://milonhareaya.web.app, stays empty until publication.
@@ -9,15 +9,21 @@
 
 ## Now
 
-- **Working on:** exact search (#52, #52b: your "לשם רמחל").
+- **Working on:** the נספחות contents (#31, #38).
 - **Done since the login change:**
+  - exact search (#52, #52b) with your 18/11 correction, "I'd type it without the quotes":
+    - **typed plainly** (לשם רמח"ל): first the entries holding every word as written, the closest first; then a line "גם בצורות אחרות" and the looser ones, those too raised by closeness;
+    - **in quotes, or the "מדויק" switch:** only the exact ones;
+    - for your example the book has 4 exact entries, and 49 in all;
+    - a fix found on the way: 274 entries' words that Word printed in two runs were two words to the search ("ה" + "אידיאה");
   - the footnote link (#53);
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
   1. the נספחות contents (#31, #38), and checking the glossary's entries (#P2);
   2. typo tolerance and "did you mean" (#9);
-  3. stable ids for repeated headwords (F7).
+  3. a search result shows where the words are, and the entry opens with them marked (F8);
+  4. stable ids for repeated headwords (F7).
 - **Not committed:** nothing.
 - **Last commits:**
   - `4a3f677`: the + for a new tab on phones (#26 ✅);
@@ -143,8 +149,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 53 | 23:10 | **A link to a footnote**, not only to an entry ("אם לא מסובך"). The entry's address plus the note's number (`#/e/<entry>?n=3`), stable across rebuilds. The note card has "שתף" and "העתק עם קישור". The link opens the entry, then the note's card; closing the card stays closed | ✅ tested (unit + browser, phone and wide) |
 | 55 | 23:45 | **A Windows build**, "much later". The PWA already installs on Windows from Edge or Chrome. For a Microsoft Store listing, package the same PWA (PWABuilder → MSIX): no second app to keep | ⬜ after deployment |
 | 54 | 23:40 | **PWA in the plan?** Already in the site: `manifest.webmanifest`, icons (192, 512, maskable, 180 for iPhone), the iPhone tags, a service worker (`public/sw.js`, unit tests `test/sw.test.ts`). Left:<br>• a browser test: installable (manifest fields, the worker controls the page after a reload), offline reading of chunks already read, a new version taking over;<br>• an **"התקנה" (install) button** where the browser offers one (Android Chrome, desktop: `beforeinstallprompt`), in the settings sheet;<br>• the iPhone how-to (Share → Add to Home Screen), shown on iPhone only | ⬜ Polish (button, how-to) + Tests |
-| 52b | 23:30 | **Exact search, your example:** `"לשם רמחל"` finds every entry that holds exactly the word לשם and exactly the word רמחל (רמח"ל too: quote marks inside a word don't count). Not "שם" behind a ל, not לשמה, not רמחל-something. **The closer the two words are, the higher the result.** Today the search can't do it: it drops the ל of לשם, so it searches שם, one of the commonest words, and has no word positions to measure closeness. The plan:<br>• webber writes word positions in separate files, loaded only for an exact or multi-word search, so ordinary search costs nothing more;<br>• exact mode keeps every word as written, all of them required;<br>• results are ranked by the smallest window holding all the words, then by score. | ⬜ next, after the webber step now running |
-| 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. The plan: a word or phrase in quotes ("תקון העולם") = those words exactly, in that order (no other spellings, no completion, no typo; prefix letters ו/ה/ב/ל/מ/ש/כ still allowed). Plus an "מדויק" switch on the search screen, for anyone who doesn't know about the quotes. With #9, so the fuzzy search never takes exactness away | ⬜ Polish, with #9 |
+| 52b | 23:30 | **Exact search, your example:** `"לשם רמחל"` finds every entry that holds exactly the word לשם and exactly the word רמחל (רמח"ל too: quote marks inside a word don't count). Not "שם" behind a ל, not לשמה, not רמחל-something. **The closer the two words are, the higher the result.** Today the search can't do it: it drops the ל of לשם, so it searches שם, one of the commonest words, and has no word positions to measure closeness. The plan:<br>• webber writes word positions in separate files, loaded only for an exact or multi-word search, so ordinary search costs nothing more;<br>• exact mode keeps every word as written, all of them required;<br>• results are ranked by the smallest window holding all the words, then by score.<br>**18/11, your correction: "I'd type it without the quotes".** So a plain search of two words or more puts the entries holding every word as written first (the closest first), then a line "גם בצורות אחרות" and the looser ones. Quotes or the "מדויק" switch show only the exact ones. | ✅ tested: unit (a made-up book pins each rule; the spec and full books checked on their own words; each rule's test fails without it), screens, browser (your example typed letter by letter, phone and wide); `qa/web_check.py` reads every entry's words back from the positions |
+| 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 
 ## Found along the way (not requested)
 
@@ -153,6 +159,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ⬜ Polish |
 | F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ✅ tested (`67cd329`): up to 22 characters; a browser test (it found 25 split on one phone screen without the rule) |
 | F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ⬜ before Publish |
+| F8 | **A result shows the entry's beginning, not the place of the words.** In "לשם רמח"ל" 3 of the 4 exact results show neither word, so you can't see why they were found. Show a snippet around the words (from the positions; the text is in the chunks), and mark the words when the entry opens | ⬜ Polish |
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
 | F5 | The browser tests against the preview link timed out on tonight's slow connection | ⬜ rerun on a good one |
@@ -163,7 +170,9 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 ### 1. Polish
 - [ ] #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
 - [ ] **#P2 The glossary** (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
-- [ ] #52 exact search (quotes, an "מדויק" switch) and #9 one typo in a headword, "did you mean". Together, with tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
+- [x] #52 exact search (quotes, an "מדויק" switch; typed plainly, the exact hits first).
+- [ ] #9 one typo in a headword, "did you mean". Tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
+- [ ] F8 a result's snippet at the words; the entry opens with them marked.
 - [ ] #25 circle references.
 - [ ] F1 fonts, F3 keyboard, F4 export and import.
 - [ ] **A pass over every screen in A:** settings, tabs, saved, history, night and sepia. Screenshots: `SHOTS=<folder> npm --prefix site run e2e -- e2e/shots.full.spec.ts`.

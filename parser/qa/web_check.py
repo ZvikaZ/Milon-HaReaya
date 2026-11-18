@@ -14,6 +14,8 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
   index/entries.json, every chunk of toc.json exists and holds the entries the index says. No source tag
   (<span class="src">) holds only marks: the site draws a source as a tag.
 - The search files load, the headword index is sorted, postings point to real entries, snippets cover every entry.
+- pos/ (exact search's word positions): each entry's words, position by position, are its printed text's, found
+  again here from debug.json (check_positions). A word Word printed in two runs is one word.
 - qa/xref_cases.csv: circle references that must link to a given entry, or to none (cases from the user and from
   wrong links found when webber.resolve's rules were written).
 - The contract the site relies on (docs/site-tests.md, layer 1): each shard's file name is webber.hex2 of each of
@@ -38,9 +40,10 @@ import webber  # noqa: E402  (its hex2 and LIMIT: the site's contract is webber'
 OUT = []
 
 # raw bytes, the full book of 17/11/2026 + about 20% (the site's first load and a search's cost)
-#   (17/11/2026: entries.json 502,475; heads.json 491,981; the largest shard 322,858; the largest snippet file 5,189)
+#   (17/11/2026: entries.json 502,475; heads.json 491,981; the largest shard 322,858; the largest snippet file 5,189;
+#   18/11/2026: the largest positions file 182,000, pos/05d405de.json, the terms beginning המ)
 BUDGET = {"index/entries.json": 603000, "search/heads.json": 590000, "largest shard": 388000,
-          "largest snippet file": 6300}
+          "largest snippet file": 6300, "largest positions file": 218000}
 
 
 def say(*a):
@@ -311,6 +314,7 @@ def check_contract(web, toc, rows, fail):
         "largest shard": max(size("search", f) for f in os.listdir(os.path.join(web, "search"))
                              if f not in ("heads.json", "manifest.json", "stop.json")),
         "largest snippet file": max(size("snip", f) for f in os.listdir(os.path.join(web, "snip"))),
+        "largest positions file": max(size("pos", f) for f in os.listdir(os.path.join(web, "pos"))),
     }
     say("sizes (raw bytes, budget): " + ", ".join("%s %d (%d)" % (k, v, BUDGET[k]) for k, v in sizes.items()))
     for k, v in sizes.items():
@@ -327,6 +331,82 @@ def check_contract(web, toc, rows, fail):
                     fail("%s: %d bytes, over webber.LIMIT %d with %d entries" % (c["file"], n, webber.LIMIT, c["count"]))
     if big:
         say("chunks over webber.LIMIT, each a single entry: %s" % ", ".join(big))
+
+
+def printed_fields(items, notes):
+    """An entry's words as printed, in the search's four fields (headword, text, footnotes, sources): the leading
+    headword pieces; the other pieces side by side, a space only where something was taken out between two pieces of
+    a field (a line break, a note mark, a piece of the other field); each footnote's text, its lines spaced."""
+    head, fld, last, lead = [], {"body": [], "src": []}, None, True
+    fns = []
+    for t, v in items:
+        if t == "new_line" or t in FOOT:
+            m = re.fullmatch(r"\s*(\d+)\s*", v) if t == "footnote" else None
+            if m and m.group(1) in notes:
+                fns.append("".join(" " if c["style"] == "new_line" else c["text"] for c in notes[m.group(1)]["content"]))
+            last = None
+            continue
+        v = re.sub("[⁦-⁩]", "", v)     # bidi.py's isolates
+        if lead and t.startswith("subject"):
+            head.append(v)
+            continue
+        if v.strip():
+            lead = False
+        k = "src" if t.startswith("source") else "body"
+        fld[k].append(v if last == k else " " + v)
+        last = k
+    return ["".join(head), "".join(fld["body"]), " ".join(fns), "".join(fld["src"])]
+
+
+def check_positions(web, exp, pages, stop, index_entries, fail):
+    """pos/: for every entry, the word as written at each position (the longest term there: the others are it
+    behind a prefix letter) is the entry's printed text, word by word, as the site's exact search counts it (every
+    token, stop words too; the four fields apart by webber.POS_GAP; a word of one letter, or a stop word outside the
+    headword, has its place but no term). One file for every shard of search/, its terms under their own shard,
+    each term's entries those of its postings."""
+    manifest = set(json.load(open(os.path.join(web, "search", "manifest.json"), encoding="utf-8")))
+    files = set(f[:-5] for f in os.listdir(os.path.join(web, "pos")))
+    if files != manifest:
+        fail("pos/: %d files for %d shards of search/ (missing %r, extra %r)" % (
+            len(files), len(manifest), sorted(manifest - files)[:3], sorted(files - manifest)[:3]))
+    at = collections.defaultdict(dict)        # entry -> position -> the longest term there
+    nrows = 0
+    for code in sorted(files):
+        d = json.load(open(os.path.join(web, "pos", code + ".json"), encoding="utf-8"))
+        for term, rows in d.items():
+            if webber.hex2(term) != code:
+                fail("pos/%s.json holds %r, of another shard" % (code, term))
+            if set(r[0] for r in rows) != index_entries.get(term, set()):
+                fail("pos/%s.json: %r is in other entries than its postings" % (code, term))
+            for r in rows:
+                nrows += 1
+                p = r[1]
+                ps = [p]
+                for g in r[2:]:
+                    if g <= 0:
+                        fail("pos/%s.json: %r in entry %d: positions not rising" % (code, term, r[0]))
+                    p += g
+                    ps.append(p)
+                for p in ps:
+                    cur = at[r[0]].get(p)
+                    if cur is None or len(term) > len(cur):
+                        at[r[0]][p] = term
+    bad = []
+    for idx, (pi, items) in enumerate(exp):
+        want, p = {}, 0
+        for fc, text in enumerate(printed_fields(items, pages[pi]["footnotes"])):
+            for tok in webber.normalize(text):
+                p += 1
+                if len(tok) >= 2 and not (fc and tok in stop):
+                    want[p] = tok
+            p += webber.POS_GAP
+        if want != at.get(idx, {}):
+            got = at.get(idx, {})
+            q = min((k for k in set(want) | set(got) if want.get(k) != got.get(k)), default=None)
+            bad.append("entry %d at %s: printed %r, pos/ %r" % (idx, q, want.get(q), got.get(q)))
+    say("positions: %d rows; entries whose words differ from their printed text: %d %s" % (nrows, len(bad), bad[:3]))
+    if bad:
+        fail("pos/: %d entries' words are not their printed text, e.g. %s" % (len(bad), bad[:3]))
 
 
 def note_text(note):
@@ -471,6 +551,7 @@ def main():
     if any(not (0 <= r[2] < N) for r in heads):
         fail("search/heads.json points beyond the entries")
     nshard = npost = 0
+    index_entries = {}
     for f in os.listdir(os.path.join(args.web, "search")):
         if f in ("heads.json", "manifest.json", "stop.json"):
             continue
@@ -479,11 +560,15 @@ def main():
         if list(d) != sorted(d):
             fail("search/%s: terms are not sorted" % f)
         for term, ps in d.items():
+            if term[0] != "~":
+                index_entries[term] = set(p[0] for p in ps)
             for i, fld, w in ps:
                 npost += 1
                 if not (0 <= i < N and 0 <= fld <= 3 and 0 < w <= 1):
                     fail("search/%s: bad posting %r %r" % (f, term, [i, fld, w]))
     say("search: %d shards, %d postings, %d headword rows" % (nshard, npost, len(heads)))
+    if len(exp) == N:
+        check_positions(args.web, exp, pages, set(load("search", "stop.json")), index_entries, fail)
     snips = sum(len(load("snip", f)) for f in sorted(os.listdir(os.path.join(args.web, "snip"))))
     if snips != N:
         fail("snippets: %d for %d entries" % (snips, N))

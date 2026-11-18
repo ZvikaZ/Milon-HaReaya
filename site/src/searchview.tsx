@@ -1,10 +1,11 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from './store';
 import { entryHash, go, parse, route } from './route';
 import { loadIndex, loadToc } from './data';
 import { addSearch, openEntryInNewTab, searches } from './state';
 import { Icon } from './icons';
-import { headsReady, loadHeads, searchText, suggest, type Hit, type Sugg } from './search';
+import { headsReady, isExact, loadHeads, searchText, suggest, unquote, type Hit, type Sugg } from './search';
 
 // Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
 // address (#/search?q=...), and two boxes write it: on phones the page's own box, at the top of the screen
@@ -122,6 +123,13 @@ export function SearchView({ q }: { q: string }) {
   const t = q.trim();
   const fresh = !!found && found.hq === t;
   const empty = ready && found && fresh && !busy && t && found.groups.length === 0 && found.hits.length === 0;
+  // the exact switch puts the query in quotes, or takes them away: the query (and the address) stays the one state
+  const ex = isExact(t);
+  const words = unquote(t).trim();
+  const flip = () => {
+    setQuery(ex ? words : '"' + words + '"');
+    if (!wide() && input.current) input.current.focus();
+  };
   // a click opens the entry here; Ctrl/⌘+click or the middle button in a new tab
   const open = (id: string, hw: string) => ({
     onClick: (e: MouseEvent) => {
@@ -148,6 +156,12 @@ export function SearchView({ q }: { q: string }) {
         {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
       </form>
       <div class="results" aria-busy={!ready}>
+        {t && words && (
+          <div class="smode">
+            <button type="button" class={'exact' + (ex ? ' on' : '')} aria-pressed={ex} onClick={flip}>מדויק</button>
+            {ex && <span>המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם</span>}
+          </div>
+        )}
         {t && !ready && !failed && <p class="empty loading">טוען את החיפוש…</p>}
         {failed && (
           <p class="empty">החיפוש לא נטען: אין חיבור לרשת. <button class="link" onClick={load}>נסו שוב</button></p>
@@ -160,14 +174,14 @@ export function SearchView({ q }: { q: string }) {
                 <button key={x.q} onClick={() => setQuery(x.q)}>{x.q}</button>))}</div>
               <button class="link" onClick={() => searches.set([])}>נקה חיפושים אחרונים</button>
             </section>
-          ) : <p class="empty">הקלידו ערך או מילה. התוצאות מופיעות תוך כדי הקלדה: קודם הערכים, אחר כך כל מקום בספר שהמילה מופיעה בו.</p>
+          ) : <p class="empty">הקלידו ערך או מילה. התוצאות מופיעות תוך כדי הקלדה: קודם הערכים, אחר כך כל מקום בספר שהמילה מופיעה בו. מילים במירכאות ("לשם רמח"ל") נמצאות רק כפי שנכתבו.</p>
         )}
         {t && found && found.groups.length > 0 && (
           <section>
             <h2>ערכים</h2>
             <ul class="sugg">{found.groups.map((g) => (
               <li key={g.id}><a href={entryHash(g.id)} {...open(g.id, g.hw)}>
-                <span class="t"><Head hw={g.hw} q={t} /></span>
+                <span class="t"><Head hw={g.hw} q={words} /></span>
                 <span class="s">{g.sec}{g.n > 1 ? ', ' + g.n + ' ערכים' : ''}</span>
               </a></li>))}</ul>
           </section>
@@ -175,14 +189,20 @@ export function SearchView({ q }: { q: string }) {
         {t && found && found.hits.length > 0 && (
           <section class={'hits' + (fresh ? '' : ' stale')} aria-busy={!fresh}>
             <h2>בכל הטקסט{!fresh ? '' : found.total > found.hits.length ? ` (${found.hits.length} הראשונים מתוך ${found.total})` : ` (${found.total})`}</h2>
-            {found.hits.map((h) => (
-              <a key={h.id} class="hit" href={entryHash(h.id)} {...open(h.id, h.hw)}>
-                <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
-                <span class="p"><Marked text={h.snip} match={found.match} /></span>
-              </a>))}
+            {found.hits.map((h, i) => (
+              <Fragment key={h.id}>
+                {/* where the hits holding every word as written end and the looser ones begin */}
+                {i > 0 && !h.asWritten && found.hits[i - 1].asWritten && <h3 class="tier">גם בצורות אחרות</h3>}
+                <a class="hit" href={entryHash(h.id)} {...open(h.id, h.hw)}>
+                  <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
+                  <span class="p"><Marked text={h.snip} match={found.match} /></span>
+                </a>
+              </Fragment>))}
           </section>
         )}
-        {empty && <p class="empty">לא נמצא דבר עבור "{t}". נסו מילה קצרה יותר, צורה אחרת של המילה או כתיב אחר.</p>}
+        {empty && (ex
+          ? <p class="empty">לא נמצא דבר עבור {t} בחיפוש מדויק. <button class="link" onClick={flip}>חיפוש לא מדויק</button> מוצא גם צורות וכתיב אחרים.</p>
+          : <p class="empty">לא נמצא דבר עבור "{t}". נסו מילה קצרה יותר, צורה אחרת של המילה או כתיב אחר.</p>)}
       </div>
     </div>
   );

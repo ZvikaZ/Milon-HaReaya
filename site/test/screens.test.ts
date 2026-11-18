@@ -466,13 +466,12 @@ describe('sheets', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('true');
     const items = $$('.sheet-ref .sh-others li a');
     expect(items.map((a) => a.getAttribute('href'))).toEqual(others.map(([r]) => m.R.entryHash(r[0])));
-    // the section where it is not the card's own
+    // every row names its section, the card's own too (the user, 18/11, on "ועוד 13 ערכים בשם קדושה": "better to
+    // say on each option which section it is from"; until then only where it was not the card's)
     const own = m.D.sections[rows.find((r) => r[0] === shared)![3]].short;
-    expect(items.map((a) => (a.querySelector('.o-sec') ? a.querySelector('.o-sec')!.textContent : own)))
+    expect(items.map((a) => (a.querySelector('.o-sec') ? a.querySelector('.o-sec')!.textContent : null)))
       .toEqual(others.map(([r]) => m.D.sections[r[3]].short));
-    for (const [a, [r]] of items.map((a, k) => [a, others[k]] as const)) {
-      if (m.D.sections[r[3]].short === own) expect(a.querySelector('.o-sec')).toBeNull();
-    }
+    expect(others.some(([r]) => m.D.sections[r[3]].short === own), 'a row in the card\'s own section').toBe(true);
     // the opening words: the search's snippet of each
     const snips = await m.Q.snippetsOf(others.map(([, i]) => i));
     expect(items.map((a) => a.querySelector('.o-snip')!.textContent)).toEqual(snips.map((s) => s || '—'));

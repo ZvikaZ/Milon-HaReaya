@@ -100,10 +100,11 @@ function SheetBody({ s }: { s: SheetState }) {
 }
 
 // The other entries of the same headword, under a preview: a button that opens their list, each with its section
-// (when not the card's own) and opening words; a click shows that one in the card, Ctrl/⌘+click or the middle
-// button in a new tab. Until 18/11/2026 a line said "ועוד 8 ערכים בשם מוסר" and nothing led to them (the user:
-// "it must be accessible").
-function Others({ id, hw, sec, anchor }: { id: string; hw: string; sec: string; anchor?: DOMRect }) {
+// and opening words; a click shows that one in the card, Ctrl/⌘+click or the middle button in a new tab. Until
+// 18/11/2026 a line said "ועוד 8 ערכים בשם מוסר" and nothing led to them (the user: "it must be accessible"); the
+// same day the section was shown only where it was not the card's (the user: "better to say on each which section
+// it is from").
+function Others({ id, hw, anchor }: { id: string; hw: string; anchor?: DOMRect }) {
   const [list, setList] = useState<{ id: string; sec: string; snip: string }[] | null>(null);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -132,7 +133,7 @@ function Others({ id, hw, sec, anchor }: { id: string; hw: string; sec: string; 
       {open && (
         <ul>{list.map((o) => (
           <li key={o.id}><a href={entryHash(o.id)} onClick={go(o.id)} onAuxClick={go(o.id)}>
-            {o.sec !== sec && <span class="o-sec">{o.sec}</span>}<span class="o-snip">{o.snip || '—'}</span>
+            <span class="o-sec">{o.sec}</span><span class="o-snip">{o.snip || '—'}</span>
           </a></li>
         ))}</ul>
       )}
@@ -165,7 +166,7 @@ function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
       <h2 class="sh-hw">{state.hw || 'ערך'}</h2>
       <div class="sh-sec">{state.sec}</div>
       <div class="sh-text" onClick={cardClick(anchor)} onAuxClick={cardClick(anchor)} dangerouslySetInnerHTML={{ __html: state.html }} />
-      {state.hw && <Others id={id} hw={state.hw} sec={state.sec} anchor={anchor} />}
+      {state.hw && <Others id={id} hw={state.hw} anchor={anchor} />}
       <div class="btns">
         <button class="p" onClick={() => navigate(entryHash(id))}>פתח כאן</button>
         <button onClick={() => openEntryInNewTab(id, state.hw)}>פתח בלשונית חדשה</button>

@@ -432,7 +432,7 @@ function SettingsPanel() {
         <div class="seg">{SPACINGS.map((_, i) => (
           <button key={i} class={st.spacing === i ? 'on' : ''} onClick={() => set({ spacing: i })}>{['צפוף', 'רגיל', 'מרווח'][i]}</button>))}</div></div>
       <div class="row"><span>רקע</span>
-        <div class="seg">{(['system', 'light', 'sepia', 'dark'] as const).map((t) => (
+        <div class="seg">{(['light', 'sepia', 'dark', 'system'] as const).map((t) => (
           <button key={t} class={st.theme === t ? 'on' : ''} onClick={() => set({ theme: t })}>
             {{ system: 'אוטומטי', light: 'בהיר', sepia: 'ספיה', dark: 'לילה' }[t]}</button>))}</div></div>
       <div class="row"><span>מראי מקומות</span>

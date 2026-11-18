@@ -20,7 +20,7 @@
 }
 :root {
   --fs: 19px; --lh: 1.85; --top: 54px; --tb: 58px; --pg: 3px; color-scheme: light;
-  --text: "Frank Ruhl Libre", "Frank Ruehl CLM", "FrankRuehl", "Times New Roman", serif;
+  --text: "Frank Ruhl Libre Variable", "Frank Ruhl Libre", "Frank Ruehl CLM", "FrankRuehl", "Times New Roman", serif;
   --ui: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -275,6 +275,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .list a { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; text-decoration: none; }
 .list b { font: 700 18px var(--text); color: var(--ink); }
 .list span { margin-right: auto; font: 12.5px var(--ui); color: var(--muted); }
+/* the saved list: each row's ✕ beside its link, and the undo line above the tab bar */
+.list li.rm { display: flex; align-items: center; }
+.list li.rm a { flex: 1; min-width: 0; }
+.list .x { flex: none; width: 44px; height: 44px; margin-left: 4px; display: grid; place-items: center; border: 0;
+  border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.list .x:hover { color: var(--ink); background: var(--tint); }
+.undo { position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(var(--tb) + 14px + env(safe-area-inset-bottom));
+  max-width: 440px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+  border-radius: 10px; background: var(--ink); color: var(--paper); font: 15px var(--ui); box-shadow: 0 6px 20px var(--shadow); }
+.undo span { flex: 1; }
+.undo button { border: 0; background: none; color: inherit; font: 700 15px var(--ui); text-decoration: underline;
+  padding: 6px 4px; cursor: pointer; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips a, .chips button { padding: 5px 13px; border-radius: 16px; background: var(--mist); color: var(--cobalt); text-decoration: none; font: 14.5px var(--ui); }
 .empty { color: var(--muted); font: 15.5px/1.7 var(--ui); }

@@ -1036,6 +1036,30 @@ describe('home, saved, history', () => {
     expect(text('.page .list b')).toBe(HW);
   });
 
+  // a reader's suggestion, 18/11/2026: remove a saved entry from the list without opening it
+  it('saved: the ✕ of a row removes it without opening it; "בטל" puts it back in its place', async () => {
+    store('saved', [{ id: 'a/1', hw: 'אלף', sec: 'מדור', t: 3 }, { id: 'a/2', hw: 'בית', sec: 'מדור', t: 2 },
+      { id: 'a/3', hw: 'גימל', sec: 'מדור', t: 1 }]);
+    const m = await app('#/saved');
+    await until(() => $$('.page .list li button.x').length === 3, 'a ✕ on each row');
+    expect($$('.page .list li button.x')[1].getAttribute('aria-label')).toContain('בית');
+    click($$('.page .list li button.x')[1]);
+    await until(() => $$('.page .list li').length === 2, 'the row removed');
+    expect(location.hash).toBe('#/saved');
+    expect(ctl.opened).toEqual([]);
+    expect(m.S.saved.get().map((s) => s.id)).toEqual(['a/1', 'a/3']);
+    expect(JSON.parse(localStorage.getItem('milon.saved')!).map((s: { id: string }) => s.id)).toEqual(['a/1', 'a/3']);
+    expect(text('.undo')).toContain('בית');
+    click(button('בטל')!);
+    await until(() => $$('.page .list li').length === 3, 'the row back');
+    expect(m.S.saved.get().map((s) => s.id)).toEqual(['a/1', 'a/2', 'a/3']);
+    expect($('.undo')).toBeNull();
+    // the last one removed: the empty text, and the undo still there
+    for (let k = 3; k > 0; k--) { click($$('.page .list li button.x')[0]); await until(() => $$('.page .list li').length === k - 1, 'removed'); }
+    expect(text('.page .empty')).toContain('עוד לא נשמרו ערכים');
+    expect(text('.undo')).toContain('גימל');
+  });
+
   it('saved: a stored list shows at once, a headless entry by its section', async () => {
     store('saved', [{ id: 'a/1', hw: null, sec: 'מדור', t: 1 }]);
     await app('#/saved');

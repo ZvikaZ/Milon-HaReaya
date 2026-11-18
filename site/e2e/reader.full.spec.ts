@@ -380,6 +380,50 @@ test('phones: a + beside the tabs\' counter; wide screens: the tab strip\'s own 
   await expect(counter).toHaveText('2');
 });
 
+// F1: until 18/11/2026 the page waited for Google's font stylesheet before showing anything (on a weak connection
+// the browser tests timed out waiting for the page to load); the font is the site's own now
+test('the page loads nothing from other sites; the text is set in the site\'s own font', async ({ page }) => {
+  const urls: string[] = [];
+  page.on('request', (r) => { urls.push(r.url()); });
+  await page.goto('/#/read');
+  await expect(page.locator('.reader article.e').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const origin = new URL(page.url()).origin;
+  expect(urls.filter((u) => !u.startsWith(origin) && !u.startsWith('data:'))).toEqual([]);
+  const loaded = await page.evaluate(() => Array.from(document.fonts)
+    .filter((f) => f.family.replace(/["']/g, '') === 'Frank Ruhl Libre Variable' && f.status === 'loaded').length);
+  expect(loaded).toBeGreaterThan(0);
+  const fam = await page.locator('.reader article.e').first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(fam.replace(/["']/g, '').split(',')[0].trim()).toBe('Frank Ruhl Libre Variable');
+});
+
+// a reader's suggestion, 18/11/2026: remove a saved entry from the saved list without opening it; and the user's
+// "make light mode the default" (a device in dark mode opens the site light)
+test('saved: the ✕ removes a row without opening it, "בטל" brings it back; light on a dark device', async ({ page }, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const rows = (await (await page.request.get('/data/index/entries.json')).json()) as [string, string | null, number, number][];
+  const secs = await toc(page);
+  const pick = rows.filter((r) => r[1]).slice(100, 103).map((r, i) => ({ id: r[0], hw: r[1], sec: secs[r[3]].short, t: 3 - i }));
+  await page.addInitScript((v) => { if (!localStorage.getItem('milon.saved')) localStorage.setItem('milon.saved', v); }, JSON.stringify(pick));
+  await page.goto('/#/saved');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  const x = page.locator('.page .list li .x');
+  await expect(x).toHaveCount(3);
+  const b = (await x.nth(1).boundingBox())!;
+  expect(b.width).toBeGreaterThanOrEqual(40);              // a finger's target
+  await page.screenshot({ path: info.outputPath('saved.png') });
+  await x.nth(1).click();
+  await expect(x).toHaveCount(2);
+  await expect(page).toHaveURL(/#\/saved$/);
+  const undo = page.locator('.undo');
+  await expect(undo).toContainText(pick[1].hw!);
+  await expect(undo).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('saved-undo.png') });
+  await undo.getByRole('button', { name: 'בטל' }).click();
+  await expect(x).toHaveCount(3);
+  await expect(page.locator('.page .list li b').nth(1)).toHaveText(pick[1].hw!);
+});
+
 test('the mouse wheel over the contents column scrolls the contents, not the text', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('wide'), 'the column is on wide screens only');
   await page.goto('/#/read');

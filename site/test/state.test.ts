@@ -318,7 +318,7 @@ describe('old or unavailable storage', () => {
     stubMedia();
     seed('settings', 'old');
     const St = await fresh();
-    expect(St.settings.get()).toEqual({ size: 2, spacing: 1, theme: 'system', sources: true });
+    expect(St.settings.get()).toEqual({ size: 2, spacing: 1, theme: 'light', sources: true, v: 2 });
     expect(document.documentElement.style.getPropertyValue('--fs')).toBe('19px');
   });
 
@@ -326,7 +326,7 @@ describe('old or unavailable storage', () => {
     stubMedia();
     seed('settings', { size: 4, theme: 'dark', spacing: 'wide' });   // no `sources`; `spacing` of the wrong type
     const St = await fresh();
-    expect(St.settings.get()).toEqual({ size: 4, spacing: 1, theme: 'dark', sources: true });
+    expect(St.settings.get()).toEqual({ size: 4, spacing: 1, theme: 'dark', sources: true, v: 2 });
   });
 
   it('falls back to the default for a stored active tab of the wrong type', async () => {
@@ -555,14 +555,47 @@ describe('settings', () => {
     expect(root().dataset.sources).toBe('on');
   });
 
+  const seed = (v: unknown) => localStorage.setItem('milon.settings', JSON.stringify(v));
+
+  // the user, 18/11/2026: "make light mode the default" (until then a dark device opened the site dark)
+  it('the default is light, on a dark device too', async () => {
+    stubMedia(true);
+    const St = await fresh();
+    expect(St.settings.get().theme).toBe('light');
+    expect(root().dataset.theme).toBe('light');
+  });
+
+  it("settings stored before 18/11 with 'system' become light once; the rest of them kept", async () => {
+    stubMedia(true);
+    seed({ size: 3, spacing: 0, theme: 'system', sources: false });
+    const St = await fresh();
+    expect(St.settings.get()).toEqual({ size: 3, spacing: 0, theme: 'light', sources: false, v: 2 });
+    expect(root().dataset.theme).toBe('light');
+    expect(JSON.parse(localStorage.getItem('milon.settings')!).theme).toBe('light');
+  });
+
+  it("'system' chosen since then is kept, and a dark choice from before too", async () => {
+    stubMedia(true);
+    seed({ size: 2, spacing: 1, theme: 'system', sources: true, v: 2 });
+    let St = await fresh();
+    expect(St.settings.get().theme).toBe('system');
+    expect(root().dataset.theme).toBe('dark');
+    vi.resetModules();
+    seed({ size: 2, spacing: 1, theme: 'dark', sources: true });
+    St = await fresh();
+    expect(St.settings.get().theme).toBe('dark');
+  });
+
   it('theme system starts dark when the device is dark', async () => {
     stubMedia(true);
+    seed({ theme: 'system', v: 2 });
     await fresh();
     expect(root().dataset.theme).toBe('dark');
   });
 
   it('theme system follows a prefers-color-scheme change', async () => {
     const m = stubMedia(false);
+    seed({ theme: 'system', v: 2 });
     await fresh();
     expect(root().dataset.theme).toBe('light');
     m.flip(true);
@@ -585,7 +618,7 @@ describe('settings', () => {
   it('are stored and applied again after a reload', async () => {
     stubMedia();
     const St = await fresh();
-    St.settings.set({ size: 4, spacing: 2, theme: 'dark', sources: false });
+    St.settings.set({ size: 4, spacing: 2, theme: 'dark', sources: false, v: 2 });
     root().removeAttribute('style');
     vi.resetModules();
     await fresh();
@@ -633,6 +666,7 @@ describe('settings', () => {
       const m = stubMedia(false);
       addPaper();
       const meta = addMeta();
+      localStorage.setItem('milon.settings', JSON.stringify({ theme: 'system', v: 2 }));
       await fresh();
       m.flip(true);
       expect(meta.getAttribute('content')).toBe('#101418');

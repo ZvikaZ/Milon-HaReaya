@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash } from './route';
 import { byNum, loadToc, sections, startChunk } from './data';
-import { place, saved, searches, switchTab, tabs, visits } from './state';
+import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
+import { Icon } from './icons';
 
 const when = (t: number) => {
   const d = new Date(t);
@@ -60,15 +61,43 @@ export function Home() {
   );
 }
 
+// The saved entries. Each row has its ✕: removed without opening the entry (a reader's suggestion, 18/11/2026: "אפשרות
+// להסיר ערך שמור ישירות מעמוד השמורים"); "בטל" puts it back in its place for a few seconds after.
 export function SavedView() {
   const list = useStore(saved);
+  const [undo, setUndo] = useState<{ item: Saved; at: number } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const remove = (x: Saved, at: number) => {
+    saved.set(saved.get().filter((y) => y.id !== x.id));
+    setUndo({ item: x, at });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setUndo(null), 8000);
+  };
+  const restore = () => {
+    if (!undo) return;
+    const l = saved.get().filter((y) => y.id !== undo.item.id);
+    l.splice(Math.min(undo.at, l.length), 0, undo.item);
+    saved.set(l);
+    setUndo(null);
+  };
   return (
     <div class="page">
       <h1 class="title small">שמורים</h1>
       {list.length === 0
         ? <p class="empty">עוד לא נשמרו ערכים. כדי לשמור ערך, הקישו על כותרתו בזמן הקריאה ובחרו "שמור".</p>
-        : <ul class="list">{list.map((x) => (
-            <li key={x.id}><a href={entryHash(x.id)}><b>{x.hw || x.sec}</b><span>{x.sec}</span></a></li>))}</ul>}
+        : <ul class="list">{list.map((x, i) => (
+            <li key={x.id} class="rm">
+              <a href={entryHash(x.id)}><b>{x.hw || x.sec}</b><span>{x.sec}</span></a>
+              <button type="button" class="x" title="הסר מהשמורים" aria-label={'הסר את ' + (x.hw || x.sec) + ' מהשמורים'}
+                onClick={() => remove(x, i)}><Icon n="x" size={18} /></button>
+            </li>))}</ul>}
+      {undo && (
+        <p class="undo" role="status">
+          <span>"{undo.item.hw || undo.item.sec}" הוסר מהשמורים</span>
+          <button type="button" onClick={restore}>בטל</button>
+        </p>
+      )}
     </div>
   );
 }

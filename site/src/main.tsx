@@ -1,4 +1,9 @@
 import { render } from 'preact';
+// The text's font from the site itself (F1): Frank Ruhl Libre, one variable file per script (Hebrew 18 KB; the
+// Latin one, 44 KB, for digits and punctuation), font-display swap, cached by sw.js. Until 18/11/2026 the page
+// waited for Google's stylesheet before showing anything: 5 s on a slow connection, and on a weak one the browser
+// tests timed out waiting for the page to load.
+import '@fontsource-variable/frank-ruhl-libre';
 import './styles.css';
 import './state';
 import { App } from './app';

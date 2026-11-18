@@ -1,11 +1,17 @@
-import { persisted, store } from './store';
+import { load, persisted, store } from './store';
 import { entryHash, go, parse, route } from './route';
 
 // ---- reader settings (CSS variables on <html>, no re-render) ----
-export type Settings = { size: number; spacing: number; theme: 'system' | 'light' | 'sepia' | 'dark'; sources: boolean };
+// The background is light unless chosen otherwise (the user, 18/11/2026: "make light mode the default"; until then
+// it followed the device, and a phone in dark mode opened the site dark). `v` 2: settings stored before then said
+// 'system' whether or not anyone chose it (changing the text size stored it too), so a stored 'system' without `v`
+// becomes light, once; one chosen since is kept.
+export type Settings = { size: number; spacing: number; theme: 'system' | 'light' | 'sepia' | 'dark'; sources: boolean; v: number };
 export const SIZES = [16, 17.5, 19, 21, 23.5];
 export const SPACINGS = [1.6, 1.85, 2.1];
-export const settings = persisted<Settings>('settings', { size: 2, spacing: 1, theme: 'system', sources: true });
+const before = load<Record<string, unknown> | null>('settings', null);
+export const settings = persisted<Settings>('settings', { size: 2, spacing: 1, theme: 'light', sources: true, v: 2 });
+if (before && before.v === undefined && before.theme === 'system') settings.set({ ...settings.get(), theme: 'light' });
 
 function applySettings(s: Settings) {
   const d = document.documentElement;

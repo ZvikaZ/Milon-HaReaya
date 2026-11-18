@@ -86,12 +86,14 @@ async function run(): Promise<boolean> {
       if (row) p1 = { ...p0, id: r.id, n: row[2] };
     }
   }
-  // applied to the stores as they are now, not to copies taken before the fetches
-  saved.set(fix(saved.get(), res));
-  visits.set(fix(visits.get(), res));
+  // applied to the stores as they are now, not to copies taken before the fetches; a store nothing changed in is
+  // not written (each write re-renders what shows it)
+  const put = <T>(s: { get(): T; set(v: T): void }, v: T) => { if (JSON.stringify(v) !== JSON.stringify(s.get())) s.set(v); };
+  put(saved, fix(saved.get(), res));
+  put(visits, fix(visits.get(), res));
   const cur = place.get();
-  if (cur && p0 && cur.id === p0.id) place.set(p1);
-  tabs.set(tabs.get().map((t) => {
+  if (cur && p0 && cur.id === p0.id) put(place, p1);
+  put(tabs, tabs.get().map((t) => {
     const r = parse(t.hash);
     if (r.name !== 'entry') return t;
     const x = res.get(r.id);

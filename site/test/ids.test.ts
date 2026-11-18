@@ -161,6 +161,16 @@ describe('the device\'s ids at a new build (migrate.ts)', () => {
     expect(stored('built')).toBe('fixture');
   });
 
+  it('writes no store that nothing changed in: a first visit stores only the stamp', async () => {
+    const M = await import('../src/migrate');
+    const S = await import('../src/state');
+    let writes = 0;
+    for (const s of [S.saved, S.visits, S.place, S.tabs] as { sub(f: () => void): () => void }[]) s.sub(() => { writes++; });
+    expect(await M.migrate()).toBe(true);
+    expect(writes).toBe(0);
+    expect(Object.keys(localStorage)).toEqual(['milon.built']);
+  });
+
   it('does nothing when the stamp is this build\'s', async () => {
     setUp();
     store('built', 'fixture');

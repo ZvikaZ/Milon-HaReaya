@@ -10,13 +10,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));   // the package
 // served by `vite preview`: the spec book's (dist-spec, port 4183), and the full book's when parser/webdata exists
 // (dist-full, port 4184; the tests named *.full.spec.ts).
 //   npm --prefix site run e2e
-// A deployed site instead (the full book's tests only, nothing built or served here):
-//   MILON_URL=https://milonhareaya--preview-uzu4bvad.web.app npm --prefix site run e2e
+// A deployed site instead (the full book's tests only, nothing built or served here): the preview channel or the
+// site itself, each by its own config (playwright.preview.config.ts, playwright.live.config.ts), so the command
+// sets no variable (a shell that sets one asks for permission). Any other address: MILON_URL=<url>.
+//   npm --prefix site run e2e:preview [-- e2e/<file> -g "<name>"]
+//   npm --prefix site run e2e:live
 // not vite's usual 4173/4174, which other projects on the machine use
 const SPEC = 4183, BOOK = 4184;
-const REMOTE = process.env.MILON_URL;
-const FULL = !!REMOTE || fs.existsSync(path.resolve(__dirname, '../parser/webdata/toc.json'));
-const bookURL = REMOTE || 'http://localhost:' + BOOK;
+export const PREVIEW_URL = 'https://milonhareaya--preview-uzu4bvad.web.app';
+export const LIVE_URL = 'https://milonhareaya.web.app';
+
 const vite = path.resolve(__dirname, 'node_modules/vite/bin/vite.js');
 // each server builds its book first (Playwright starts the servers before anything else), then serves the build
 const node = `"${process.execPath}" "${vite}"`;
@@ -28,21 +31,28 @@ const serve = (dir: string, port: number, data?: string) => ({
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const wide = { viewport: { width: 1366, height: 860 } };
 
-export default defineConfig({
-  testDir: 'e2e',
-  timeout: 30_000,
-  workers: 4,
-  reporter: [['list']],
-  use: { channel: 'chrome', locale: 'he-IL', trace: 'retain-on-failure' },
-  webServer: REMOTE ? [] : [serve('dist-spec', SPEC, 'test/fixtures/spec-webdata'), ...(FULL ? [serve('dist-full', BOOK)] : [])],
-  projects: [
-    ...(REMOTE ? [] : [
-      { name: 'phone', testIgnore: /\.full\.spec\.ts$/, use: { ...phone, baseURL: 'http://localhost:' + SPEC } },
-      { name: 'wide', testIgnore: /\.full\.spec\.ts$/, use: { ...wide, baseURL: 'http://localhost:' + SPEC } },
-    ]),
-    ...(FULL ? [
-      { name: 'phone-full', testMatch: /\.full\.spec\.ts$/, use: { ...phone, baseURL: bookURL } },
-      { name: 'wide-full', testMatch: /\.full\.spec\.ts$/, use: { ...wide, baseURL: bookURL } },
-    ] : []),
-  ],
-});
+// remote: a deployed site's address, or none (the builds served here)
+export function config(remote = process.env.MILON_URL) {
+  const full = !!remote || fs.existsSync(path.resolve(__dirname, '../parser/webdata/toc.json'));
+  const bookURL = remote || 'http://localhost:' + BOOK;
+  return defineConfig({
+    testDir: 'e2e',
+    timeout: 30_000,
+    workers: 4,
+    reporter: [['list']],
+    use: { channel: 'chrome', locale: 'he-IL', trace: 'retain-on-failure' },
+    webServer: remote ? [] : [serve('dist-spec', SPEC, 'test/fixtures/spec-webdata'), ...(full ? [serve('dist-full', BOOK)] : [])],
+    projects: [
+      ...(remote ? [] : [
+        { name: 'phone', testIgnore: /\.full\.spec\.ts$/, use: { ...phone, baseURL: 'http://localhost:' + SPEC } },
+        { name: 'wide', testIgnore: /\.full\.spec\.ts$/, use: { ...wide, baseURL: 'http://localhost:' + SPEC } },
+      ]),
+      ...(full ? [
+        { name: 'phone-full', testMatch: /\.full\.spec\.ts$/, use: { ...phone, baseURL: bookURL } },
+        { name: 'wide-full', testMatch: /\.full\.spec\.ts$/, use: { ...wide, baseURL: bookURL } },
+      ] : []),
+    ],
+  });
+}
+
+export default config();

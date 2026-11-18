@@ -1,8 +1,8 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 18/11/2026, 09:30. Branch `pdf-revival`, nothing pushed.*
+*Updated 18/11/2026, 09:55. Branch `pdf-revival`, nothing pushed.*
 
-- **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"). The browser suite passed against it: 28 tests, 4 skipped by design.
+- **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"); redeployed 09:50 with #56. The browser suite passed against it: 30 tests, 4 skipped by design.
 - **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site.
 
 **How this file was checked (17/11, 23:00):** every message you wrote in today's session was pulled out of the session's transcript (`parser/lab/scripts/user_msgs.py`), along with the design file's phases and risks (`docs/next-phase-web-apps.md`) and the Android code, and each item was compared with this file. The first version of the file missed 15 items. They are added below and marked 🆕.
@@ -11,6 +11,8 @@
 
 - **Working on:** the נספחות contents (#31, #38).
 - **Done since the login change:**
+  - #56: a card's "ועוד 8 ערכים בשם מוסר" is a button now; it opens the list of those entries with their opening words, and a click shows one in the card (`880cd69`);
+  - browser tests against a deployed site without setting a variable (it asked you for permission): `npm --prefix site run e2e:preview`, `e2e:live`;
   - exact search (#52, #52b) with your 18/11 correction, "I'd type it without the quotes":
     - **typed plainly** (לשם רמח"ל): first the entries holding every word as written, the closest first; then a line "גם בצורות אחרות" and the looser ones, those too raised by closeness;
     - **in quotes, or the "מדויק" switch:** only the exact ones;
@@ -26,8 +28,9 @@
   4. a search result shows where the words are, and the entry opens with them marked (F8).
 - **Not committed:** nothing.
 - **Last commits:**
-  - `4a3f677`: the + for a new tab on phones (#26 ✅);
-  - `6468095`: the letter rail.
+  - `880cd69`: the other entries of a headword, from its card (#56);
+  - `c0eb7e5`: the site live;
+  - `848f560`: exact search and closeness (#52, #52b).
 
 ## Handoff notes (for the next session: details not written anywhere else)
 
@@ -68,7 +71,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - Redeploy the preview (PowerShell tool; may ask permission):
   1. `npm --prefix site run build`
   2. `firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c --expires 30d --non-interactive`
-- e2e against it: `MILON_URL=<link> npm --prefix site run e2e`.
+- e2e against it: `npm --prefix site run e2e:preview` (the main site: `e2e:live`; one test: `-- e2e/<file> -g "<name>"`). Never `$env:MILON_URL = ...`: setting a variable asks the user for permission.
+- Deploy the main site (PowerShell tool): `firebase deploy --only hosting --config site/firebase.json --project milon-hareaya-52a2c --non-interactive`.
 - Everything: `uv run --directory parser python qa/check_web.py`.
 - Unit tests: `npm --prefix site test -- --run`.
 
@@ -150,6 +154,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 55 | 23:45 | **A Windows build**, "much later". The PWA already installs on Windows from Edge or Chrome. For a Microsoft Store listing, package the same PWA (PWABuilder → MSIX): no second app to keep | ⬜ after deployment |
 | 54 | 23:40 | **PWA in the plan?** Already in the site: `manifest.webmanifest`, icons (192, 512, maskable, 180 for iPhone), the iPhone tags, a service worker (`public/sw.js`, unit tests `test/sw.test.ts`). Left:<br>• a browser test: installable (manifest fields, the worker controls the page after a reload), offline reading of chunks already read, a new version taking over;<br>• an **"התקנה" (install) button** where the browser offers one (Android Chrome, desktop: `beforeinstallprompt`), in the settings sheet;<br>• the iPhone how-to (Share → Add to Home Screen), shown on iPhone only | ⬜ Polish (button, how-to) + Tests |
 | 52b | 23:30 | **Exact search, your example:** `"לשם רמחל"` finds every entry that holds exactly the word לשם and exactly the word רמחל (רמח"ל too: quote marks inside a word don't count). Not "שם" behind a ל, not לשמה, not רמחל-something. **The closer the two words are, the higher the result.** Today the search can't do it: it drops the ל of לשם, so it searches שם, one of the commonest words, and has no word positions to measure closeness. The plan:<br>• webber writes word positions in separate files, loaded only for an exact or multi-word search, so ordinary search costs nothing more;<br>• exact mode keeps every word as written, all of them required;<br>• results are ranked by the smallest window holding all the words, then by score.<br>**18/11, your correction: "I'd type it without the quotes".** So a plain search of two words or more puts the entries holding every word as written first (the closest first), then a line "גם בצורות אחרות" and the looser ones. Quotes or the "מדויק" switch show only the exact ones. | ✅ tested: unit (a made-up book pins each rule; the spec and full books checked on their own words; each rule's test fails without it), screens, browser (your example typed letter by letter, phone and wide); `qa/web_check.py` reads every entry's words back from the positions |
+| 56 | 18/11 09:40 | **"ועוד 8 ערכים בשם מוסר": how does one see them? "It must be accessible."** The line in a reference's card is a button now: it opens the list of the other entries of that headword, each with its opening words (and its section, where not the card's); a click shows that one in the same card, Ctrl+click or the middle button in a new tab | ✅ tested (screens: fails without the fix; browser, phone and wide, local + preview + live) |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 
 ## Found along the way (not requested)
@@ -179,7 +184,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [ ] **For the Rav (next question batch):** should the appendices' part titles print as headings in the book too?
 
 ### 2. Tests
-- [ ] **The browser suite against the preview link** after every deploy (`MILON_URL=<link> npm --prefix site run e2e`), F5.
+- [ ] **The browser suite against the preview link** after every deploy (`npm --prefix site run e2e:preview`, then `e2e:live` after the main deploy), F5.
 - [ ] **Browser suite, the rest:**
   - a throttled weak phone (6× CPU, slow 4G): search and long reading, the design's first risk;
   - the service worker (update, offline);

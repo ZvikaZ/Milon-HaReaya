@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:preview": "playwright test --config playwright.preview.config.ts",
+    "e2e:live": "playwright test --config playwright.live.config.ts"
   },
   "dependencies": {
     "preact": "^10.26.4"

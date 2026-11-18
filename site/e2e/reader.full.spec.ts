@@ -97,6 +97,50 @@ test('a reference in the text opens its card, and a reference inside the card op
   await expect(page.locator('.sheethost')).toHaveCount(1);
 });
 
+// the user, 18/11/2026, a card of מוסר: "very nice that there are 8 more entries named מוסר. how does one see them?
+// it must be accessible"
+test('a card\'s "ועוד N ערכים" opens their list; one of them opens in the card', async ({ page }, info) => {
+  const rows: [string, string | null][] = await (await page.request.get('/data/index/entries.json')).json();
+  const count = new Map<string, number>();
+  for (const r of rows) if (r[1]) count.set(r[1].trim(), (count.get(r[1].trim()) || 0) + 1);
+  const hwOf = new Map(rows.map((r) => [r[0], r[1] ? r[1].trim() : '']));
+  // the first reference in the book to an entry whose headword other entries share
+  let at: { n: number; to: string } | null = null;
+  for (const s of await toc(page)) {
+    for (const c of s.chunks) {
+      const html = await (await page.request.get('/data/' + c.file)).text();
+      for (const m of html.matchAll(/class="x" data-to="([^"]+)"/g)) {
+        const to = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+        if ((count.get(hwOf.get(to) || '') || 0) > 2) { at = { n: chunkN(c), to }; break; }
+      }
+      if (at) break;
+    }
+    if (at) break;
+  }
+  expect(at, 'a reference to a shared headword').not.toBeNull();
+  const hw = hwOf.get(at!.to)!;
+  await page.goto('/#/c/' + at!.n);
+  const ref = page.locator(`.reader a.x[data-to="${at!.to.replace(/"/g, '\\"')}"]`).first();
+  await ref.scrollIntoViewIfNeeded();
+  await ref.click();
+  await expect(page.locator('.sheet-ref .sh-hw')).toHaveText(hw);
+  const more = page.locator('.sheet-ref .sh-more');
+  await expect(more).toHaveText(`ועוד ${count.get(hw)! - 1} ערכים בשם "${hw}"`);
+  await more.click();
+  const items = page.locator('.sheet-ref .sh-others li a');
+  await expect(items).toHaveCount(count.get(hw)! - 1);
+  await expect(items.first().locator('.o-snip')).not.toBeEmpty();
+  // the list is in sight and can be reached: its last item scrolls into view inside the card
+  await items.last().scrollIntoViewIfNeeded();
+  await expect(items.last()).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('others.png') });
+  const before = await page.locator('.sheet-ref .sh-text').innerHTML();
+  await items.first().click();
+  await expect.poll(() => page.locator('.sheet-ref .sh-text').innerHTML()).not.toBe(before);
+  await expect(page.locator('.sheet-ref .sh-hw')).toHaveText(hw);
+  await expect(page.locator('.sheethost')).toHaveCount(1);
+});
+
 // the user, 17/11/2026, a phone screenshot: "the letters at the side are too small to be useful in phone, and they
 // don't always appear" (only sections with letter headings had them)
 test('the letter rail on a phone: big enough for a finger, in an alphabetical section too; a finger slides to a letter', async ({ page }, info) => {

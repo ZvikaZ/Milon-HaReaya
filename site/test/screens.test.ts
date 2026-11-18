@@ -434,11 +434,62 @@ describe('sheets', () => {
       expect($$('.sheet-ref .sh-text .hw').length).toBe(inner);
       expect($('.sheet-ref .sh-text p')!.querySelector('.hw')).toBeNull();
       expect($$('.sheet-ref .sh-text p').length).toBe(ps.length);
-      if (others) expect(text('.sheet-ref .sh-more')).toBe(`ועוד ${others} ערכים בשם "${hw}"`);
-      else expect($('.sheet-ref .sh-more')).toBeNull();
+      if (others) {
+        await until(() => $('.sheet-ref .sh-more'), 'the other entries\' button');
+        expect(text('.sheet-ref .sh-more')).toBe(`ועוד ${others} ערכים בשם "${hw}"`);
+      } else {
+        await tick(50);
+        expect($('.sheet-ref .sh-more')).toBeNull();
+      }
       m.S.closeSheet();
       await until(() => !$('.sheethost'), 'the sheet closed');
     }
+  });
+
+  // the user, 18/11/2026: "very nice that there are 8 more entries named מוסר. how does one see them? it must be
+  // accessible". Until then a line of text, leading nowhere.
+  it('"ועוד N ערכים": a button opens their list, each with its section and opening words; a click shows that one', async () => {
+    const m = await app('#/saved');
+    const { shared, rows } = await pick(m);
+    const hw = rows.find((r) => r[0] === shared)![1]!.trim();
+    const others = rows.map((r, i) => [r, i] as const).filter(([r]) => r[1] && r[1].trim() === hw && r[0] !== shared);
+    const anchor = { top: 300, left: 500, bottom: 320, right: 560, width: 60, height: 20, x: 500, y: 300 } as DOMRect;
+    m.S.openSheet({ kind: 'ref', id: shared, anchor });
+    await until(() => $('.sheet-ref .sh-more'), 'the button');
+    const btn = $('.sheet-ref .sh-more')!;
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect($('.sheet-ref .sh-others li')).toBeNull();
+    click(btn);
+    await until(() => $$('.sheet-ref .sh-others li').length, 'the list');
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const items = $$('.sheet-ref .sh-others li a');
+    expect(items.map((a) => a.getAttribute('href'))).toEqual(others.map(([r]) => m.R.entryHash(r[0])));
+    // the section where it is not the card's own
+    const own = m.D.sections[rows.find((r) => r[0] === shared)![3]].short;
+    expect(items.map((a) => (a.querySelector('.o-sec') ? a.querySelector('.o-sec')!.textContent : own)))
+      .toEqual(others.map(([r]) => m.D.sections[r[3]].short));
+    for (const [a, [r]] of items.map((a, k) => [a, others[k]] as const)) {
+      if (m.D.sections[r[3]].short === own) expect(a.querySelector('.o-sec')).toBeNull();
+    }
+    // the opening words: the search's snippet of each
+    const snips = await m.Q.snippetsOf(others.map(([, i]) => i));
+    expect(items.map((a) => a.querySelector('.o-snip')!.textContent)).toEqual(snips.map((s) => s || '—'));
+    expect(snips.some((s) => s.length > 0)).toBe(true);
+    // a click: that entry in the same card, its own list holding the first one
+    const to = others[0][0][0];
+    const n = history.length;
+    click(items[0]);
+    expect(m.S.sheet.get()).toMatchObject({ kind: 'ref', id: to, anchor });
+    expect(history.length).toBe(n);
+    await until(() => $$('.sheet-ref .sh-more').length && $('.sheet-ref .sh-more')!.getAttribute('aria-expanded') === 'false', 'the next card');
+    click($('.sheet-ref .sh-more')!);
+    await until(() => $$('.sheet-ref .sh-others li').length, 'its list');
+    expect($$('.sheet-ref .sh-others li a').map((a) => a.getAttribute('href'))).toContain(m.R.entryHash(shared));
+    // Ctrl+click: a new tab
+    const tabs0 = m.S.tabs.get().length;
+    click($$('.sheet-ref .sh-others li a')[0], { ctrlKey: true });
+    await until(() => m.S.tabs.get().length === tabs0 + 1, 'the new tab');
   });
 
   it('"פתח כאן" goes to the entry in place of the sheet\'s history step', async () => {

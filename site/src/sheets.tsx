@@ -11,6 +11,7 @@ import {
 } from './state';
 import { Icon } from './icons';
 import { cardEnter, cardLeave, hoverReset } from './peek';
+import { snippetsOf } from './search';
 
 const wide = () => window.matchMedia('(min-width: 960px)').matches;
 
@@ -98,8 +99,49 @@ function SheetBody({ s }: { s: SheetState }) {
   }
 }
 
+// The other entries of the same headword, under a preview: a button that opens their list, each with its section
+// (when not the card's own) and opening words; a click shows that one in the card, Ctrl/⌘+click or the middle
+// button in a new tab. Until 18/11/2026 a line said "ועוד 8 ערכים בשם מוסר" and nothing led to them (the user:
+// "it must be accessible").
+function Others({ id, hw, sec, anchor }: { id: string; hw: string; sec: string; anchor?: DOMRect }) {
+  const [list, setList] = useState<{ id: string; sec: string; snip: string }[] | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setOpen(false);
+    loadIndex().then(async (rows) => {
+      const idx: number[] = [];
+      rows.forEach((r, i) => { if (r[1] && r[1].trim() === hw && r[0] !== id) idx.push(i); });
+      const snips = await snippetsOf(idx);
+      if (live) setList(idx.map((i, k) => ({ id: rows[i][0], sec: sections[rows[i][3]].short, snip: snips[k] })));
+    });
+    return () => { live = false; };
+  }, [id, hw]);
+  if (!list || !list.length) return null;
+  const go = (to: string) => (e: MouseEvent) => {
+    if (e.button > 1) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey || e.button === 1) openRefInNewTab(to);
+    else { hoverReset(); openSheet({ kind: 'ref', id: to, anchor }); }
+  };
+  return (
+    <div class="sh-others">
+      <button class="sh-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>ועוד {list.length} ערכים בשם "{hw}"</span><Icon n="chev" size={16} />
+      </button>
+      {open && (
+        <ul>{list.map((o) => (
+          <li key={o.id}><a href={entryHash(o.id)} onClick={go(o.id)} onAuxClick={go(o.id)}>
+            {o.sec !== sec && <span class="o-sec">{o.sec}</span>}<span class="o-snip">{o.snip || '—'}</span>
+          </a></li>
+        ))}</ul>
+      )}
+    </div>
+  );
+}
+
 function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
-  const [state, setState] = useState<{ html: string; hw: string | null; sec: string; more: number } | null | 'missing'>(null);
+  const [state, setState] = useState<{ html: string; hw: string | null; sec: string } | null | 'missing'>(null);
   useEffect(() => {
     let live = true;
     entryArticle(id).then(async (r) => {
@@ -112,9 +154,7 @@ function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
       if (hwEl) { const h = clone.querySelector('.hw'); if (h) h.remove(); }
       const ps = Array.from(clone.querySelectorAll('p'));
       ps.slice(3).forEach((p) => p.remove());
-      const rows = await loadIndex();
-      const more = hw ? rows.filter((x) => x[1] && x[1].trim() === hw && x[0] !== id).length : 0;
-      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: sections[r.chunk.sec].short, more });
+      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: sections[r.chunk.sec].short });
     });
     return () => { live = false; };
   }, [id]);
@@ -125,7 +165,7 @@ function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
       <h2 class="sh-hw">{state.hw || 'ערך'}</h2>
       <div class="sh-sec">{state.sec}</div>
       <div class="sh-text" onClick={cardClick(anchor)} onAuxClick={cardClick(anchor)} dangerouslySetInnerHTML={{ __html: state.html }} />
-      {state.more > 0 && <div class="sh-more">ועוד {state.more} ערכים בשם "{state.hw}"</div>}
+      {state.hw && <Others id={id} hw={state.hw} sec={state.sec} anchor={anchor} />}
       <div class="btns">
         <button class="p" onClick={() => navigate(entryHash(id))}>פתח כאן</button>
         <button onClick={() => openEntryInNewTab(id, state.hw)}>פתח בלשונית חדשה</button>

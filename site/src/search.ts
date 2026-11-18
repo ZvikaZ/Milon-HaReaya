@@ -241,6 +241,13 @@ function snipFile(n: number): Promise<string[]> {
   return getJson<string[]>('snip/' + ('00' + n).slice(-3) + '.json', []);
 }
 
+// The opening words of these entries (by their place in the book), '' for one without a text
+export async function snippetsOf(idxs: number[]): Promise<string[]> {
+  const files = Array.from(new Set(idxs.map((i) => Math.floor(i / SNIP_ENTRIES))));
+  const got = new Map(await Promise.all(files.map(async (f) => [f, await snipFile(f)] as const)));
+  return idxs.map((i) => (got.get(Math.floor(i / SNIP_ENTRIES)) || [])[i % SNIP_ENTRIES] || '');
+}
+
 type Cand = { term: string; v: number; prefix: boolean };
 
 // `near`: how far the entry's words stand from the query's order (0: as typed, side by side; 1: one word between

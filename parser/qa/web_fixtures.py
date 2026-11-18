@@ -100,7 +100,8 @@ def build_into(pages, folder):
 
 def spec():
     os.makedirs("output", exist_ok=True)
-    saved = {p: open(p, "rb").read() for p in KEEP if os.path.exists(p)}
+    # None: not there before the run, so it goes (until 18/11/2026 one the parse made was left behind)
+    saved = {p: open(p, "rb").read() if os.path.exists(p) else None for p in KEEP}
     try:
         from parse import parse
         pages = parse(SPEC, 100)
@@ -122,9 +123,14 @@ def spec():
     finally:
         logging.shutdown()
         for p, data in saved.items():
+            if data is None:
+                if os.path.exists(p):
+                    os.remove(p)
+                continue
             with open(p, "wb") as f:
                 f.write(data)
-        print("put back as they were:", ", ".join(saved))
+        print("put back as they were:", ", ".join(p for p, d in saved.items() if d is not None),
+              "| removed, as they were not there:", ", ".join(p for p, d in saved.items() if d is None) or "none")
     write_json(os.path.join(FIX, "normalize.json"), contract())
 
 

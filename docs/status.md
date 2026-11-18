@@ -9,7 +9,7 @@
 
 ## Now
 
-- **F7, stable ids: built and checked (`1077cbf` the parser side, then the site side), deploying now.** Plan `docs/plan-stable-ids.md` (four review rounds). What it does:
+- **F7, stable ids: live on the main site since 20:20** (with #59), the browser suite against it 40 of 40 (4 skipped by design). Commits `1077cbf` (the parser), `da8c813` (the site), `cf47676`, and two e2e tests. **A build from a new DOCX may be deployed again:** its report says which ids it kept, moved or retired. Plan `docs/plan-stable-ids.md` (four review rounds). What it does:
   - an entry keeps its id across rebuilds: a registry, `parser/web_ids.json`, remembers every id ever given and the entry's text; each build matches its entries to it (the same text, else a close one). A new entry gets a number never used before;
   - an id whose entry left the book leads to its entry's new id only when the same text moved (another headword or section); otherwise to nothing (`index/aliases.json`);
   - the registry was seeded from the live site: all 7607 ids equal, and the next build kept all 7607;
@@ -47,8 +47,7 @@
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. deploy F7 (preview, browser suite, main site), with #59 (every row of "ועוד N ערכים" names its section);
-  2. a search result shows where the words are, in the text or in a note, and the entry opens with them marked (F8 + #60).
+  1. a search result shows where the words are, in the text or in a note, and the entry opens with them marked (F8 + #60): plan, review, build.
 - **Not committed:** `site/test/notes.test.ts`, the start of F8's tests (note-only words are found).
 - **Last commits:**
   - `1077cbf` and the next: stable ids (F7);
@@ -182,7 +181,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 56 | 18/11 09:40 | **"ועוד 8 ערכים בשם מוסר": how does one see them? "It must be accessible."** The line in a reference's card is a button now: it opens the list of the other entries of that headword, each with its opening words (and its section, where not the card's); a click shows that one in the same card, Ctrl+click or the middle button in a new tab | ✅ tested (screens: fails without the fix; browser, phone and wide, local + preview + live) |
 | 57 | 18/11 pm | **Light mode by default** | ✅ tested (`25dba07`): the default is light on a dark device; a stored "system" from before is moved to light, an explicit choice kept (unit; browser with a dark device) |
 | 58 | 18/11 pm | A reader's suggestion: **remove a saved entry from the saved list** without opening it (a small ✕). "אני רוצה לעשות את זה" | ✅ tested (`25dba07`): the ✕ removes it, "בטל" puts it back in its place (screens; browser) |
-| 59 | 18/11 19:30 | On "ועוד 13 ערכים בשם קדושה" (a screenshot): **say on each row which section it is from** | ✅ tested (`3d2abca`): every row names its section, the card's own too (screens: fails without it) |
+| 59 | 18/11 19:30 | On "ועוד 13 ערכים בשם קדושה" (a screenshot): **say on each row which section it is from** | ✅ tested (`3d2abca`): every row names its section, the card's own too (screens: fails without it); live 20:20 |
 | 60 | 18/11 19:30 | A reminder: **"the search doesn't work in the notes"**: search the notes too; weight headword high, text medium, note low; **always show the matching text in the result** | Checked: the notes are searched, and weighted so already (headword 10, text 1, note 0.5, source 0.3). A word found only in notes finds its entries on both books (`site/test/notes.test.ts`). What fails is the result: it shows the entry's opening words, never the note, so nothing seems to match. ⬜ = F8 with the notes: the result's text around the words (a note's marked "בהערה"), the entry opened with them marked |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 

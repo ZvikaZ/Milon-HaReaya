@@ -435,7 +435,11 @@ test('the mouse wheel over the contents column scrolls the contents, not the tex
   await page.goto('/#/read');
   const side = page.locator('.tocside');
   await expect(side.locator('.tl-row').first()).toBeVisible();
-  await page.waitForTimeout(500);
+  // the reader's first open scrolls the page to the dictionary's start: wait for it, not for a fixed time (on a
+  // deployed site its chunk came after the 500 ms this test waited, and the page's jump was taken for the wheel's)
+  await expect(page.locator('.reader article.e').first()).toBeAttached({ timeout: 15000 });
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(300);
   const y0 = await page.evaluate(() => window.scrollY);
   const box = (await side.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -88,11 +88,18 @@
 % checked (\milon@rtest, \milon@clubtest): at the foot of the right column it stands when the line after it
 % has four words or more (texer marks the fourth word from a paragraph's end, \milonw), at the foot of a page
 % never; a cut that may not stand is moved a line up (or, with nothing above it, down to the paragraph's
-% end, as TeX cuts where it may not). A two-line paragraph is not parted (its one cut costs \clubpenalty
-% more: it is told from a widow by that). Footnotes keep the template's rule (\milon@fnwidow). False: no
+% end, as TeX cuts where it may not). A two-line paragraph is parted only by \ifmilonpartpair below (its one
+% cut costs \clubpenalty more: it is told from a widow by that). Footnotes keep the template's rule (\milon@fnwidow). False: no
 % widow anywhere, as before.
 \newif\ifmilonleftwidow  \milonleftwidowtrue
 \newcount\milonwidowpenalty  \milonwidowpenalty=1000
+% A two-line paragraph parted between the columns: its first line at the foot of the right column, its last
+% line alone atop the left one, by the rule of a widow above (four words or more, where it helps the page; a
+% club may stand at the foot of the right column, question 5). The Rav's answer 19 of 18/11/2026 (option C,
+% his page תרנד; review/2026-11-18-rav-answers/answers.md). Never at the foot of a page (\milon@clubtest).
+% Until then a two-line paragraph was never parted, and such a page kept its left column the longer one.
+% False: as before. (Needs \ifmilonleftwidow.)
+\newif\ifmilonpartpair  \milonpartpairtrue
 
 % ---------------------------------------------------------------- registers
 \newmarks\milon@fnmarks
@@ -147,6 +154,7 @@
 \newif\ifmilon@twol     % ... between the two lines of a two-line paragraph
 \newif\ifmilon@wcut     % (\milon@noclub: the cut it moves is one of these two)
 \newif\ifmilon@bad      % the right column's cut may not stand (\milon@rtest)
+\newif\ifmilon@rw       % ... it leaves a paragraph's last line alone atop the left column (\milon@rtest)
 \newif\ifmilon@Rend     % the right column is the page's only one: its foot is the page's
 \newif\ifmilon@rgo
 \newcount\milon@wpen    % round A: a penalty from this on (below 10000) is a widow's (10000: none)
@@ -431,14 +439,16 @@
   \ifmilon@twol \global\milon@clubtrue \fi}
 % A cut at the foot of the right column, before the left one: a widow where the line has four words or more
 % (texer's \milonw marks: \milon@wR, the right column's last one, is 0 - or there is none: the column is then
-% all in the paragraph, before its mark 1, which is in the line), a two-line paragraph not parted; a club may
-% stand (question 5). Where the right column is the page's only one (\ifmilon@Rend), as at the foot of a
-% page. -> \ifmilon@bad
+% all in the paragraph, before its mark 1, which is in the line); a two-line paragraph parted likewise
+% (\ifmilonpartpair, question 19; else never); a club may stand (question 5). Where the right column is the
+% page's only one (\ifmilon@Rend), as at the foot of a page. -> \ifmilon@bad
 \def\milon@rtest{%
   \milon@cuttest
   \milon@badfalse
-  \ifmilon@twol \milon@badtrue \fi
-  \ifmilon@widow
+  \milon@rwfalse
+  \ifmilon@widow \milon@rwtrue \fi
+  \ifmilon@twol \ifmilonpartpair \milon@rwtrue \else \milon@badtrue \fi \fi
+  \ifmilon@rw
     \ifmilon@Rend \milon@badtrue
     \else\ifx\milon@wR\milon@wzero
     \else\ifx\milon@wR\@empty

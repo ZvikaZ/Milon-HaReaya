@@ -334,6 +334,48 @@ def sc_widow(d):
     d.entry(lines=2, label="end")
 
 
+def sc_pair(d):
+    d.notes.append("a two-line paragraph parted (the Rav, question 19: C): its first line at the foot of the right "
+                   "column, its last line alone atop the left one when it has four words or more, never at the foot "
+                   "of a page. One-line entries adding up to v lines, then a 2-line entry whose last line has w = 3, "
+                   "4, 5 words, then more entries: its lines walk through the foot of the right column (v = 30..40 "
+                   "on a heading page, 36..48 on a full page) and of the left one (v = 78..92); every other variant "
+                   "with a 2-line footnote on its first line; the whole sweep twice, the second shifted by a page")
+    for shift in (0, 1):
+        if shift:
+            d.title()
+            d.entry(lines=2, label="shift")
+        for w in (3, 4, 5):
+            for full, vs in ((False, range(30, 41)), (True, range(36, 49)), (True, range(78, 93))):
+                for v in vs:
+                    lab = f"s{shift}w{w}{'F' if full else 'H'}v{v}"
+                    d.title()
+                    if full:
+                        d.entry(lines=2, label=lab)
+                        d.newpage()
+                    for _ in range(v):
+                        d.entry(lines=1, gap=False, label=lab)
+                    d.entry(lines=2, gap=False, last_nw=w - 2, fns={0: [2]} if v % 2 else None,
+                            label=f"{lab}-probe")
+                    for n in TRAIL[:6]:
+                        d.entry(lines=n, gap=False, label=lab)
+    d.notes.append("then sections that end on their page (columns balanced at their natural height, the right one "
+                   "the longer - the page of question 19): k = 0..5 one-line entries and m = 9..16 two-line entries "
+                   "whose last line has w = 3, 4, 5 words, so that the middle of the section falls between the two "
+                   "lines of a two-line entry; a last line of w >= 4 evens the columns, one of 3 words may not")
+    for w in (3, 4, 5):
+        for k in range(6):
+            for m in range(9, 17):
+                lab = f"end-w{w}k{k}m{m}"
+                d.title()
+                for _ in range(k):
+                    d.entry(lines=1, gap=False, label=lab)
+                for _ in range(m):
+                    d.entry(lines=2, gap=False, last_nw=w - 2, label=lab)
+    d.title()
+    d.entry(lines=2, label="end")
+
+
 def make_gap(sizes):
     def sc(d):
         d.notes.append(f"the gap rule (the Rav, question 2): on a full page, entries adding up to v lines "
@@ -681,6 +723,8 @@ SCENARIOS.update({
     "splitlines": (sc_splitlines, 96),
     # the Rav's answers of 17/11/2026 (question 12)
     "widow": (sc_widow, 97),
+    # the Rav's answers of 18/11/2026 (question 19)
+    "pair": (sc_pair, 98),
 })
 for s in range(1, 6):
     SCENARIOS[f"random{s}"] = (make_random(s), 1000 + s)

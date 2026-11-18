@@ -22,6 +22,11 @@ DOCX, for the Rav (output/sanity.txt holds every case):
            or without ו/י ("תאורים" for "תיאורים", "מות" for "מוות"), a one-word section and the entry without the comma
            ("במדור משה נבואה עליונה") and another book's section in quotes ("במדור 'ארחות הלכה'") are names.
   doubled  a particle twice in a row ("של של"): Rav Kook's doubled words ("למעלה למעלה", "הוא הוא") are his style.
+  repeated a line (a paragraph, or a piece of one between line breaks) of six words or more that the next line
+           repeats from its start: a line written twice, the first copy whole or cut off. The DOCX of Nov 2026: in
+           "קרבת אלהים" (פסוקים ובטויי חז"ל) "◊ גילוי קרבת אלהים ... בה [עפ"י ע"א ג ב" ends a paragraph after a line
+           break, and the next paragraph is the same line whole; question 23 described it only as an unclosed
+           bracket, and the Rav could not find it (answers of 18/11/2026).
   pictures a picture in the body: the book prints none (parse.py warns of each too).
 (Tried and dropped, Nov 2026: a word marked ° with no headword it leads to, the Rav's "אינו מקפיץ לערך" on the
 website: 4414 of the book's marked words match no headword, nearly all inflected forms, "השפעתו°" for the entry
@@ -50,6 +55,7 @@ NIKUD = re.compile(r"[֑-ׇ]")
 PARTICLES = {"של", "את", "על", "כי", "אשר", "גם", "אם", "או", "עם", "מן", "אבל", "רק", "כמו", "אך", "ולא", "וגם",
              "בו", "בה", "במדור"}  # (not "הוא הוא", "הם הם": emphatic; nor "אל אל חי"; nor "לה", "לו": "שמות לה לה" is 35:35)
 NOT_A_NAME = ("זה", "הנל", "הקודם", "הבא", "הזה")  # "במדור זה": this section
+REPEATED_MIN = 6  # words: a shorter line repeated may be the text's ("ע' במדור זה, ...")
 SPACE_BEFORE = re.compile(r"\s+([" + re.escape(CLOSERS) + r"])")
 SPACE_AFTER = re.compile(r"([" + re.escape(OPENERS) + r"])\s+")
 
@@ -149,10 +155,23 @@ def pictures(docx_path: str, percent: int) -> List[str]:
 
 
 def docx_checks(paragraphs, headings: List[Tuple[int, Set[str]]], explained: Set[tuple]) -> Dict[str, List[str]]:
-    out = {"spacing": [], "brackets": [], "sections": [], "doubled": [], "pictures": []}
+    out = {"spacing": [], "brackets": [], "sections": [], "doubled": [], "repeated": [], "pictures": []}
     refs = collections.Counter()
+    # the last line read, for "repeated": where it is, its tokens (in the body across paragraphs, in a footnote
+    # within the note: two notes may say the same, "ע' ת"ז קג" twice)
+    prev = (None, [])
     for where, text in paragraphs:
         out["spacing"] += spacing(where, text, explained)
+        for line in text.split("\n"):
+            toks = tokens_of(clean(line))
+            if not toks:
+                continue
+            pwhere, before = prev
+            same = pwhere is not None and (pwhere == where or pwhere[0] == where[0] == "body")
+            if same and len(before) >= REPEATED_MIN and toks[:len(before)] == before:
+                out["repeated"].append(f"{where}: «{' '.join(before[:8])}…» ({len(before)} words), and the next "
+                                       f"line opens with it: …{' '.join(toks[len(before) - 3:len(before) + 5])}…")
+            prev = (where, toks)
         words = tokens_of(clean(text))
         stack, bad = [], False
         for w in words:

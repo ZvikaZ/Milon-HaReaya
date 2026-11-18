@@ -134,6 +134,39 @@ test('exact search: "לשם רמח"ל" typed in quotes, then the switch', async 
   expect(errors).toEqual([]);
 });
 
+// #9 (docs/plan-typos.md): "אחבה" (ח for ה) shows אהבה among the headwords one typo away; "גאולע" finds nothing in
+// the text, and "האם התכוונת" offers גאולה, whose click searches it
+test('one typo: the headword under "בכתיב קרוב"; "האם התכוונת" when the text finds nothing', async ({ page }, info) => {
+  const errors = watch(page);
+  const wide = info.project.name.startsWith('wide');
+  await page.goto('/#/search');
+  await expect(page.locator('.results')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const input = wide ? page.locator('.searchpill input') : page.locator('.sbox input');
+  await input.click();
+  await page.keyboard.type('אחבה', { delay: 60 });
+  await expect(page.locator('.results section h3.tier').first()).toHaveText('בכתיב קרוב');
+  const rows = page.locator('ul.sugg.near li .t');
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThanOrEqual(3);
+  expect((await rows.allTextContents()).map((t) => t.replace(/["'״׳]/g, ''))).toContain('אהבה');
+  await expect(page.locator('.spin')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('near.png') });
+  await input.fill('');
+  await input.click();
+  await page.keyboard.type('גאולע', { delay: 60 });
+  const dym = page.locator('.dym');
+  await expect(dym).toContainText('האם התכוונת');
+  const fix = dym.getByRole('button', { name: 'גאולה', exact: true });
+  await expect(fix).toBeVisible();
+  await expect(page.locator('.spin')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('dym.png') });
+  await fix.click();
+  await expect(page).toHaveURL(new RegExp('#/search\\?q=' + encodeURIComponent('גאולה') + '$'));
+  await expect(page.locator('a.hit').first()).toBeVisible();
+  await expect(dym).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('the search\'s files load by themselves once the app is idle', async ({ page }) => {
   const got = page.waitForRequest(/\/data\/search\/heads\.json/, { timeout: 10_000 });
   await page.goto('/#/');

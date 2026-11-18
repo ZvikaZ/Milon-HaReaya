@@ -10,7 +10,8 @@ the full dictionary text, so it is gitignored):
     index/entries.json  one row per entry, in book order: [id, headword|null, chunk, section, snippet file]
     index/names.json    the parts' lists of names, each name with its entry's id (see "a section's parts")
     search/             heads.json (headword index), <hex>.json (full-text shards by the first two letters of a
-                        term), stop.json (stoplist), manifest.json (shard names)
+                        term), stop.json (stoplist), manifest.json (shard names), terms/<n>.json (the terms of n
+                        letters, the most common first: "did you mean", #9) and terms/manifest.json (the lengths)
     snip/NNN.json       25 entries' text beginnings each (a search result's snippet)
     pos/<hex>.json      word positions by term, the same shards as search/ (exact search ranks by how close the
                         words are; loaded only for it): {term: [[entry, first position, gaps...]]}
@@ -1048,6 +1049,20 @@ class Builder:
         with open(os.path.join(OUT, "search", "stop.json"), "wb") as f:
             f.write(dump(self.stop))
         self.nshards = len(shards)
+        # search/terms/<n>.json: the terms of n letters, for "did you mean" (#9, docs/plan-typos.md) when a search
+        # finds nothing: the shards' terms (as written, and behind a prefix letter; no skeletons) that hold a Hebrew
+        # letter, the most entries first, so the order is the ranking. The site fetches the lengths beside the word's.
+        by_len = collections.defaultdict(list)
+        for term, d in index.items():
+            if term[0] != "~" and re.search("[א-ת]", term):
+                by_len[len(term)].append((-len(set(i for i, _ in d)), term))
+        os.makedirs(os.path.join(OUT, "search", "terms"))
+        for n, ts in by_len.items():
+            with open(os.path.join(OUT, "search", "terms", "%d.json" % n), "wb") as f:
+                f.write(dump([t for _, t in sorted(ts)]))
+        with open(os.path.join(OUT, "search", "terms", "manifest.json"), "wb") as f:
+            f.write(dump(sorted(by_len)))
+        self.nterm_lists = sum(len(ts) for ts in by_len.values())
         # one for every shard of search/ (manifest.json), an empty one where its terms are all skeletons: the site
         # fetches pos/<code> only for a code the manifest lists, and finds it
         os.makedirs(os.path.join(OUT, "pos"))
@@ -1086,9 +1101,10 @@ class Builder:
 
     def sizes(self):
         groups = {}
-        for g in ("chunks", "index", "search", "snip", "pos", "toc.json"):
+        for g in ("chunks", "index", "search", "search/terms", "snip", "pos", "toc.json"):
             path = os.path.join(OUT, g)
-            files = [path] if os.path.isfile(path) else [os.path.join(path, n) for n in sorted(os.listdir(path))]
+            files = [path] if os.path.isfile(path) else [os.path.join(path, n) for n in sorted(os.listdir(path))
+                                                         if os.path.isfile(os.path.join(path, n))]
             raw = zipd = 0
             for fn in files:
                 b = open(fn, "rb").read()

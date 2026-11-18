@@ -934,6 +934,111 @@ describe('a section made of parts (the appendices)', () => {
   });
 });
 
+// #9 (docs/plan-typos.md): headwords one typo away, Enter, and "did you mean". The cases are found in the spec book
+// as the test starts: a word of its text that is no headword but one edit from one; a typo of a headword that finds
+// nothing in the text; a typo of a word of the text that finds nothing and has a suggestion.
+describe('typos on the search screen', () => {
+  const read = (rel: string) => JSON.parse(fs.readFileSync(path.join(SPEC_DATA, rel), 'utf8'));
+  const terms = (): string[] => (read('search/terms/manifest.json') as number[]).flatMap((n) => read('search/terms/' + n + '.json'));
+  const keys = (): string[] => [...new Set((read('search/heads.json') as [string, string, number, number][]).filter((r) => r[3] === 0).map((r) => r[0]))];
+  // one letter for another, at each place in turn
+  const typos = (w: string) => Array.from(w).flatMap((c, i) => (c === ' ' ? [] : ['ק', 'ש'].filter((x) => x !== c).map((x) => w.slice(0, i) + x + w.slice(i + 1))));
+  async function cases(m: Mods) {
+    const out = { inText: '', none: '', dym: '' };
+    for (const t of terms()) {
+      if (/^[א-ת]{4,}$/.test(t)) { const s = m.Q.suggest(t, 80); if (s.length && s.every((x) => x.fuzzy)) { out.inText = t; break; } }
+    }
+    for (const k of keys().filter((x) => x.length >= 4)) {
+      for (const t of typos(k)) {
+        const s = m.Q.suggest(t, 80);
+        if (s.length && s.every((x) => x.fuzzy) && !(await m.Q.countText(t))) { out.none = t; break; }
+      }
+      if (out.none) break;
+    }
+    for (const w of terms().filter((x) => /^[א-ת]{5,}$/.test(x)).slice(0, 200)) {
+      for (const t of typos(w)) {
+        if (!(await m.Q.countText(t)) && (await m.Q.didYouMean(t)).length) { out.dym = t; break; }
+      }
+      if (out.dym) break;
+    }
+    expect(out.inText && out.none && out.dym).toBeTruthy();
+    return out;
+  }
+
+  it('headwords one typo away stand under "בכתיב קרוב", three at most', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const c = await cases(m);
+    type(pageBox(), c.none);
+    await until(() => $('ul.sugg.near'), 'the near headwords');
+    expect(text('.results section h3.tier')).toBe('בכתיב קרוב');
+    expect($$('ul.sugg li').length).toBeLessThanOrEqual(3);
+    // a headword as typed: no such line
+    type(pageBox(), HW);
+    await until(() => $('ul.sugg') && !$('ul.sugg.near'), 'the headwords as typed');
+    expect($('.results section h3.tier')).toBeNull();
+  });
+
+  it('Enter while only near headwords show opens nothing until the text answers, then its first hit', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const c = await cases(m);
+    ctl.gate = new Map();
+    type(pageBox(), c.inText);
+    await until(() => $('ul.sugg.near') && ctl.gate!.has(c.inText), 'the near headwords, the text held');
+    key(pageBox(), 'Enter');
+    expect(location.hash).toBe('#/search?q=' + encodeURIComponent(c.inText));
+    ctl.gate!.get(c.inText)!();
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const href = $('a.hit')!.getAttribute('href');
+    key(pageBox(), 'Enter');
+    expect(location.hash).toBe(href);
+  });
+
+  it('Enter opens the near headword when the text found nothing', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const c = await cases(m);
+    type(pageBox(), c.none);
+    await until(() => $('ul.sugg.near') && ctl.results.has(c.none) && !$('.spin'), 'the search done');
+    const href = $('ul.sugg li a')!.getAttribute('href');
+    key(pageBox(), 'Enter');
+    expect(location.hash).toBe(href);
+  });
+
+  it('"did you mean": shown when the search is done, a click searches it; typing on takes it away at once', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const c = await cases(m);
+    type(pageBox(), c.dym);
+    await until(() => $('.dym'), 'the "did you mean" line');
+    expect($('.spin')).toBeNull();
+    expect(text('.dym')).toContain('האם התכוונת');
+    const want = (await m.Q.didYouMean(c.dym))[0];
+    const b = $$('.dym button')[0];
+    expect(b.textContent).toBe(want);
+    // typing on: the line for the older query goes before the new search answers
+    type(pageBox(), c.dym + 'ק');
+    await tick(5);
+    expect($('.dym')).toBeNull();
+    type(pageBox(), c.dym);
+    await until(() => $('.dym'), 'the line again');
+    click($$('.dym button')[0]);
+    await until(() => pageBox().value === want && $$('a.hit').length > 0, 'the suggestion searched');
+    expect($('.dym')).toBeNull();
+  });
+
+  it('an exact search is never corrected', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const c = await cases(m);
+    type(pageBox(), '"' + c.dym + '"');
+    await until(() => (text('.results .empty') || '').includes('בחיפוש מדויק'), 'the exact nothing-found text');
+    expect($('.dym')).toBeNull();
+    expect($('ul.sugg')).toBeNull();
+  });
+});
+
 describe('home, saved, history', () => {
   it('home, first visit: start reading, and the table of contents', async () => {
     const m = await app('#/');

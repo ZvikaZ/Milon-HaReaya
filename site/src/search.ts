@@ -2,6 +2,7 @@
 // two letters of a term, snippets from snip/). The formats are webber.py's (its docstring, normalize, variants,
 // skeleton, hex2): a query is normalized exactly as the book's text was.
 import { dataFetch, entryRow, loadIndex, loadToc, sections } from './data';
+import { edit1, letters, shown } from './fuzzy';
 
 const PREF1 = 'והבלמשכ';
 const PREF2 = ['וה', 'וב', 'ול', 'ומ', 'וש', 'שה', 'שב', 'של', 'מה', 'בה', 'לה', 'כש', 'וכ'];
@@ -17,7 +18,7 @@ const LETTER: RegExp | null = (() => { try { return new RegExp('^\\p{L}$', 'u');
 const isLetter = (ch: string) => (LETTER ? LETTER.test(ch) : ch.toLowerCase() !== ch.toUpperCase());
 
 // Lengths and positions in code points, as Python counts (a character beyond U+FFFF is two UTF-16 units).
-const cpLen = (s: string) => { let n = 0; for (const _ of s) n++; return n; };   // eslint-disable-line @typescript-eslint/no-unused-vars
+export const cpLen = (s: string) => { let n = 0; for (const _ of s) n++; return n; };   // eslint-disable-line @typescript-eslint/no-unused-vars
 
 // webber.normalize: final letters folded, points and cantillation dropped (maqaf and the like = a space), quotes
 // dropped, other letters lower-cased, everything else a space. The contract test (test/parity.test.ts) holds it to
@@ -134,7 +135,8 @@ export function lower(arr: HeadRow[], key: string): number {
   return lo;
 }
 
-export type Sugg = { idx: number; hw: string; sec: string; id: string };
+// `fuzzy`: found one edit away (a typo), only when nothing else was found
+export type Sugg = { idx: number; hw: string; sec: string; id: string; fuzzy?: boolean };
 
 // The headwords by their spelling skeleton (without ו and י), sorted, made once on the first need.
 const skelOf = (s: string) => s.replace(/[וי]/g, '');
@@ -188,12 +190,48 @@ export function suggest(q: string, max = 8): Sugg[] {
   }
   const found: { rank: number; len: number; idx: number }[] = [];
   seen.forEach((o) => found.push(o));
+  if (!found.length) return fuzzyHeads(toks.join(' '), max);
   found.sort((a, b) => a.rank - b.rank || a.len - b.len || a.idx - b.idx);
   const out: Sugg[] = [];
   for (const f of found.slice(0, max)) {
     const row = entryRow(f.idx);
     if (!row) continue;
     out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]) });
+  }
+  return out;
+}
+
+// One typo in a headword (#9, docs/plan-typos.md 2), only when the rules above found nothing: so no "בכתיב קרוב"
+// shows while a headword is typed letter by letter, and a near headword never stands beside a found one. Every key
+// of heads.json (both kinds: a typo behind a prefix letter is found too) of a fitting length is tried, whole (rank
+// 6) or its beginning (rank 7); a query of 3 letters takes only the cheap edits. The screen shows three, so the
+// order among equal costs matters: the same first letter (a typo is rarer there), the closest length, the key more
+// entries share, the book's order.
+function fuzzyHeads(k: string, max: number): Sugg[] {
+  if (!heads || letters(k) < 3) return [];
+  const n = k.length, cheap = letters(k) <= 3;
+  type F = { rank: number; cost: number; first: number; dlen: number; key: string; idx: number };
+  const better = (a: F, b: F) => a.rank - b.rank || a.cost - b.cost || a.first - b.first || a.dlen - b.dlen;
+  const best = new Map<number, F>();
+  for (const r of heads) {
+    const m = r[0].length;
+    let rank = 0, cost = -1;
+    if (m - n <= 1 && n - m <= 1) { const c = edit1(k, r[0], true); if (c > 0) { rank = 6; cost = c; } }
+    if (cost < 0 && m >= n - 1) { const c = edit1(k, r[0], false); if (c > 0) { rank = 7; cost = c; } }
+    if (cost < 0 || (cheap && cost > 0.5)) continue;
+    const f: F = { rank, cost, first: r[0][0] === k[0] ? 0 : 1, dlen: Math.abs(m - n), key: r[0], idx: r[2] };
+    const prev = best.get(r[2]);
+    if (!prev || better(f, prev) < 0) best.set(r[2], f);
+  }
+  const perKey = new Map<string, number>();
+  best.forEach((f) => perKey.set(f.key, (perKey.get(f.key) || 0) + 1));
+  const all: F[] = [];
+  best.forEach((f) => all.push(f));
+  all.sort((a, b) => better(a, b) || perKey.get(b.key)! - perKey.get(a.key)! || a.idx - b.idx);
+  const out: Sugg[] = [];
+  for (const f of all.slice(0, max)) {
+    const row = entryRow(f.idx);
+    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), fuzzy: true });
   }
   return out;
 }
@@ -309,24 +347,38 @@ function makeMatcher(exact: Set<string>, prefixes: string[], skels: Set<string>)
 
 const MAXKEYS = 400;
 
+// What a query finds, before ordering (shared by searchText, countText and didYouMean, so that "a word finds
+// nothing" means exactly what the search did): the words searched (one-letter words dropped; stop words too when
+// other words remain), each word's entries with their score (`maps`; empty = the word finds nothing), the entries
+// holding it as written (`written`), and the entries holding every word (`list`).
+type Collected = {
+  pq: { words: QWord[]; exact: boolean };
+  words: QWord[];
+  toks: string[];
+  maps: Map<number, number>[];
+  written: Set<number>[];
+  list: [number, number][];
+  exact: Set<string>;
+  prefixes: string[];
+  skels: Set<string>;
+};
+
 // Level 1 of the inexact search: exact terms, prefix variants, the ו/י-free skeleton, and (for the last token,
 // which the user may not have finished) every term that begins with it. An entry must match every token.
-// A word in quotes is exact (parseQuery): the term as written only. With two words or more, the entries holding
-// every word as written come first, ordered by how close the words stand in the query's order (nearStep), then by
-// the score; an exact search has only those. After them, the rest, by the score raised for closeness.
-export async function searchText(q: string, limit = 50): Promise<Result> {
+// A word in quotes is exact (parseQuery): the term as written only.
+async function collect(q: string): Promise<Collected> {
   const stop = await loadStop();
   await Promise.all([loadToc(), loadIndex()]);
   const pq = parseQuery(q);
   let words = pq.words.filter((w) => w.t.length >= 2);
-  const none: Result = { hits: [], total: 0, match: () => false, exact: pq.exact };
-  if (!words.length) return none;
   const real = words.filter((w) => !stop.has(w.t));
   if (words.length > 1 && real.length) words = real;
   const toks = words.map((w) => w.t);
   const last = toks.length - 1;
 
   const exact = new Set<string>(), prefixes: string[] = [], skels = new Set<string>();
+  const out: Collected = { pq, words, toks, maps: [], written: [], list: [], exact, prefixes, skels };
+  if (!words.length) return out;
   const perTok: Cand[][] = toks.map((t, i) => {
     if (words[i].exact) { exact.add(t); return [{ term: t, v: 1, prefix: false }]; }
     const pre = i === last && t.length >= 3;
@@ -389,6 +441,24 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
     }
     list.push([idx, s]);
   });
+  out.maps = maps;
+  out.written = written;
+  out.list = list;
+  return out;
+}
+
+// How many entries a query finds, without ordering them, their positions or snippets ("did you mean" checks its
+// suggestions with it)
+export async function countText(q: string): Promise<number> {
+  return (await collect(q)).list.length;
+}
+
+// With two words or more, the entries holding every word as written come first, ordered by how close the words
+// stand in the query's order (nearStep), then by the score; an exact search has only those. After them, the rest,
+// by the score raised for closeness.
+export async function searchText(q: string, limit = 50): Promise<Result> {
+  const { pq, words, toks, written, list, exact, prefixes, skels } = await collect(q);
+  if (!words.length) return { hits: [], total: 0, match: () => false, exact: pq.exact };
 
   // how close: each word's positions in each entry (the word as written and, for an inexact word, behind a prefix
   // letter of the query: the terms the score came from, completions and other spellings aside)
@@ -447,4 +517,66 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
     hits.push({ idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score, near: d(idx), asWritten: asWritten.has(idx) });
   }
   return { hits, total: list.length, match: makeMatcher(exact, prefixes, skels), exact: pq.exact };
+}
+
+// ---- "did you mean…" (#9, docs/plan-typos.md 3) ----
+// When the text finds nothing: each word that finds nothing on its own is matched against the book's terms one edit
+// away (search/terms/<n>.json, a file per length, the most common first; fetched only now: the word's length and
+// its neighbours). The suggestions are whole queries, each checked to find something (countText), at most `max`.
+// An exact query gets none: its words are as the user wants them.
+const MAX_CHECKS = 8;
+async function corrections(w: string, lens: number[]): Promise<{ t: string; cost: number }[]> {
+  const cands: { t: string; cost: number; ord: number }[] = [];
+  const near = async (core: string, pre: string, extra: number) => {
+    const n = cpLen(core);
+    const want = [n - 1, n, n + 1].filter((k) => k >= 2 && lens.indexOf(k) >= 0);
+    const files = await Promise.all(want.map((k) => getJson<string[]>('search/terms/' + k + '.json', [])));
+    for (const ts of files) {
+      ts.forEach((t, ord) => {
+        const e = edit1(core, t, true);
+        // a word of 3 letters: the cheap edits only (any edit reaches too many). The order: the edit's cost and how
+        // common the word is (its place in its file, the most common first: by Zipf, log of the place ~ minus log of
+        // its count), half a point of cost for a word ten times as common. Until 18/11/2026 the cost alone
+        // decided, and "אחבה" offered החבה and אחוה (cheap pairs) before אהבה.
+        if (e > 0 && (n > 3 || e <= 0.5)) cands.push({ t: pre + t, cost: e + extra + 0.5 * Math.log10(1 + ord), ord });
+      });
+    }
+  };
+  await near(w, '', 0);
+  // behind a prefix letter: ולאחבה → ולאהבה, where the text has only אהבה
+  for (const v of variants(w)) await near(v, w.slice(0, w.length - v.length), 0.1);
+  cands.sort((a, b) => a.cost - b.cost || a.ord - b.ord);
+  const out: { t: string; cost: number }[] = [];
+  for (const c of cands) if (!out.some((o) => o.t === c.t)) out.push({ t: c.t, cost: c.cost });
+  return out.slice(0, 5);
+}
+
+export async function didYouMean(q: string, max = 3): Promise<string[]> {
+  const c = await collect(q);
+  if (c.pq.exact || !c.words.length || c.list.length) return [];
+  const wrong = c.maps.map((m, i) => (m.size ? -1 : i)).filter((i) => i >= 0);
+  if (!wrong.length) return [];         // every word is in the book, only not together: not a matter of spelling
+  const lens = await getJson<number[] | null>('search/terms/manifest.json', null);
+  if (!lens) return [];
+  const fixes = await Promise.all(wrong.map((i) => corrections(c.toks[i], lens)));
+  // a query: the typed words (all of them, stop words too) with these words replaced
+  const base = c.pq.words.map((w) => w.t);
+  const make = (repl: [number, string][]) => {
+    const ws = base.slice();
+    for (const [i, t] of repl) ws[c.words[i].off] = t;
+    return ws.join(' ');
+  };
+  const cands: string[] = [];
+  const add = (s: string) => { if (cands.indexOf(s) < 0) cands.push(s); };
+  if (wrong.length === 1) fixes[0].forEach((f) => add(make([[wrong[0], f.t]])));
+  else {
+    if (fixes.every((f) => f.length)) add(make(wrong.map((i, k) => [i, fixes[k][0].t] as [number, string])));
+    wrong.forEach((i, k) => { if (fixes[k].length) add(make([[i, fixes[k][0].t]])); });
+    if (fixes[0].length > 1) add(make([[wrong[0], fixes[0][1].t]]));
+  }
+  const out: string[] = [];
+  for (let k = 0; k < cands.length && k < MAX_CHECKS && out.length < max; k++) {
+    if (await countText(cands[k])) out.push(shown(cands[k]));
+  }
+  return out;
 }

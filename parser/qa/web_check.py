@@ -14,6 +14,8 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
   (expected_parts): its contents list, the lines naming its parts (an entry is cut there), its names list. The
   contents in the text link to the parts' chunks, which hold their headings; toc.json says so; every name links
   to an entry, and index/names.json is the text's list (check_parts).
+- search/terms/ ("did you mean", #9) is exactly the shards' Hebrew terms, by length, the most common first
+  (check_terms).
 - Every data-fn has its <template> in the same chunk, every data-to is an entry id, ids are unique and equal
   index/entries.json, every chunk of toc.json exists and holds the entries the index says. No source tag
   (<span class="src">) holds only marks: the site draws a source as a tag.
@@ -415,9 +417,7 @@ def check_contract(web, toc, rows, fail):
             e = c["e0"] + c["count"]
     if any(not (0 <= r[3] < len(secs)) for r in rows):
         fail("index/entries.json: a section number beyond toc.json's sections")
-    for f in os.listdir(os.path.join(web, "search")):
-        if f in ("heads.json", "manifest.json", "stop.json"):
-            continue
+    for f in shard_files(web):
         with open(os.path.join(web, "search", f), encoding="utf-8") as fh:
             terms = json.load(fh)
         bad = [t for t in terms if webber.hex2(t.lstrip("~")) + ".json" != f]
@@ -429,8 +429,7 @@ def check_contract(web, toc, rows, fail):
     sizes = {
         "index/entries.json": size("index", "entries.json"),
         "search/heads.json": size("search", "heads.json"),
-        "largest shard": max(size("search", f) for f in os.listdir(os.path.join(web, "search"))
-                             if f not in ("heads.json", "manifest.json", "stop.json")),
+        "largest shard": max(size("search", f) for f in shard_files(web)),
         "largest snippet file": max(size("snip", f) for f in os.listdir(os.path.join(web, "snip"))),
         "largest positions file": max(size("pos", f) for f in os.listdir(os.path.join(web, "pos"))),
     }
@@ -525,6 +524,42 @@ def printed_fields(items, notes):
         fld[k].append(v if last == k else " " + v)
         last = k
     return ["".join(head), "".join(fld["body"]), " ".join(fns), "".join(fld["src"])]
+
+
+def shard_files(web):
+    """search/'s full-text shards: its files but heads, manifest and stop (and the terms/ folder)"""
+    d = os.path.join(web, "search")
+    return [f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))
+            and f not in ("heads.json", "manifest.json", "stop.json")]
+
+
+def check_terms(web, index_entries, fail):
+    """search/terms/ ("did you mean", #9): exactly the shards' terms that are not skeletons and hold a Hebrew letter,
+    each once, in the file of its length (in code points), each file ordered by the entries holding the term (most
+    first), then alphabetically; terms/manifest.json lists exactly the files."""
+    d = os.path.join(web, "search", "terms")
+    lens = json.load(open(os.path.join(d, "manifest.json"), encoding="utf-8"))
+    files = sorted(int(f[:-5]) for f in os.listdir(d) if f != "manifest.json")
+    if sorted(lens) != files:
+        fail("search/terms/manifest.json lists %r, the files are %r" % (sorted(lens), files))
+    want = set(t for t in index_entries if re.search("[א-ת]", t))
+    seen = collections.Counter()
+    for n in files:
+        ts = json.load(open(os.path.join(d, "%d.json" % n), encoding="utf-8"))
+        seen.update(ts)
+        wrong = [t for t in ts if len(t) != n]
+        if wrong:
+            fail("search/terms/%d.json holds terms of another length: %r" % (n, wrong[:3]))
+        key = [(-len(index_entries.get(t, ())), t) for t in ts]
+        if key != sorted(key):
+            fail("search/terms/%d.json is not ordered by its terms' entries, then alphabetically" % n)
+    if set(seen) != want:
+        fail("search/terms/: %d terms, the shards have %d (missing %r, extra %r)" % (
+            len(seen), len(want), sorted(want - set(seen))[:3], sorted(set(seen) - want)[:3]))
+    twice = [t for t, k in seen.items() if k > 1]
+    if twice:
+        fail("search/terms/: terms listed twice: %r" % twice[:3])
+    say("did you mean: %d terms in %d files" % (len(seen), len(files)))
 
 
 def check_positions(web, exp, pages, stop, index_entries, fail):
@@ -730,9 +765,7 @@ def main():
         fail("search/heads.json points beyond the entries")
     nshard = npost = 0
     index_entries = {}
-    for f in os.listdir(os.path.join(args.web, "search")):
-        if f in ("heads.json", "manifest.json", "stop.json"):
-            continue
+    for f in shard_files(args.web):
         d = load("search", f)
         nshard += 1
         if list(d) != sorted(d):
@@ -745,6 +778,7 @@ def main():
                 if not (0 <= i < N and 0 <= fld <= 3 and 0 < w <= 1):
                     fail("search/%s: bad posting %r %r" % (f, term, [i, fld, w]))
     say("search: %d shards, %d postings, %d headword rows" % (nshard, npost, len(heads)))
+    check_terms(args.web, index_entries, fail)
     if len(exp) == N:
         check_positions(args.web, exp, pages, set(load("search", "stop.json")), index_entries, fail)
     snips = sum(len(load("snip", f)) for f in sorted(os.listdir(os.path.join(args.web, "snip"))))

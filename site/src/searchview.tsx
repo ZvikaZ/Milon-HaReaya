@@ -5,7 +5,7 @@ import { entryHash, go, parse, route } from './route';
 import { loadIndex, loadToc } from './data';
 import { addSearch, openEntryInNewTab, searches } from './state';
 import { Icon } from './icons';
-import { headsReady, isExact, loadHeads, searchText, suggest, unquote, type Hit, type Sugg } from './search';
+import { didYouMean, headsReady, isExact, loadHeads, searchText, suggest, unquote, type Hit, type Sugg } from './search';
 
 // Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
 // address (#/search?q=...), and two boxes write it: on phones the page's own box, at the top of the screen
@@ -54,9 +54,10 @@ export function searchKey(e: KeyboardEvent, q: string) {
   }
 }
 
-type Group = { hw: string; sec: string; id: string; n: number };
+type Group = { hw: string; sec: string; id: string; n: number; fuzzy?: boolean };
 // `hq`: the query the text's hits are for. While the search for a newer one runs, the older hits stay, dimmed.
-type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean } | null;
+// `dym`: "did you mean" for `hq`, when the text found nothing (#9); emptied at every keystroke.
+type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean; dym: string[] } | null;
 
 // the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"), opening the first; quote
 // marks aside ("אמון" and אמון are one headword)
@@ -65,14 +66,21 @@ function group(s: Sugg[]): Group[] {
   const out: Group[] = [];
   for (const x of s) {
     const g = out.find((y) => bare(y.hw) === bare(x.hw) && y.sec === x.sec);
-    if (g) g.n++; else out.push({ hw: x.hw, sec: x.sec, id: x.id, n: 1 });
+    if (g) g.n++; else out.push({ hw: x.hw, sec: x.sec, id: x.id, n: 1, fuzzy: x.fuzzy });
   }
   return out;
 }
 // The headword rows for a query: up to 6 headwords. Many entries share a headword (12 are "אמונה"), so the
 // suggestions are taken wide before grouping; until 17/11/2026 the first 12 were grouped, and "אמונה" showed one
-// row, hiding "אמונה לעומת בטחון" and the rest.
-export const headRows = (t: string) => group(suggest(t, 80)).slice(0, 6);
+// row, hiding "אמונה לעומת בטחון" and the rest. Headwords one typo away (they come only when nothing else does): 3.
+export const headRows = (t: string) => {
+  const g = group(suggest(t, 80));
+  return g.slice(0, g.length && g[0].fuzzy ? 3 : 6);
+};
+// What Enter opens: a headword found as typed; else the first hit of the text; else a headword one typo away. A
+// near headword at once would open it before the text's hits came (a word of the text that is no headword).
+const lead = (groups: Group[], hits: Hit[] | null) =>
+  groups[0] && !groups[0].fuzzy ? groups[0].id : !hits ? null : hits[0] ? hits[0].id : groups[0] ? groups[0].id : null;
 
 export function SearchView({ q }: { q: string }) {
   const [found, setFound] = useState<Found>(null);
@@ -108,14 +116,20 @@ export function SearchView({ q }: { q: string }) {
     window.clearTimeout(timer.current);
     if (!t) { setFound(null); setBusy(false); firstHit.set(null); return; }
     const groups = headRows(t);
-    setFound((f) => (f ? { ...f, q: t, groups } : { q: t, groups, hits: [], hq: '', total: 0, match: () => false }));
-    firstHit.set(groups[0] ? groups[0].id : null);
+    setFound((f) => (f ? { ...f, q: t, groups, dym: [] } : { q: t, groups, hits: [], hq: '', total: 0, match: () => false, dym: [] }));
+    firstHit.set(lead(groups, null));
     setBusy(true);
     timer.current = window.setTimeout(async () => {
       const r = await searchText(t);
       if (g !== gen.current) return;
-      setFound({ q: t, groups, hits: r.hits, hq: t, total: r.total, match: r.match });
-      if (!groups[0]) firstHit.set(r.hits[0] ? r.hits[0].id : null);
+      // nothing in the text: "did you mean" before the screen says so, the line and the empty text together
+      let dym: string[] = [];
+      if (!r.total && !r.exact) {
+        dym = await didYouMean(t);
+        if (g !== gen.current) return;
+      }
+      setFound({ q: t, groups, hits: r.hits, hq: t, total: r.total, match: r.match, dym });
+      firstHit.set(lead(groups, r.hits));
       setBusy(false);
     }, found ? 120 : 0);
   }, [q, ready]);
@@ -162,6 +176,13 @@ export function SearchView({ q }: { q: string }) {
             {ex && <span>המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם</span>}
           </div>
         )}
+        {t && found && fresh && !busy && found.dym.length > 0 && (
+          <p class="dym">האם התכוונת: {found.dym.map((s, i) => (
+            <Fragment key={s}>{i > 0 ? ', ' : ''}<button type="button" class="link" onClick={() => {
+              setQuery(s);
+              if (!wide() && input.current) input.current.focus();
+            }}>{s}</button></Fragment>))}?</p>
+        )}
         {t && !ready && !failed && <p class="empty loading">טוען את החיפוש…</p>}
         {failed && (
           <p class="empty">החיפוש לא נטען: אין חיבור לרשת. <button class="link" onClick={load}>נסו שוב</button></p>
@@ -179,7 +200,8 @@ export function SearchView({ q }: { q: string }) {
         {t && found && found.groups.length > 0 && (
           <section>
             <h2>ערכים</h2>
-            <ul class="sugg">{found.groups.map((g) => (
+            {found.groups[0].fuzzy && <h3 class="tier">בכתיב קרוב</h3>}
+            <ul class={'sugg' + (found.groups[0].fuzzy ? ' near' : '')}>{found.groups.map((g) => (
               <li key={g.id}><a href={entryHash(g.id)} {...open(g.id, g.hw)}>
                 <span class="t"><Head hw={g.hw} q={words} /></span>
                 <span class="s">{g.sec}{g.n > 1 ? ', ' + g.n + ' ערכים' : ''}</span>

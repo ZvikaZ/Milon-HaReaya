@@ -312,6 +312,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .smode .exact { padding: 4px 12px; border-radius: 16px; border: 1px solid var(--mist); background: var(--card); color: var(--cobalt); font: 14px var(--ui); }
 .smode .exact.on { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); }
 .hits .tier { margin: 16px 2px 8px; font: 13px var(--ui); color: var(--muted); }
+/* #9: headwords one typo away, and "did you mean" when the text finds nothing */
+.results section > .tier { margin: -2px 2px 8px; font: 13px var(--ui); color: var(--muted); }
+.dym { margin: 12px 2px; font: 16px/1.7 var(--ui); color: var(--ink); }
+.dym .link { margin: 0 2px; font: 700 17px var(--text); color: var(--cobalt); }
 .sugg { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--mist); border-radius: 12px; overflow: hidden; }
 .sugg li { border-bottom: 1px solid var(--mist); }
 .sugg li:last-child { border-bottom: 0; }

@@ -1,16 +1,24 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 18/11/2026, 09:55. Branch `pdf-revival`, nothing pushed.*
+*Updated 18/11/2026, 10:20. Branch `pdf-revival`, nothing pushed.*
 
-- **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"); redeployed 09:50 with #56. The browser suite passed against it: 30 tests, 4 skipped by design.
+- **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"); redeployed 10:15 with the appendices (#31, #38). The browser suite passed against it: 32 tests, 4 skipped by design.
 - **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site.
 
 **How this file was checked (17/11, 23:00):** every message you wrote in today's session was pulled out of the session's transcript (`parser/lab/scripts/user_msgs.py`), along with the design file's phases and risks (`docs/next-phase-web-apps.md`) and the Android code, and each item was compared with this file. The first version of the file missed 15 items. They are added below and marked 🆕.
 
 ## Now
 
-- **Working on:** the נספחות contents (#31, #38).
+- **Working on:** typo tolerance and "did you mean" (#9).
 - **Done since the login change:**
+  - the appendices, נספחות (#31, #38, `de38734`):
+    - the contents opens נספחות to its **four parts** (no more "פתח, א, ב"); the place's part is marked;
+    - the last part's letters are "מכתב א", "מכתב ב" (tiles under it, the heading in the text, the bar);
+    - the contents list at the top of the text links to the parts; each part title is a heading that starts its own chunk;
+    - **"שמות הערכים"** (151 names): folded in the text, and beside it in the contents under its part, open while you read there; every name links to its entry. The column beside the text now scrolls to the section or part you come to;
+    - the two lists are no longer entries the search finds (7612 → 7607 entries);
+    - web_check finds the parts again from debug.json and checks every link;
+  - #P2, the glossary: each of its terms is its own entry since `67cd329`, checked again in the section's dump;
   - #56: a card's "ועוד 8 ערכים בשם מוסר" is a button now; it opens the list of those entries with their opening words, and a click shows one in the card (`880cd69`);
   - browser tests against a deployed site without setting a variable (it asked you for permission): `npm --prefix site run e2e:preview`, `e2e:live`;
   - exact search (#52, #52b) with your 18/11 correction, "I'd type it without the quotes":
@@ -22,14 +30,14 @@
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. the נספחות contents (#31, #38), and checking the glossary's entries (#P2);
-  2. typo tolerance and "did you mean" (#9);
-  3. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
-  4. a search result shows where the words are, and the entry opens with them marked (F8).
+  1. typo tolerance and "did you mean" (#9);
+  2. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
+  3. a search result shows where the words are, and the entry opens with them marked (F8).
 - **Not committed:** nothing.
 - **Last commits:**
+  - `de38734`: the appendices' parts and names list (#31, #38);
+  - `bb31ed8`: `e2e:preview` / `e2e:live`;
   - `880cd69`: the other entries of a headword, from its card (#56);
-  - `c0eb7e5`: the site live;
   - `848f560`: exact search and closeness (#52, #52b).
 
 ## Handoff notes (for the next session: details not written anywhere else)
@@ -40,14 +48,7 @@
 - `diff_loose.py OLD_REPORT [rule]` lists links that went away;
 - `show_entry.py IDS_FILE` and `find_xref.py WORDS_FILE` take files, never words on the command line (spaces ask for permission).
 
-**The נספחות parts:** `CONTENTS`, `pnorm`, `text_of`, `lines_of`, `contents_titles(events)`, `split_parts(events, pending)` are written but **not wired**. Left:
-   - call them in pass1;
-   - give `part_heading` a case in `header_html`;
-   - record each part's chunk in pass2/flush;
-   - add `toc.json` `sections[].parts`;
-   - show the parts in `TocList` (sheets.tsx);
-   - the two letters as "מכתב א/ב";
-   - "שמות הערכים" (#38) beside the text, in the same way.
+**The נספחות parts** (`de38734`): webber's "a section's parts" comment says it all. In short: `take_contents`, `split_parts`, `take_names` run per page in pass1; header groups are rendered in pass2 (a names list links to entries further on); a part heading starts a chunk; the contents' links are written as `@P<sec>.<k>@` and filled in by `write_chunks` once chunks are numbered. Names → entries: `link_names` (the longest beginning of the name that is a headword of the part; `lab/scripts/show_names.py` lists them side by side). On the site: `PartsRow` and `Names` in sheets.tsx, `letterName` in data.ts. web_check: `expected_parts`, `check_parts`.
 
 Rebuild: `uv run src/main.py --web --load dict_100.pkl` from `parser/`, then `uv run python qa/web_check.py`.
 
@@ -129,14 +130,14 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 28 | 18:14 | All the prefaces under one section | ✅ tested |
 | 29 | 18:16, 18:40 | The site from another device / the phone | ✅ the preview link |
 | 30 | 18:17 | "Jerusalem stone"? | ✅ settled: A |
-| 31 | 18:36 | **נספחות** in the contents: "פתח, א, ב" is unclear; its opening list of contents | ⏳ webber half done |
+| 31 | 18:36 | **נספחות** in the contents: "פתח, א, ב" is unclear; its opening list of contents | ✅ tested (`de38734`): its four parts; "מכתב א/ב"; the list at its top links to them (web_check, screens: fail without it, browser phone + wide, local + preview + live) |
 | 32 | 18:36 | A section chosen again goes back to its start | ✅ tested |
 | 33 | 18:40 | Polish more before publishing | standing |
 | 34 | 18:37, 20:29 | **Hover previews** of references and notes (desktop) | ✅ tested (`b2c4a46` + the browser test) |
 | 35 | 18:38 | The mouse wheel over the contents column | ✅ tested |
 | 36 | 18:38 | Tests for all of these | standing |
 | 37 | 18:39 | Find the two appendix parts | ✅ found (inside other entries) |
-| 38 | 18:40 | **"שמות הערכים"** (the list opening מחקרים) into the side contents | ⬜ with 31 |
+| 38 | 18:40 | **"שמות הערכים"** (the list opening מחקרים) into the side contents | ✅ tested (`de38734`): beside the text under its part (in the contents sheet on phones), folded in the text; all 151 names link to their entries |
 | 39 | 18:40 | Is Vite set up right? | ✅ checked |
 | 40 | 18:41 | Search while typing lagged | ✅ tested |
 | 41 | 18:42 | Fewer permission prompts | standing |
@@ -173,8 +174,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 ## Plan to deployment
 
 ### 1. Polish
-- [ ] #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
-- [ ] **#P2 The glossary** (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
+- [x] #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
+- [x] **#P2 The glossary** (done in `67cd329`, checked 18/11) (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
 - [x] #52 exact search (quotes, an "מדויק" switch; typed plainly, the exact hits first).
 - [ ] #9 one typo in a headword, "did you mean". Tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
 - [ ] F8 a result's snippet at the words; the entry opens with them marked.

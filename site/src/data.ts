@@ -6,8 +6,12 @@ export type ChunkInfo = {
   n: number;      // the chunk's number (its file name), the entries index's "chunk" column
   pos: number;    // its place in book order
   sec: number;
+  part?: number;  // in a section made of parts: the part it is in
 };
-export type Section = { sec: number; title: string; short: string; kind: string; chunks: ChunkInfo[] };
+// A section that opens with its own contents (the appendices): its parts, each with its title, its first chunk,
+// the word its letters are named by ("מכתב": "מכתב א") and how many names its list of names has (index/names.json)
+export type Part = { t: string; n: number; lw?: string; names?: number };
+export type Section = { sec: number; title: string; short: string; kind: string; chunks: ChunkInfo[]; parts?: Part[] };
 export type EntryRow = [string, string | null, number, number, number];   // id, headword, chunk, section, snippet file
 
 export const DATA = '/data/';
@@ -52,6 +56,25 @@ export function loadToc(): Promise<void> {
     tocP.catch(() => { tocP = null; });
   }
   return tocP;
+}
+
+// A chunk's letter as the reader is shown it: in a part whose letters have a name, "מכתב א" (not "א")
+export function letterName(c: ChunkInfo): string | null {
+  const s = sections[c.sec];
+  const p = s && s.parts && c.part !== undefined ? s.parts[c.part] : undefined;
+  return p && p.lw && c.letter ? p.lw + ' ' + c.letter : c.letter;
+}
+
+// The parts' lists of names: "<section>.<part>" -> [name, entry id or null, 1 for a sub-topic]. Loaded when a part
+// with names is shown in the contents; a failed load is not kept.
+export type NameRow = [string, string | null, number];
+let namesP: Promise<Record<string, NameRow[]>> | null = null;
+export function loadNames(): Promise<Record<string, NameRow[]>> {
+  if (!namesP) {
+    namesP = dataFetch('index/names.json').then((r) => r.json());
+    namesP.catch(() => { namesP = null; });
+  }
+  return namesP;
 }
 
 let rows: EntryRow[] | null = null;

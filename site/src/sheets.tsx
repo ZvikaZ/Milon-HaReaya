@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash, noteHash } from './route';
 import {
-  byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadToc, sections, entryRow, type ChunkInfo,
-  type EntryRow, type Section,
+  byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadNames, loadToc, sections, entryRow,
+  type ChunkInfo, type EntryRow, type NameRow, type Part, type Section,
 } from './data';
 import {
   activeTab, closeSheet, closeTab, isPeek, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings,
@@ -290,6 +290,9 @@ export function TocList({ cur }: { cur?: ChunkInfo }) {
       )}
       {sections.filter((s) => !isFront(s)).map((s) => {
         const k = 's' + s.sec;
+        if (s.parts && s.parts.length) {
+          return <PartsRow key={s.sec} s={s} parts={s.parts} cur={cur} here={at === k} open={open === k} toggle={() => toggle(k)} />;
+        }
         const letters = letterStarts(s);
         const lettered = letters.length > 1;
         return (
@@ -308,6 +311,63 @@ export function TocList({ cur }: { cur?: ChunkInfo }) {
         );
       })}
     </ul>
+  );
+}
+
+// A section made of parts (the appendices, toc.json sections[].parts): its row opens to the parts' titles, the
+// place's part marked. A part's letters are tiles under its title, named by its word ("מכתב א"); a part with a list
+// of its entries' names has the list under its title, open while the place is in that part (the user, 17/11/2026:
+// "worth putting it at the side"), each name a link to its entry. Until 18/11 the row opened to "פתח, א, ב".
+function PartsRow({ s, parts, cur, here, open, toggle }: {
+  s: Section; parts: Part[]; cur?: ChunkInfo; here: boolean; open: boolean; toggle: () => void;
+}) {
+  const at = cur && cur.sec === s.sec ? cur.part : undefined;
+  // the names list the reader opened or closed, until the place moves to another part (as TocList's rows)
+  const [st, setSt] = useState<{ at: number | undefined; open: number | undefined }>({ at, open: at });
+  const names = st.at === at ? st.open : at;
+  return (
+    <li class={'tl-row' + (here ? ' cur' : '')}>
+      <button class="tl-sec" aria-expanded={open} onClick={toggle}>
+        <span>{s.title}</span><Icon n="chev" size={18} />
+      </button>
+      {open && (
+        <ul class="tl-parts">{parts.map((p, k) => {
+          const letters = p.lw ? letterStarts(s).filter(([l]) => l !== 'פתח' && s.chunks.some((c) => c.letter === l && c.part === k)) : [];
+          return (
+            <li key={k} class="tl-part">
+              <button class={at === k ? 'cur' : ''} onClick={() => navigate('#/c/' + p.n)}>{p.t}</button>
+              {letters.length > 0 && (
+                <div class="tl-letters">{letters.map(([l, n]) => (
+                  <button key={l} class={'tile word' + (cur && cur.sec === s.sec && cur.letter === l ? ' cur' : '')}
+                    onClick={() => navigate('#/c/' + n)}>{p.lw + ' ' + l}</button>
+                ))}</div>
+              )}
+              {p.names ? <>
+                <button class="tl-names-t" aria-expanded={names === k} onClick={() => setSt({ at, open: names === k ? undefined : k })}>
+                  <span>שמות הערכים ({p.names})</span><Icon n="chev" size={16} />
+                </button>
+                {names === k && <Names sec={s.sec} k={k} />}
+              </> : null}
+            </li>
+          );
+        })}</ul>
+      )}
+    </li>
+  );
+}
+
+function Names({ sec, k }: { sec: number; k: number }) {
+  const [rows, setRows] = useState<NameRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadNames().then((all) => { if (live) setRows(all[sec + '.' + k] || []); }, () => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [sec, k]);
+  if (!rows) return <p class="muted tl-wait">טוען…</p>;
+  return (
+    <ul class="tl-names">{rows.map(([t, id, sub], i) => (
+      <li key={i} class={sub ? 'sub' : ''}>{id ? <a href={entryHash(id)}>{t}</a> : <span>{t}</span>}</li>
+    ))}</ul>
   );
 }
 
@@ -333,6 +393,7 @@ export function firstLetter(hw: string | null | undefined): string | null {
 }
 const railCache = new Map<number, RailLetter[]>();
 export function railLetters(s: Section, rows: EntryRow[] | null): RailLetter[] {
+  if (s.parts && s.parts.length) return [];     // parts, not an alphabet (its letters are "מכתב א", "מכתב ב")
   const heads = letterStarts(s).filter(([l]) => l !== 'פתח');
   if (heads.length >= 2) return heads.map(([l, n]) => ({ l, href: '#/c/' + n, byHw: false }));
   if (!rows) return [];

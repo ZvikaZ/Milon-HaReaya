@@ -1,4 +1,4 @@
-import { byId, byNum, chunkHtml, chunks, loadToc, sectionOf, totalEntries, type ChunkInfo } from './data';
+import { byId, byNum, chunkHtml, chunks, letterName, loadToc, sectionOf, totalEntries, type ChunkInfo } from './data';
 
 // The continuous reader: the book's chunks (pre-rendered HTML from the parser) one after another in the page,
 // loaded as the reader nears either end and dropped far from it, so a weak phone holds a few hundred entries at most.
@@ -274,7 +274,7 @@ export class Reader {
     const hw = a.querySelector('.hw');
     this.ev.place({
       id: a.id, n: c.n, hw: hw ? hw.textContent!.trim() : null, sec: sectionOf(c).short || sectionOf(c).title,
-      letter: c.letter, frac: Number(a.dataset.i || 0) / totalEntries,
+      letter: letterName(c), frac: Number(a.dataset.i || 0) / totalEntries,
     });
   }
 

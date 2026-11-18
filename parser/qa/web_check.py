@@ -10,6 +10,10 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
   text. The entries are found again here from debug.json with a splitter of this file's own (the rule: a new_line
   of 2+ line breaks or a heading ends an entry), so the entry count and order are checked too. The headings
   (h1/h2/h3, the subtitles) are compared in order as well.
+- A section made of parts (the appendices: webber, "a section's parts") is found again here from debug.json
+  (expected_parts): its contents list, the lines naming its parts (an entry is cut there), its names list. The
+  contents in the text link to the parts' chunks, which hold their headings; toc.json says so; every name links
+  to an entry, and index/names.json is the text's list (check_parts).
 - Every data-fn has its <template> in the same chunk, every data-to is an entry id, ids are unique and equal
   index/entries.json, every chunk of toc.json exists and holds the entries the index says. No source tag
   (<span class="src">) holds only marks: the site draws a source as a tag.
@@ -32,6 +36,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
@@ -67,16 +72,21 @@ FOOT = ("footnote", "footnote_recurrence", "FootnoteReference")
 
 
 class Chunk(HTMLParser):
-    """articles: [{id, text, sups: [(class, fn, text)], links}], templates {id: text}, headings [text]"""
+    """articles: [{id, text, sups: [(class, fn, text)], links}], templates {id: text}, headings [text]; a section's
+    parts: nav [(href, text)] (its contents' links), names [(href|None, text, 1 for a sub-topic)], parts [the
+    part headings' text]"""
 
     def __init__(self):
         super().__init__()
         self.articles, self.templates, self.headings = [], {}, []
+        self.nav, self.names, self.parts = [], [], []
         self.art = None
         self.tpl = None
         self.sup = None
         self.head = None
         self.xref = None
+        self.cap = None          # a link of the contents, or a line of a names list: [href, [text], level]
+        self.where = None        # "nav" or "names" while inside one
         self.tags = []
 
     def sink(self):
@@ -105,8 +115,19 @@ class Chunk(HTMLParser):
         elif tag == "span" and "x0" in cls.split() and self.art is not None:
             self.xref = [None, []]          # a circle word that links nowhere
             self.art["xrefs"].append(self.xref)
+        elif tag == "nav" and "parts" in cls.split():
+            self.where = "nav"
+        elif tag == "details" and "names" in cls.split():
+            self.where = "names"
+        elif tag == "a" and self.where == "nav":
+            self.cap = [a.get("href"), [], 0]
+        elif tag == "li" and self.where == "names":
+            self.cap = [None, [], 1 if "sub" in cls.split() else 0]
+        elif tag == "a" and self.where == "names" and self.cap is not None:
+            self.cap[0] = a.get("href")
         elif (tag in ("h1", "h2", "h3") or (tag == "p" and "sec-sub" in cls.split())) and self.art is None:
             self.head = []
+            self.is_part = tag == "h2" and "part" in cls.split()
         elif tag == "p":
             s = self.sink()
             if s is not None:
@@ -126,8 +147,15 @@ class Chunk(HTMLParser):
         elif tag in ("a", "span") and self.xref is not None:
             self.xref[1] = "".join(self.xref[1]).rstrip("°")
             self.xref = None
+        elif tag in ("nav", "details"):
+            self.where = None
+        elif (tag == "a" and self.where == "nav") or (tag == "li" and self.where == "names"):
+            (self.nav if self.where == "nav" else self.names).append((self.cap[0], ws("".join(self.cap[1])), self.cap[2]))
+            self.cap = None
         elif self.head is not None and tag in ("h1", "h2", "h3", "p"):
             self.headings.append(ws("".join(self.head)))
+            if self.is_part:
+                self.parts.append(self.headings[-1])
             self.head = None
         elif tag == "p":
             s = self.sink()
@@ -146,31 +174,33 @@ class Chunk(HTMLParser):
             self.xref[1].append(data)
         if self.head is not None:
             self.head.append(data)
+        if self.cap is not None:
+            self.cap[1].append(data)
 
 
-def expected_entries(pages):
-    """[(page index, items)] and the headings in order: this file's own splitter. An entry ends at a blank line
-    (a new_line of 2+ breaks), at a heading, and before a real headword (subject_normal/_small/_light: not fake_,
-    not a sub-headword) that opens a line: the line break between them belongs to neither (webber.split_page,
-    Nov 2026)."""
-    entries, heads = [], []
+def has_text(items):
+    return any(t != "new_line" and t not in FOOT and v.strip() for t, v in items)
 
-    def has_text(items):
-        return any(t != "new_line" and t not in FOOT and v.strip() for t, v in items)
 
+def expected_events(pages):
+    """[("entry", page index, items) | ("head", page index, type, text)] in order: this file's own splitter. An
+    entry ends at a blank line (a new_line of 2+ breaks), at a heading, and before a real headword
+    (subject_normal/_small/_light: not fake_, not a sub-headword) that opens a line: the line break between them
+    belongs to neither (webber.split_page, Nov 2026)."""
+    events = []
     for pi, page in enumerate(pages):
         cur = []
 
         def end():
             if has_text(cur):
-                entries.append((pi, list(cur)))
+                events.append(("entry", pi, list(cur)))
 
         for t, v in page["items"]:
             if t == "new_line" and v.count("\n") > 1:
                 end(); cur.clear()
             elif "heading" in t or t == "section_title_secondary":
                 end(); cur.clear()
-                heads.append(ws(v))
+                events.append(("head", pi, t, v))
             elif t.startswith("subject_") and cur and cur[-1][0] == "new_line" and has_text(cur):
                 cur.pop()
                 end(); cur.clear()
@@ -178,7 +208,95 @@ def expected_entries(pages):
             else:
                 cur.append((t, v))
         end()
-    return entries, heads
+    return events
+
+
+def pn(s):
+    """a line's text as a part title or a name: marks out, quotes plain, spaces one, no colon at the end"""
+    return re.sub(r"\s+", " ", re.sub("[⁦-⁩]", "", s).replace("״", '"').replace("׳", "'")).strip(" :")
+
+
+def text_of(items):
+    return "".join(v for t, v in items if t != "new_line" and t not in FOOT)
+
+
+def lines_nl(items):
+    """[(a line's items, the new_line after it or None)]"""
+    out, cur = [], []
+    for t, v in items:
+        if t == "new_line":
+            out.append((cur, (t, v)))
+            cur = []
+        else:
+            cur.append((t, v))
+    out.append((cur, None))
+    return out
+
+
+def expected_parts(events, pages):
+    """The sections made of parts (webber, "a section's parts"), found again here. A section whose entry "התוכן:"
+    is followed by an entry of lines "- <title>" has parts: the two entries become ("contents", pi, titles); each
+    title becomes ("part", pi, title) where a sub-section heading or a line of an entry is that title (the entry is
+    cut there, the line and its line break out); "שמות הערכים:" and the entries after it without a real headword
+    become ("names", pi, [line]); a letter heading after a part whose title holds a word of webber.LETTER_NAMES is
+    that word's singular and the letter. Returns (events, {section name: titles})."""
+    def sname(pi):
+        n = pages[pi]["name"]
+        return n if isinstance(n, str) else n[0]
+
+    out, S = [], {}
+    i = 0
+    while i < len(events):
+        e = events[i]
+        sec = sname(e[1])
+        s = S.get(sec)
+        if s is None and e[0] == "entry" and pn(text_of(e[2])) == "התוכן" and i + 1 < len(events) \
+                and events[i + 1][0] == "entry":
+            ls = [x for x in (pn(text_of(li)) for li, _ in lines_nl(events[i + 1][2])) if x]
+            if ls and all(x.startswith("-") for x in ls):
+                titles = [pn(x.lstrip("-")) for x in ls]
+                S[sec] = dict(titles=titles, pending={t: k for k, t in enumerate(titles)}, at=None)
+                out.append(("contents", e[1], titles))
+                i += 2
+                continue
+        if s is None:
+            out.append(e)
+            i += 1
+            continue
+        if e[0] == "head":
+            if e[2].startswith("heading_sub-section") and pn(e[3]) in s["pending"]:
+                s["at"] = s["pending"].pop(pn(e[3]))
+                out.append(("part", e[1], s["titles"][s["at"]]))
+            elif e[2] == "heading_letter" and s["at"] is not None and any(
+                    w in s["titles"][s["at"]] for w, _ in webber.LETTER_NAMES):
+                one = next(o for w, o in webber.LETTER_NAMES if w in s["titles"][s["at"]])
+                out.append(("head", e[1], e[2], "%s %s" % (one, e[3].strip())))
+            else:
+                out.append(e)
+            i += 1
+            continue
+        if pn(text_of(e[2])) == "שמות הערכים":
+            names = []
+            i += 1
+            while i < len(events) and events[i][0] == "entry" and not any(t.startswith("subject_") for t, _ in events[i][2]):
+                names += [x for x in (pn(text_of(li)) for li, _ in lines_nl(events[i][2])) if x]
+                i += 1
+            out.append(("names", e[1], names))
+            continue
+        cur = []
+        for li, nl in lines_nl(e[2]):
+            if pn(text_of(li)) in s["pending"]:
+                if has_text(cur):
+                    out.append(("entry", e[1], cur))
+                s["at"] = s["pending"].pop(pn(text_of(li)))
+                out.append(("part", e[1], s["titles"][s["at"]]))
+                cur = []
+                continue
+            cur = cur + li + ([nl] if nl else [])
+        if has_text(cur):
+            out.append(("entry", e[1], cur))
+        i += 1
+    return out, {k: v["titles"] for k, v in S.items()}
 
 
 W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -333,6 +451,57 @@ def check_contract(web, toc, rows, fail):
         say("chunks over webber.LIMIT, each a single entry: %s" % ", ".join(big))
 
 
+def check_parts(web, toc, events, parted, navs, names_html, parts_html, idset, fail):
+    """The sections made of parts (expected_parts): toc.json lists each part with its title and its chunk, which
+    holds the part's heading, and every chunk from there on says it is in that part; the contents in the text link
+    each title to that chunk; the names lists in the text are the book's lines, each linking to an entry, and
+    index/names.json says the same."""
+    secs = {s["title"]: s for s in toc["sections"]}
+    for s in toc["sections"]:
+        if s.get("parts") and s["title"] not in parted:
+            fail("toc.json: section %r has parts, its text has no contents list" % s["title"])
+    want_nav = []
+    nparts = 0
+    for name, titles in parted.items():
+        s = secs.get(name) or {}
+        got = [p["t"] for p in s.get("parts", [])]
+        if got != titles:
+            fail("toc.json: section %r: parts %r, the contents in its text %r" % (name, got, titles))
+            continue
+        nparts += len(titles)
+        for p in s["parts"]:
+            if p.get("n") is None or p["t"] not in parts_html.get(p["n"], []):
+                fail("toc.json: part %r: chunk %s has no heading of it" % (p["t"], p.get("n")))
+            want_nav.append(("#/c/%s" % p.get("n"), p["t"]))
+        k = None
+        for c in s["chunks"]:
+            n = int(re.sub(r"\D", "", c["file"]))
+            k = next((j for j in range(len(s["parts"]) - 1, -1, -1) if s["parts"][j]["n"] == n), k)
+            if c.get("part") != k:
+                fail("toc.json: %s is in part %s, it says %s" % (c["file"], k, c.get("part")))
+    if [(h, t) for h, t, _ in navs] != want_nav:
+        fail("the contents' links in the text %r, the parts %r" % ([(h, t) for h, t, _ in navs][:5], want_nav[:5]))
+    want = [x for e in events if e[0] == "names" for x in e[2]]
+    got = [t for _, t, _ in names_html]
+    if got != want:
+        i = next((i for i, (x, y) in enumerate(zip(want, got)) if x != y), min(len(want), len(got)))
+        fail("names lists: %d lines in the text, %d in debug.json; #%d %r != %r" % (
+            len(got), len(want), i, got[i] if i < len(got) else None, want[i] if i < len(want) else None))
+    unlinked = [t for h, t, _ in names_html if not h]
+    if unlinked:
+        fail("%d names link to no entry: %r" % (len(unlinked), unlinked[:5]))
+    bad = [h for h, _, _ in names_html if h and urllib.parse.unquote(h[len("#/e/"):]) not in idset]
+    if bad:
+        fail("%d names link to no entry id: %r" % (len(bad), bad[:3]))
+    with open(os.path.join(web, "index", "names.json"), encoding="utf-8") as f:
+        lists = json.load(f)
+    flat = [(webber.entry_hash(i) if i else None, ws(x), lvl) for rows in lists.values() for x, i, lvl in rows]
+    if flat != names_html:
+        fail("index/names.json differs from the names lists in the text")
+    say("parts: %d sections, %d parts; names %d (sub-topics %d)" % (
+        len(parted), nparts, len(names_html), sum(1 for x in names_html if x[2])))
+
+
 def printed_fields(items, notes):
     """An entry's words as printed, in the search's four fields (headword, text, footnotes, sources): the leading
     headword pieces; the other pieces side by side, a space only where something was taken out between two pieces of
@@ -458,9 +627,12 @@ def main():
         fail("toc.json's chunks are not the chunk files, in order: %d vs %d" % (len(toc_files), len(files)))
     arts, heads_html, chunk_of = [], [], {}
     marks_only = []
+    navs, names_html, parts_html = [], [], {}     # a section's parts: per chunk number
     for n, f in enumerate(files):
         p = Chunk()
         src = open(os.path.join(args.web, "chunks", f), encoding="utf-8").read()
+        if re.search(r"@P\d", src):
+            fail("chunks/%s: a link to a part left unwritten (webber.PART_LINK)" % f)
         # a source is drawn as a tag: one holding no letter or digit (a dash, a period, a quote mark) showed as a
         # grey tag around nothing (the user, 17/11/2026, the list of names opening מחקרים)
         marks_only += [(f, m) for m in re.findall(r'<span class="src[^"]*">(.*?)</span>', src, re.S)
@@ -468,6 +640,9 @@ def main():
         p.feed(src)
         p.close()
         heads_html += p.headings
+        navs += p.nav
+        names_html += p.names
+        parts_html[int(f[:-5])] = p.parts
         for a in p.articles:
             a["tpl"] = p.templates
             arts.append(a)
@@ -499,7 +674,10 @@ def main():
     check_contract(args.web, toc, rows, fail)
 
     # text
-    exp, exp_heads = expected_entries(pages)
+    events, parted = expected_parts(expected_events(pages), pages)
+    exp = [(e[1], e[2]) for e in events if e[0] == "entry"]
+    exp_heads = [ws(e[3]) if e[0] == "head" else e[2] for e in events if e[0] in ("head", "part")]
+    check_parts(args.web, toc, events, parted, navs, names_html, parts_html, idset, fail)
     say("entries: %d expected, %d in the files; %d headings expected, %d in the files" % (
         len(exp), len(arts), len(exp_heads), len(heads_html)))
     if len(exp) != len(arts):

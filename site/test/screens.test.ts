@@ -5,6 +5,7 @@
 // Everything is imported after the per-test vi.resetModules() (setup.ts), Preact included, so the components and
 // the test share one Preact. Screens are driven as a person would: input events, key presses, clicks.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FULL_DATA, SPEC_DATA, hasFull, net, reset } from './setup';
@@ -834,6 +835,104 @@ async function withFront() {
 }
 const tocRows = () => $$('.page.home .toclist > .tl-row');
 const rowButton = (r: HTMLElement) => r.querySelector('.tl-sec') as HTMLElement;
+
+// A copy of the spec book's data whose second section is made of parts, as the full book's appendices are (the
+// spec book has none): a part with a list of names (a name, a sub-topic, a name of no entry), then a part whose
+// letter (chunk 5's ב) is "מכתב ב". The tests read it as their network (setup.ts reset).
+function partsBook() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milon-parts-'));
+  fs.cpSync(SPEC_DATA, dir, { recursive: true });
+  const toc = JSON.parse(fs.readFileSync(path.join(dir, 'toc.json'), 'utf8'));
+  const s = toc.sections[1];
+  s.parts = [{ t: 'מחקרים והשוואות', n: 4, names: 3 }, { t: 'שני מכתבים לבירור', n: 5, lw: 'מכתב' }];
+  s.chunks[0].part = 0;
+  s.chunks[1].part = 1;
+  fs.writeFileSync(path.join(dir, 'toc.json'), JSON.stringify(toc));
+  const row = ROWS.find((r) => r[3] === 1 && r[1])!;
+  const names: [string, string | null, number][] = [[row[1]!, row[0], 0], ['תת־נושא', row[0], 1], ['שם בלי ערך', null, 0]];
+  fs.writeFileSync(path.join(dir, 'index', 'names.json'), JSON.stringify({ '1.0': names }));
+  reset(dir);
+  return { dir, title: s.title as string, names };
+}
+
+// the user, 17/11/2026: "נספחות in the menu leads to פתח, א, ב. Not clear enough"; "the מחקרים start with a kind of
+// contents too ... worth putting it at the side"
+describe('a section made of parts (the appendices)', () => {
+  let dir = '';
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = ''; });
+
+  it('its row opens to its parts; a part opens its chunk; a part\'s letter is named by its word ("מכתב ב")', async () => {
+    const b = partsBook();
+    dir = b.dir;
+    await app('#/');
+    await until(() => tocRows().length, 'the contents');
+    const row = tocRows().find((r) => rowButton(r).textContent!.trim() === b.title)!;
+    expect(row.querySelector('.tl-parts')).toBeNull();
+    click(rowButton(row));
+    await until(() => row.querySelector('.tl-parts'), 'the parts');
+    const titles = Array.from(row.querySelectorAll('.tl-part > button:first-child')) as HTMLElement[];
+    expect(titles.map((t) => t.textContent)).toEqual(['מחקרים והשוואות', 'שני מכתבים לבירור']);
+    // no "פתח", no bare letters
+    expect(text('.tl-parts')).not.toContain('פתח');
+    const tiles = Array.from(row.querySelectorAll('.tl-letters .tile')) as HTMLElement[];
+    expect(tiles.map((t) => t.textContent)).toEqual(['מכתב ב']);
+    expect(tiles[0].closest('.tl-part')).toBe(titles[1].closest('.tl-part'));
+    click(titles[1]);
+    expect(location.hash).toBe('#/c/5');
+    click(tiles[0]);
+    expect(location.hash).toBe('#/c/5');
+    click(titles[0]);
+    expect(location.hash).toBe('#/c/4');
+  });
+
+  it('a part\'s list of names: folded until opened, each name a link to its entry, a sub-topic indented', async () => {
+    const b = partsBook();
+    dir = b.dir;
+    const m = await app('#/');
+    await until(() => tocRows().length, 'the contents');
+    const row = tocRows().find((r) => rowButton(r).textContent!.trim() === b.title)!;
+    click(rowButton(row));
+    await until(() => row.querySelector('.tl-names-t'), 'the names button');
+    const t = row.querySelector('.tl-names-t') as HTMLElement;
+    expect(t.textContent).toBe('שמות הערכים (3)');
+    expect(t.getAttribute('aria-expanded')).toBe('false');
+    expect(row.querySelector('.tl-names')).toBeNull();
+    click(t);
+    await until(() => row.querySelectorAll('.tl-names li').length, 'the names');
+    const lis = Array.from(row.querySelectorAll('.tl-names li')) as HTMLElement[];
+    expect(lis.map((li) => li.textContent)).toEqual(b.names.map((r) => r[0]));
+    expect(lis.map((li) => li.classList.contains('sub'))).toEqual([false, true, false]);
+    expect(lis.map((li) => (li.querySelector('a') ? li.querySelector('a')!.getAttribute('href') : null)))
+      .toEqual(b.names.map((r) => (r[1] ? m.R.entryHash(r[1]) : null)));
+    click(t);
+    await until(() => !row.querySelector('.tl-names'), 'folded again');
+  });
+
+  it('read in a part, the contents shows it: its row open, the part marked, its names open', async () => {
+    const b = partsBook();
+    dir = b.dir;
+    store('place', { id: 'x/1', n: 4, hw: null, sec: 'קבלה', letter: null, frac: 0.5 });
+    const m = await app('#/saved');
+    await m.D.loadToc();
+    m.S.openSheet({ kind: 'toc' });
+    await until(() => $('.sheet .tl-names li'), 'the names, open');
+    expect(text('.sheet .tl-row.cur .tl-sec')).toBe(b.title);
+    expect(text('.sheet .tl-part > button.cur')).toBe('מחקרים והשוואות');
+    expect($$('.sheet .tl-names li').length).toBe(3);
+  });
+
+  it('no letter rail for it; the reader names its letter "מכתב ב"', async () => {
+    partsBook();
+    dir = net.root;
+    const D = await import('../src/data');
+    const { railLetters } = await import('../src/sheets');
+    await D.loadToc();
+    expect(railLetters(D.sections[1], ROWS)).toEqual([]);
+    expect(D.letterName(D.byNum.get(5)!)).toBe('מכתב ב');
+    expect(D.letterName(D.byNum.get(4)!)).toBeNull();
+    expect(D.letterName(D.byNum.get(1)!)).toBe('ב');        // a letter of a section without parts, as it was
+  });
+});
 
 describe('home, saved, history', () => {
   it('home, first visit: start reading, and the table of contents', async () => {

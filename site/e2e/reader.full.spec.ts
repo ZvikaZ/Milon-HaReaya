@@ -141,6 +141,71 @@ test('a card\'s "ועוד N ערכים" opens their list; one of them opens in t
   await expect(page.locator('.sheethost')).toHaveCount(1);
 });
 
+// the user, 17/11/2026: "נספחות in the menu leads to פתח, א, ב: not clear enough; when one clicks פתח, the first
+// lines are a kind of contents"; "the מחקרים start with a kind of contents too ... worth putting it at the side"
+test('the appendices: the contents in the text and beside it lead to their parts; the names list; "מכתב א"', async ({ page }, info) => {
+  const wide = info.project.name.startsWith('wide');
+  type P = { t: string; n: number; lw?: string; names?: number };
+  const secs = (await toc(page)) as (Sec & { parts?: P[] })[];
+  const s = secs.find((x) => x.parts && x.parts.length)!;
+  expect(s, 'a section made of parts').toBeTruthy();
+  const parts = s.parts!;
+  const start = chunkN(s.chunks[0]);
+  await page.goto('/#/c/' + start);
+  // the contents in the text: a link to each part, each opening its part's heading at the top
+  const nav = page.locator(`.chunk[data-n="${start}"] nav.parts a`);
+  await expect(nav).toHaveText(parts.map((p) => p.t));
+  await nav.nth(1).click();
+  // (the address then names the entry at the top, as anywhere in the reader)
+  const head = (k: number) => `.chunk[data-n="${parts[k].n}"] h2.part`;
+  await expect(page.locator(head(1))).toHaveText(parts[1].t);
+  await page.waitForTimeout(400);
+  expect(Math.abs(await belowBars(page, `.chunk[data-n="${parts[1].n}"]`) - 8)).toBeLessThanOrEqual(3);
+  expect(await belowBars(page, head(1))).toBeLessThan(60);
+  // the names list of the first part: folded in the text, each name a link to its entry
+  const named = parts.findIndex((p) => p.names);
+  await page.goto('/#/c/' + parts[named].n);
+  const det = page.locator(`.chunk[data-n="${parts[named].n}"] details.names`);
+  await expect(det).toBeVisible();
+  await expect(det.locator('li').first()).toBeHidden();
+  await det.locator('summary').click();
+  await expect(det.locator('li')).toHaveCount(parts[named].names!);
+  await page.screenshot({ path: info.outputPath('names-in-text.png') });
+  // beside the text (wide) or in the contents sheet (phone): the section's row, open at this part, its names open
+  if (!wide) await page.locator('.where').click();
+  const side = page.locator(wide ? '.tocside' : '.sheet');
+  const row = side.locator('.tl-row.cur');
+  await expect(row.locator('.tl-sec')).toContainText(s.title);
+  await expect(row.locator('.tl-part > button:first-child')).toHaveText(parts.map((p) => p.t));
+  await expect(row.locator('.tl-part > button.cur')).toHaveText(parts[named].t);
+  await expect(row.locator('.tl-names li')).toHaveCount(parts[named].names!);
+  // in sight: the column beside the text scrolled to the part (until 18/11 it stayed at the book's start)
+  await expect(row.locator('.tl-part > button.cur')).toBeInViewport();
+  expect(await row.locator('.tile, .tl-part > button').allTextContents()).not.toContain('פתח');
+  const lettered = parts.find((p) => p.lw);
+  if (lettered) {
+    const tiles = row.locator('.tl-letters .tile');
+    await expect(tiles.first()).toHaveText(lettered.lw + ' א');
+  }
+  await page.screenshot({ path: info.outputPath('names-beside.png') });
+  // a name opens its entry
+  const name = row.locator('.tl-names li a').nth(3);
+  const href = (await name.getAttribute('href'))!;
+  await name.click();
+  await expect(page).toHaveURL(new RegExp(href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+  const id = decodeURIComponent(href.slice('#/e/'.length));
+  await expect(page.locator(`article.e[id="${id}"]`)).toBeVisible();
+  // the letters of the last part: "מכתב א" in the text and in the bar; no letter rail
+  if (lettered) {
+    const n = chunkN(s.chunks.find((c) => c.letter === 'א')!);
+    await page.goto('/#/c/' + n);
+    await expect(page.locator(`.chunk[data-n="${n}"] h3.part-let`).first()).toHaveText(lettered.lw + ' א');
+    await page.mouse.wheel(0, 300);
+    await expect(page.locator('.where')).toContainText(lettered.lw + ' א');
+    if (!wide) await expect(page.locator('.rail a')).toHaveCount(0);
+  }
+});
+
 // the user, 17/11/2026, a phone screenshot: "the letters at the side are too small to be useful in phone, and they
 // don't always appear" (only sections with letter headings had them)
 test('the letter rail on a phone: big enough for a finger, in an alphabetical section too; a finger slides to a letter', async ({ page }, info) => {

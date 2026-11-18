@@ -114,13 +114,31 @@ function Progress() {
   return <div class="prog" aria-hidden="true"><i style={{ width: (frac * 100).toFixed(2) + '%' }} /></div>;
 }
 
-// wide screens: the table of contents beside the text, the place marked
+// wide screens: the table of contents beside the text, the place marked. When the reader comes to another section
+// (or another part of a section made of parts), the column scrolls to it, unless it is in sight already: the
+// appendices' names list is beside the text only if one sees it (until 18/11/2026 the column stayed at the
+// book's start). Within a section it stays where the reader put it.
 function TocSide() {
   const p = useStore(place);
   const [ready, setReady] = useState(false);
+  const side = useRef<HTMLElement>(null);
   useEffect(() => { loadToc().then(() => setReady(true)); }, []);
+  const c = ready && p ? byNum.get(p.n) : undefined;
+  const at = c ? c.sec + ':' + (c.part === undefined ? '' : c.part) : '';
+  useEffect(() => {
+    const box = side.current;
+    if (!box || !at) return;
+    // after the row has opened (TocList renders the place's row open)
+    requestAnimationFrame(() => {
+      const el = box.querySelector<HTMLElement>('.tl-part > button.cur') || box.querySelector<HTMLElement>('.tl-row.cur');
+      if (!el) return;
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.top >= b.top && r.bottom <= b.bottom) return;
+      box.scrollTop += r.top - b.top - 12;
+    });
+  }, [at]);
   if (!ready) return <aside class="tocside" />;
-  return <aside class="tocside" aria-label="תוכן"><TocList cur={p ? byNum.get(p.n) : undefined} /></aside>;
+  return <aside class="tocside" aria-label="תוכן" ref={side}><TocList cur={c} /></aside>;
 }
 
 // Phones: the current section's letters at the edge of the text (sheets.tsx, railLetters). A finger slides along

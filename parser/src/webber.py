@@ -5,8 +5,10 @@ the full dictionary text, so it is gitignored):
 
     chunks/NNN.html     HTML fragments, one per letter of a section (a section without letters: one), split at
                         entry boundaries when a chunk is over LIMIT bytes
-    toc.json            sections -> chunks, in book order (intros and approbations included)
+    toc.json            sections -> chunks, in book order (intros and approbations included); a section with
+                        its own contents list has parts (sections[].parts: title, first chunk; chunks[].part)
     index/entries.json  one row per entry, in book order: [id, headword|null, chunk, section, snippet file]
+    index/names.json    the parts' lists of names, each name with its entry's id (see "a section's parts")
     search/             heads.json (headword index), <hex>.json (full-text shards by the first two letters of a
                         term), stop.json (stoplist), manifest.json (shard names)
     snip/NNN.json       25 entries' text beginnings each (a search result's snippet)
@@ -36,6 +38,7 @@ import json
 import os
 import re
 import shutil
+import urllib.parse
 
 OUT = "webdata"
 LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
@@ -127,6 +130,11 @@ def esc(s):
 
 def attr(s):
     return html.escape(s, quote=True)
+
+
+def entry_hash(eid):
+    """The site's address of an entry (route.ts entryHash: encodeURIComponent, "/" kept)."""
+    return "#/e/" + urllib.parse.quote(eid, safe="/-_.!~*'()")
 
 
 def dump(obj):
@@ -237,7 +245,16 @@ def split_page(items, dropped):
 # inside an entry: the DOCX has three of the four as bold lines, one at the end of the entry before it), and the
 # table of contents lists the parts (toc.json: sections[].parts). Until Nov 2026 the site showed the appendices as
 # "פתח, א, ב": its letters are the two letters (מכתבים) of its last part (the user, 17/11/2026).
+# - The contents list itself is a list of links to the parts (no entry: "התוכן" and its lines were two entries
+#   that the search found).
+# - A part that opens with a list of its entries' names ("שמות הערכים:", then lines of names without text: the
+#   first part, מחקרים) has the list folded in the text and beside it, in the table of contents (the user,
+#   17/11/2026: "worth putting it at the side"); each name links to its entry. No entries either.
+# - A part's letters (the DOCX's letter headings) are named by the word of its title: "מכתב א" (LETTER_NAMES).
 CONTENTS = "התוכן"
+NAMES = "שמות הערכים"
+LETTER_NAMES = (("מכתבים", "מכתב"),)     # a part whose title holds the plural: its letters, by the singular
+PART_LINK = re.compile(r"@P(\d+)\.(\d+)@")   # a link to a part's chunk, written once the chunks are numbered
 
 
 def pnorm(text):
@@ -261,17 +278,47 @@ def lines_of(items):
     return out
 
 
-def contents_titles(events):
-    """The part titles of a section's own contents list on this page, or None."""
-    ents = [ev[1] for ev in events if ev[0] == "entry"]
-    for a, b in zip(ents, ents[1:]):
-        if pnorm(text_of(a)) != CONTENTS:
+def take_contents(events):
+    """(the part titles of a section's own contents list on this page, the events with the list's two entries
+    made one ("struct", "part_contents", None)), or (None, events)."""
+    for i, (a, b) in enumerate(zip(events, events[1:])):
+        if a[0] != "entry" or b[0] != "entry" or pnorm(text_of(a[1])) != CONTENTS:
             continue
-        lines = [pnorm(text_of(li)) for li, _ in lines_of(b)]
+        lines = [pnorm(text_of(li)) for li, _ in lines_of(b[1])]
         lines = [x for x in lines if x]
         if lines and all(x.startswith("-") for x in lines):
-            return [pnorm(x.lstrip("-")) for x in lines]
-    return None
+            return [pnorm(x.lstrip("-")) for x in lines], events[:i] + [("struct", "part_contents", None)] + events[i + 2:]
+    return None, events
+
+
+def names_line(items):
+    """A line of a names list: (its text, 1 for a sub-topic: a line whose first letters are in the tiny size, else
+    0; a quote mark before them may be in another size: "הזרחה", under זריחה)."""
+    sized = [t for t, v in items if t not in FOOT and any(ch.isalpha() for ch in v)]
+    return pnorm(text_of(items)), 1 if sized and sized[0].endswith("_tiny") else 0
+
+
+def take_names(events):
+    """The entries of a names list ("שמות הערכים:", then entries without a real headword) made one ("struct",
+    "part_names", [(name, level)])."""
+    out, i = [], 0
+    while i < len(events):
+        ev = events[i]
+        if ev[0] != "entry" or pnorm(text_of(ev[1])) != NAMES:
+            out.append(ev)
+            i += 1
+            continue
+        lines = []
+        i += 1
+        while i < len(events) and events[i][0] == "entry" and not any(opens_entry(t) for t, _ in events[i][1]):
+            lines += [names_line(li) for li, _ in lines_of(events[i][1]) if pnorm(text_of(li))]
+            i += 1
+        out.append(("struct", "part_names", lines))
+    return out
+
+
+def letter_word(title):
+    return next((one for many, one in LETTER_NAMES if many in title), None)
 
 
 def split_parts(events, pending):
@@ -358,7 +405,7 @@ class Builder:
                 if not short:
                     short = name
                 sec = len(self.sections)
-                self.sections.append(dict(name=name, short=short, chunks=[],
+                self.sections.append(dict(name=name, short=short, chunks=[], parts=[], pending={}, at=None,
                                           kind="front" if front else "moto" if moto else "intro" if intro else "main"))
                 sec_by_name[name] = sec
                 letter = None
@@ -367,24 +414,46 @@ class Builder:
                 if sname not in sec_by_name:
                     raise ValueError("a letter page of no section: %r" % (name,))
                 sec = sec_by_name[sname]
-            short = self.sections[sec]["short"]
+            s = self.sections[sec]
+            short = s["short"]
             events = []
             group = []
 
             def flush_group():
                 nonlocal group
                 if group:
-                    events.append(("hdr", self.header_html(group, sec, letter)))
+                    # rendered in pass 2 (header_html): a names list links to entries further on
+                    events.append(("hdr", group, letter))
                     group = []
 
             dropped = []
-            for ev in split_page(page["items"], dropped):
+            evs = split_page(page["items"], dropped)
+            if not s["parts"]:
+                titles, evs = take_contents(evs)
+                if titles:
+                    s["parts"] = [dict(t=t, lw=letter_word(t)) for t in titles]
+                    s["pending"] = {pnorm(t): k for k, t in enumerate(titles)}
+            if s["pending"]:
+                evs = split_parts(evs, s["pending"])
+            if s["parts"]:
+                evs = take_names(evs)
+            for ev in evs:
                 if ev[0] == "struct":
-                    group.append(ev[1:])
+                    t, v = ev[1], ev[2]
+                    if t == "part_heading":
+                        s["at"] = v
+                    elif t == "part_names":
+                        k = s["at"] if s["at"] is not None else 0
+                        s["parts"][k]["names"] = [[x, None, lvl] for x, lvl in v]
+                        v = k
+                    elif t == "heading_letter" and s["at"] is not None and s["parts"][s["at"]]["lw"]:
+                        t, v = "part_letter", "%s %s" % (s["parts"][s["at"]]["lw"], v.strip())
+                    group.append((t, v))
                     continue
                 flush_group()
                 items = ev[1]
                 e = self.new_entry(items, sec, pi, letter)
+                e["part"] = s["at"]
                 e["front"] = self.sections[sec]["kind"] == "front"
                 if e["front"]:
                     headless_n[(sec, letter)] += 1
@@ -407,6 +476,9 @@ class Builder:
             for d in dropped:
                 self.warn.append("a group without text dropped in page %r: %r" % (name, d[:3]))
             self.pagelist.append(dict(idx=pi, sec=sec, letter=letter, events=events))
+        for s in self.sections:
+            if s["pending"]:
+                self.warn.append("%s: parts of its contents not found in the text: %s" % (s["name"], list(s["pending"])))
         ids = [e["id"] for e in self.entries]
         self.collisions = [i for i, n in collections.Counter(ids).items() if n > 1]
         self.repeats = sum(1 for e in self.entries if "~" in e["id"])
@@ -423,6 +495,38 @@ class Builder:
                     self.hwmap[k].append(e["idx"])
                     self.hwskel[" ".join(skeleton(t) or t for t in toks)].append(e["idx"])
         self.general = next((i for i, s in enumerate(self.sections) if s["name"] == "ערכים כלליים"), -1)
+        self.link_names()
+
+    def link_names(self):
+        """Each name of a part's names list -> the entry of its part it names: the headword whose words are the
+        name's, else those of its longest beginning (the list adds to a name what the entry says after its
+        headword: "אהבה ויראה - ..."). A name listed twice (עז והדר) goes to the next entry of
+        that headword. A sub-topic (a line in the tiny size) goes where its name above goes. self.unnamed: those
+        that go nowhere."""
+        self.unnamed = []
+        for si, s in enumerate(self.sections):
+            for k, p in enumerate(s["parts"]):
+                if "names" not in p:
+                    continue
+                keys, used = collections.defaultdict(list), collections.Counter()
+                for e in self.entries:
+                    if e["sec"] == si and e["part"] == k and e["key"]:
+                        keys[e["key"]].append(e["id"])
+                last = None
+                for row in p["names"]:
+                    if row[2] and last:
+                        row[1] = last
+                        continue
+                    toks = normalize(row[0])
+                    key = next((" ".join(toks[:i]) for i in range(len(toks), 0, -1) if " ".join(toks[:i]) in keys), None)
+                    if key:
+                        ids = keys[key]
+                        row[1] = ids[min(used[key], len(ids) - 1)]
+                        used[key] += 1
+                    else:
+                        row[1] = None
+                        self.unnamed.append("%s / %s" % (s["short"], row[0]))
+                    last = row[1]
 
     def new_entry(self, items, sec, pi, letter):
         notes = self.pages[pi]["footnotes"]
@@ -480,6 +584,21 @@ class Builder:
                 out.append('<h3 class="sub-sec big">%s</h3>' % esc(v))
             elif t == "heading_letter":
                 out.append('<h2 class="let" id="%s">%s</h2>' % (attr("l-%s-%s" % (sid, letter or v.strip())), esc(v)))
+            elif t == "part_heading":
+                out.append('<h2 class="part" id="%s">%s</h2>' % (
+                    attr("p-%s-%d" % (sid, v + 1)), esc(self.sections[sec]["parts"][v]["t"])))
+            elif t == "part_contents":
+                lis = "".join('<li><a href="#/c/@P%d.%d@">%s</a></li>' % (sec, k, esc(p["t"]))
+                              for k, p in enumerate(self.sections[sec]["parts"]))
+                out.append('<nav class="parts" aria-label="%s"><p class="pt">%s:</p><ul>%s</ul></nav>' % (
+                    CONTENTS, CONTENTS, lis))
+            elif t == "part_names":
+                lis = "".join('<li%s>%s</li>' % (
+                    ' class="sub"' if lvl else "", '<a href="%s">%s</a>' % (attr(entry_hash(i)), esc(x)) if i else esc(x))
+                    for x, i, lvl in self.sections[sec]["parts"][v]["names"])
+                out.append('<details class="names"><summary>%s</summary><ul>%s</ul></details>' % (NAMES, lis))
+            elif t == "part_letter":
+                out.append('<h3 class="part-let" id="%s">%s</h3>' % (attr("l-%s-%s" % (sid, letter or v)), esc(v)))
             else:
                 self.unmapped[t] += 1
                 out.append('<h3 class="u-%s">%s</h3>' % (attr(t), esc(v)))
@@ -733,8 +852,9 @@ class Builder:
                 out.append("<p>%s</p>" % "".join(frags))
         return '<article class="e" id="%s">%s</article>' % (attr(e["id"]), "".join(out)), tpl
 
-    def new_chunk(self, sec, letter):
-        return dict(sec=sec, letter=letter, parts=[], entries=[], size=0, tpl={})
+    def new_chunk(self, sec, letter, part=None):
+        # part: the section's part the chunk is in; opens: the parts whose heading it holds
+        return dict(sec=sec, letter=letter, parts=[], entries=[], size=0, tpl={}, part=part, opens=[])
 
     def flush(self, ch):
         n = len(self.chunks)
@@ -761,40 +881,63 @@ class Builder:
             else:
                 parts.append(p)
         tpls = "".join('<template id="fn-%s">%s</template>' % (attr(rename[k]), ch["tpl"][k]) for k in used)
-        data = ("".join(parts) + tpls).encode("utf-8")
         name = "%03d.html" % n
-        with open(os.path.join(OUT, "chunks", name), "wb") as f:
-            f.write(data)
         ents = [e for e, _, _ in ch["entries"]]
         for e in ents:
             e["chunk"] = n
         hws = [e["hw"] for e in ents if e["hw"]]
-        self.sections[ch["sec"]]["chunks"].append(dict(
-            file="chunks/" + name, letter=ch["letter"], first=hws[0] if hws else None,
-            last=hws[-1] if hws else None, count=len(ents), e0=ents[0]["idx"] if ents else None))
-        self.chunks.append(dict(name=name, size=len(data), entries=len(ents), sec=ch["sec"]))
+        info = dict(file="chunks/" + name, letter=ch["letter"], first=hws[0] if hws else None,
+                    last=hws[-1] if hws else None, count=len(ents), e0=ents[0]["idx"] if ents else None)
+        if ch["part"] is not None:
+            info["part"] = ch["part"]
+        s = self.sections[ch["sec"]]
+        s["chunks"].append(info)
+        for k in ch["opens"]:
+            s["parts"][k]["n"] = n
+        # written by write_chunks, once every part has its chunk (the contents' links)
+        self.chunks.append(dict(name=name, html="".join(parts) + tpls, size=0, entries=len(ents), sec=ch["sec"]))
+
+    def write_chunks(self):
+        def link(m):
+            return str(self.sections[int(m.group(1))]["parts"][int(m.group(2))]["n"])
+        for c in self.chunks:
+            data = PART_LINK.sub(link, c.pop("html")).encode("utf-8")
+            c["size"] = len(data)
+            with open(os.path.join(OUT, "chunks", c["name"]), "wb") as f:
+                f.write(data)
 
     def pass2(self):
         cur = None
+        at = {}         # section -> the part its chunks are in so far
         for pg in self.pagelist:
             if cur is not None and (cur["entries"] or cur["sec"] != pg["sec"]):
                 self.flush(cur)
                 cur = None
             if cur is None:
-                cur = self.new_chunk(pg["sec"], pg["letter"])
+                cur = self.new_chunk(pg["sec"], pg["letter"], at.get(pg["sec"]))
             else:
                 cur["letter"] = pg["letter"]
             for ev in pg["events"]:
                 if ev[0] == "hdr":
-                    cur["parts"].append(ev[1])
-                    cur["size"] += len(ev[1].encode("utf-8"))
+                    group, letter = ev[1], ev[2]
+                    # a part starts a chunk: the table of contents goes to a chunk's start
+                    opens = [v for t, v in group if t == "part_heading"]
+                    if opens and cur["entries"]:
+                        self.flush(cur)
+                        cur = self.new_chunk(pg["sec"], pg["letter"])
+                    if opens:
+                        cur["opens"] += opens
+                        cur["part"] = at[pg["sec"]] = opens[-1]
+                    h = self.header_html(group, pg["sec"], letter)
+                    cur["parts"].append(h)
+                    cur["size"] += len(h.encode("utf-8"))
                     continue
                 e = ev[1]
                 h, tpl = self.render_entry(e)
                 size = len(h.encode("utf-8")) + sum(len(x.encode("utf-8")) + 40 for x in tpl.values())
                 if cur["entries"] and cur["size"] + size > LIMIT:
                     self.flush(cur)
-                    cur = self.new_chunk(pg["sec"], pg["letter"])
+                    cur = self.new_chunk(pg["sec"], pg["letter"], at.get(pg["sec"]))
                 cur["parts"].append((h, list(tpl)))
                 cur["entries"].append((e, h, list(tpl)))
                 cur["tpl"].update(tpl)
@@ -923,11 +1066,23 @@ class Builder:
         rows = [[e["id"], e["hw"], e["chunk"], e["sec"], e["idx"] // SNIP_ENTRIES] for e in self.entries]
         with open(os.path.join(OUT, "index", "entries.json"), "wb") as f:
             f.write(dump(rows))
+        def section(i, s):
+            d = dict(sec=i, title=s["name"], short=s["short"], kind=s["kind"], chunks=s["chunks"])
+            if s["parts"]:
+                # each part: its title, its first chunk, the word for its letters, how many names it lists
+                d["parts"] = [dict(t=p["t"], n=p.get("n"), **({"lw": p["lw"]} if p["lw"] else {}),
+                                   **({"names": len(p["names"])} if "names" in p else {})) for p in s["parts"]]
+            return d
         toc = dict(built=datetime.datetime.now().isoformat(timespec="seconds"),
-                   sections=[dict(sec=i, title=s["name"], short=s["short"], kind=s["kind"], chunks=s["chunks"])
-                             for i, s in enumerate(self.sections)])
+                   sections=[section(i, s) for i, s in enumerate(self.sections)])
         with open(os.path.join(OUT, "toc.json"), "wb") as f:
             f.write(dump(toc))
+        # the parts' names lists (the table of contents loads it when a part with names is shown):
+        # {"<section>.<part>": [[name, entry id or null, 1 for a sub-topic else 0]]}
+        names = {"%d.%d" % (i, k): p["names"] for i, s in enumerate(self.sections)
+                 for k, p in enumerate(s["parts"]) if "names" in p}
+        with open(os.path.join(OUT, "index", "names.json"), "wb") as f:
+            f.write(dump(names))
 
     def sizes(self):
         groups = {}
@@ -967,6 +1122,12 @@ class Builder:
             len(self.stop), " ".join("%s:%d" % (t, self.stop_df[t]) for t in self.stop)))
         L.append("sections: " + "; ".join("%d %s [%s] %s" % (i, s["short"], s["kind"], len(s["chunks"]))
                                          for i, s in enumerate(self.sections)))
+        for s in self.sections:
+            for k, p in enumerate(s["parts"]):
+                L.append("part %s %d: %s (chunk %s)%s" % (s["short"], k + 1, p["t"], p.get("n"), (
+                    ", names %d, linked %d" % (len(p["names"]), sum(1 for r in p["names"] if r[1]))
+                    if "names" in p else "")))
+        L.append("names that name no entry (%d): %s" % (len(self.unnamed), "; ".join(self.unnamed)))
         if self.warn:
             L.append("warnings (%d):" % len(self.warn))
             L += ["  " + w for w in self.warn[:200]]
@@ -991,6 +1152,7 @@ def build(pages):
     os.makedirs(os.path.join(OUT, "chunks"))
     b.pass1()
     b.pass2()
+    b.write_chunks()
     b.write_index()
     b.search()
     b.report(b.sizes())

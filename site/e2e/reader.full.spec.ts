@@ -363,6 +363,19 @@ test('a link to a footnote, opened afresh, shows the entry with that note\'s car
   await expect(page.locator('.sheethost')).toHaveCount(0);
 });
 
+// F7 (docs/plan-stable-ids.md): a shared link whose entry left the book. Its id's number was never issued (the
+// registry never gives a number twice), so it stays gone in every build.
+test('a link to an entry not in this version: the start, a card that says so, and a search for its headword', async ({ page }, info) => {
+  await page.goto('/#/e/' + encodeURIComponent('ערכים כלליים/אהבה~999').replace(/%2F/g, '/'));
+  const card = page.locator('.sheet-ref');
+  await expect(card.locator('.sheet-body p')).toHaveText('הערך אינו בגרסה זו של הספר.', { timeout: 15000 });
+  await expect(page.locator('.reader article.e').first()).toBeAttached({ timeout: 15000 });
+  await page.screenshot({ path: info.outputPath('gone-card.png') });
+  await card.getByRole('button', { name: 'חפש "אהבה"' }).click();
+  await expect(page).toHaveURL(/#\/search\?q=/);
+  await expect(page.locator('a.hit').first()).toBeVisible({ timeout: 15000 });
+});
+
 // the user, 17/11/2026: "the tabs aren't communicated well enough in phone. maybe like Chrome, with a plus sign"
 test('phones: a + beside the tabs\' counter; wide screens: the tab strip\'s own + instead', async ({ page }, info) => {
   await page.goto('/#/');

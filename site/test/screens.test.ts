@@ -37,6 +37,7 @@ vi.mock('../src/reader', () => ({
   Reader: class {
     open(n: number) { ctl.opened.push(n); return Promise.resolve(); }
     openNote(id: string, num: string) { ctl.notes.push([id, num]); return true; }
+    offline() { ctl.opened.push(-1); }
     destroy() {}
   },
 }));
@@ -56,6 +57,12 @@ let mounted: Mods | null = null;
 
 const ROWS: [string, string | null, number, number, number][] =
   JSON.parse(fs.readFileSync(path.join(SPEC_DATA, 'index/entries.json'), 'utf8'));
+// the made-up old ids of the spec fixture (qa/web_fixtures.py): one led to an entry, one to nothing (F7)
+const ALIASES: Record<string, string | null> =
+  JSON.parse(fs.readFileSync(path.join(SPEC_DATA, 'index/aliases.json'), 'utf8'));
+const OLD = Object.keys(ALIASES).find((k) => ALIASES[k] !== null)!;
+const NOW = ALIASES[OLD]!;
+const GONE = Object.keys(ALIASES).find((k) => ALIASES[k] === null)!;
 const HW = 'אמונה';          // a headword of the spec book that its text uses too
 const HW2 = 'חושך';
 const NONSENSE = 'זזזקקקטטט';
@@ -116,6 +123,9 @@ beforeEach(() => {
   ctl.gate = null;
   ctl.opened = [];
   ctl.notes = [];
+  // the device's ids are this build's (migrate.ts): the made-up ids the tests store stay as they are. The tests of
+  // a new build ("old ids") remove it.
+  store('built', 'fixture');
   vi.stubGlobal('matchMedia', (q: string) => ({
     media: q,
     get matches() { return /min-width:\s*960px/.test(q) ? media.wide : false; },
@@ -556,7 +566,7 @@ describe('sheets', () => {
     const m = await app('#/saved');
     m.S.openSheet({ kind: 'ref', id: 'אין/כזה' });
     await until(() => text('.sheet-ref .sheet-body p') && !text('.sheet-ref .sheet-body p')!.startsWith('טוען'), 'the answer');
-    expect(text('.sheet-ref .sheet-body p')).toBe('הערך לא נמצא בגרסה זו של הספר.');
+    expect(text('.sheet-ref .sheet-body p')).toBe('הערך אינו בגרסה זו של הספר.');   // F7's wording
   });
 
   it('a note sheet shows the note and its number', async () => {
@@ -1037,6 +1047,85 @@ describe('typos on the search screen', () => {
     expect($('ul.sugg')).toBeNull();
   });
 });
+
+// F7 (docs/plan-stable-ids.md): an address, a card, the saved list and the history with ids of an older build
+describe('old ids', () => {
+  const nowRow = () => ROWS.find((r) => r[0] === NOW)!;
+
+  it('an old link to a note: the address says the id now, without a history step; the note opens; the history has it', async () => {
+    const m = await app('#/saved');
+    const n = history.length;
+    location.hash = m.R.noteHash(OLD, '2');
+    await until(() => ctl.notes.length === 1, 'the note opened');
+    expect(ctl.notes[0]).toEqual([NOW, '2']);
+    expect(location.hash).toBe(m.R.entryHash(NOW));
+    expect(history.length).toBe(n + 1);            // the link's own step only
+    expect(ctl.opened[ctl.opened.length - 1]).toBe(nowRow()[2]);
+    expect(m.S.visits.get()[0].id).toBe(NOW);
+  });
+
+  it('a link to an entry no longer in the book: the start, and a card that says so, with a search for its headword', async () => {
+    const m = await app(m0hash(GONE));
+    await until(() => text('.sheet-body p') === 'הערך אינו בגרסה זו של הספר.', 'the card');
+    const hw = GONE.split('/')[1].replace(/~\d+$/, '');
+    const b = button('חפש "' + hw + '"')!;
+    expect(b).not.toBeNull();
+    click(b);
+    expect(m.R.parse(location.hash)).toEqual({ name: 'search', q: hw });
+    expect(m.S.visits.get()).toEqual([]);
+  });
+
+  it('a headless entry\'s old id: the card, and no search (its id names no headword)', async () => {
+    const m = await app('#/saved');
+    m.S.openSheet({ kind: 'ref', id: 'ערכים כלליים/א/#999' });
+    await until(() => text('.sheet-body p') === 'הערך אינו בגרסה זו של הספר.', 'the card');
+    expect($('.sheet-body .btns')).toBeNull();
+  });
+
+  it('a card opened by an old id shows the entry, and opens it by its id now', async () => {
+    const m = await app('#/saved');
+    m.S.openSheet({ kind: 'ref', id: OLD });
+    await until(() => text('.sh-hw'), 'the card');
+    expect(text('.sh-hw')).toBe(nowRow()[1]);
+    click(button('פתח כאן')!);
+    expect(location.hash).toBe(m.R.entryHash(NOW));
+  });
+
+  it('the saved list shows at once, then its ids now; a gone entry is marked, and still opens', async () => {
+    localStorage.removeItem('milon.built');
+    net.hold = true;
+    store('saved', [{ id: OLD, hw: 'ישן', sec: 'ס', t: 2 }, { id: GONE, hw: 'נעלם', sec: 'ס', t: 1 }]);
+    const m = await app('#/saved');
+    // the first screen: the stored rows, while the migration waits for the network
+    await until(() => $$('.page .list li').length === 2, 'the stored rows');
+    expect($$('.page .list a').map((a) => a.getAttribute('href'))).toEqual([m.R.entryHash(OLD), m.R.entryHash(GONE)]);
+    expect(localStorage.getItem('milon.built')).toBeNull();
+    net.hold = false;
+    for (const h of net.held.splice(0)) h.release();
+    await until(() => $$('.page .list a.gone').length === 1, 'the gone mark');
+    expect($$('.page .list a').map((a) => a.getAttribute('href'))).toEqual([m.R.entryHash(NOW), m.R.entryHash(GONE)]);
+    expect(text('.page .list a.gone span')).toContain('אינו בגרסה זו של הספר');
+    expect(localStorage.getItem('milon.built')).toBe('"fixture"');
+  });
+
+  it('reading at a stored place of an older build opens its entry\'s chunk now, not the stored number', async () => {
+    localStorage.removeItem('milon.built');
+    store('place', { id: OLD, n: 999, hw: 'ישן', sec: 'ס', letter: null, frac: 0.2 });
+    const m = await app('#/read');
+    await until(() => ctl.opened.length, 'the reader opened');
+    expect(ctl.opened[0]).toBe(nowRow()[2]);
+    expect(m.S.place.get()!.id).toBe(NOW);
+  });
+
+  it('offline: an old id can\'t be resolved, so the reader says there is no connection (no guess)', async () => {
+    localStorage.removeItem('milon.built');
+    net.fail = (rel) => rel === 'index/aliases.json';
+    await app(m0hash(OLD));
+    await until(() => ctl.opened.includes(-1), 'the offline state');
+    expect(ctl.notes).toEqual([]);
+  });
+});
+const m0hash = (id: string) => '#/e/' + encodeURIComponent(id).replace(/%2F/g, '/');
 
 describe('home, saved, history', () => {
   it('home, first visit: start reading, and the table of contents', async () => {

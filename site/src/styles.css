@@ -275,6 +275,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .list a { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; text-decoration: none; }
 .list b { font: 700 18px var(--text); color: var(--ink); }
 .list span { margin-right: auto; font: 12.5px var(--ui); color: var(--muted); }
+.list a.gone b { color: var(--muted); font-weight: 400; }   /* not in this version of the book (F7) */
 /* the saved list: each row's ✕ beside its link, and the undo line above the tab bar */
 .list li.rm { display: flex; align-items: center; }
 .list li.rm a { flex: 1; min-width: 0; }

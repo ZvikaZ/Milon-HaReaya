@@ -5,7 +5,8 @@
 
 The spec book is input_dict/dict_check.docx, public in git, so its web data may be committed. This writes:
   site/test/fixtures/spec-webdata/   webber's output for it (without report.txt; toc.json's `built` fixed, so a
-                                     rebuild with no change leaves git clean)
+                                     rebuild with no change leaves git clean; index/aliases.json made up for the
+                                     tests of old ids, made_up_aliases)
   site/test/fixtures/spec-heads.json [idx, headword text] per entry: the text heads.json's keys are normalized from
                                      (it is not in the site's data, which holds the keys and the display form)
   site/test/fixtures/normalize.json  the normalization contract: crafted strings (no book text) and what webber's
@@ -92,6 +93,15 @@ def write_json(path, obj):
     print("wrote", path)
 
 
+def made_up_aliases(b):
+    """Stable ids (F7, docs/plan-stable-ids.md): the spec book is built without the registry, so its aliases.json is
+    empty; the site's tests need an old id that leads to an entry and one that leads to nothing. Both are made up,
+    in the ids' form (a number no build issued), the second with a headword the book has (its card's search)."""
+    hw = [e for e in b.entries if e.get("kind") == "hw"]
+    first, last = hw[0], hw[-1]
+    return {first["base"] + "~90": first["id"], last["base"] + "~91": None}
+
+
 def build_into(pages, folder):
     import webber
     webber.OUT = folder
@@ -116,6 +126,8 @@ def spec():
             toc["built"] = BUILT
             with open(toc_path, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(toc, f, ensure_ascii=False, separators=(",", ":"))
+            with open(os.path.join(dest, "index", "aliases.json"), "w", encoding="utf-8", newline="\n") as f:
+                json.dump(made_up_aliases(b), f, ensure_ascii=False, separators=(",", ":"))
             print("wrote", dest, "(%d entries)" % len(b.entries))
             write_json(os.path.join(FIX, "spec-heads.json"), heads_of(b))
         finally:

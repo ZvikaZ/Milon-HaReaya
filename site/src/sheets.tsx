@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash, noteHash } from './route';
 import {
-  byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, isFront, loadIndex, loadNames, loadToc, sections, entryRow,
-  type ChunkInfo, type EntryRow, type NameRow, type Part, type Section,
+  byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, headwordOfId, isFront, loadIndex, loadNames, loadToc, resolveId,
+  sections, entryRow, type ChunkInfo, type EntryRow, type NameRow, type Part, type Section,
 } from './data';
 import {
   activeTab, closeSheet, closeTab, isPeek, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings,
@@ -67,8 +67,10 @@ export function SheetHost() {
 }
 
 // A reference (°) opened in a new tab, titled by its headword (the reader's Ctrl+click and the cards')
-export function openRefInNewTab(id: string) {
-  entryIndex(id).then((i) => {
+export function openRefInNewTab(asked: string) {
+  resolveId(asked).then(async (r) => {
+    const id = 'id' in r ? r.id : asked;     // gone or offline: the tab says so when it opens
+    const i = await entryIndex(id).catch(() => undefined);
     const row = i === undefined ? undefined : entryRow(i);
     openEntryInNewTab(id, row ? row[1] : null);
   });
@@ -90,7 +92,7 @@ function cardClick(anchor: DOMRect | undefined) {
 
 function SheetBody({ s }: { s: SheetState }) {
   switch (s.kind) {
-    case 'ref': return <RefPreview id={s.id} anchor={s.anchor} />;
+    case 'ref': return <RefPreview id={s.id} anchor={s.anchor} hw={s.hw} />;
     case 'note': return <Note html={s.html} num={s.num} anchor={s.anchor} entry={s.entry} />;
     case 'entry': return <EntryMenu id={s.id} hw={s.hw} sec={s.sec} />;
     case 'toc': return <Toc />;
@@ -141,11 +143,25 @@ function Others({ id, hw, anchor }: { id: string; hw: string; anchor?: DOMRect }
   );
 }
 
-function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
-  const [state, setState] = useState<{ html: string; hw: string | null; sec: string } | null | 'missing'>(null);
+// The entry an id named is not in this version of the book (F7: retired with nothing to lead to): say so, and
+// offer a search for its headword when the id or the caller knows it
+export function Gone({ id, hw }: { id: string; hw?: string | null }) {
+  const q = hw || headwordOfId(id);
+  return (
+    <div class="sheet-body">
+      <p>הערך אינו בגרסה זו של הספר.</p>
+      {q && <div class="btns"><button class="p" onClick={() => navigate('#/search?q=' + encodeURIComponent(q))}>חפש "{q}"</button></div>}
+    </div>
+  );
+}
+
+function RefPreview({ id: asked, anchor, hw: knownHw }: { id: string; anchor?: DOMRect; hw?: string | null }) {
+  type Shown = { html: string; hw: string | null; sec: string; id: string };
+  const [state, setState] = useState<Shown | null | 'missing' | 'failed'>(null);
   useEffect(() => {
     let live = true;
-    entryArticle(id).then(async (r) => {
+    setState(null);
+    entryArticle(asked).then(async (r) => {
       if (!live) return;
       if (!r) { setState('missing'); return; }
       const hwEl = r.el.querySelector('.hw');
@@ -155,12 +171,14 @@ function RefPreview({ id, anchor }: { id: string; anchor?: DOMRect }) {
       if (hwEl) { const h = clone.querySelector('.hw'); if (h) h.remove(); }
       const ps = Array.from(clone.querySelectorAll('p'));
       ps.slice(3).forEach((p) => p.remove());
-      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: sections[r.chunk.sec].short });
-    });
+      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: sections[r.chunk.sec].short, id: r.id });
+    }, () => { if (live) setState('failed'); });
     return () => { live = false; };
-  }, [id]);
+  }, [asked]);
   if (state === null) return <div class="sheet-body"><p class="muted">טוען…</p></div>;
-  if (state === 'missing') return <div class="sheet-body"><p>הערך לא נמצא בגרסה זו של הספר.</p></div>;
+  if (state === 'missing') return <Gone id={asked} hw={knownHw} />;
+  if (state === 'failed') return <div class="sheet-body"><p>לא ניתן לטעון את הערך כעת. בדקו את החיבור ונסו שוב.</p></div>;
+  const id = state.id;    // its id now (an old id is led to it)
   return (
     <div class="sheet-body">
       <h2 class="sh-hw">{state.hw || 'ערך'}</h2>

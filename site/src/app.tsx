@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
-import { entryHash, go, isReader, quietHash, route, type Route } from './route';
-import { byNum, entryIndex, entryRow, loadIndex, loadToc, sections, startChunk, type EntryRow } from './data';
+import { entryHash, go, isReader, noteHash, parse, quietHash, route, type Route } from './route';
+import { byNum, entryIndex, entryRow, loadIndex, loadToc, resolveId, sections, startChunk, type EntryRow } from './data';
+import { migrate, migrated } from './migrate';
 import { Reader } from './reader';
 import {
   activeTab, addVisit, closeTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
@@ -19,6 +20,8 @@ const warmSearch = () => { prepareSearch().catch(() => undefined); };
 export function App() {
   const r = useStore(route);
   const reading = isReader(r);
+  // the stored ids brought up to this build, in the background (migrate.ts, F7)
+  useEffect(() => { migrate(); }, []);
   return (
     <div class={'app' + (reading ? ' reading' : '')}>
       <Header r={r} />
@@ -239,15 +242,26 @@ function ReaderView({ r }: { r: Route }) {
       const e = eng.current;
       if (!e || !live) return;
       if (r.name === 'entry') {
+        // an id from before this build (a shared link, a tab) is led to its entry's id now, and the address says
+        // the new one (F7); an entry no longer in the book: the start, and a card that says so
+        const res = await resolveId(r.id);
+        if (!live) return;
+        // offline: the reader's "no connection" state, and this address again when the connection is back
+        if ('failed' in res) { e.offline(() => { if (live) route.set(parse(location.hash)); }); return; }
+        if ('gone' in res) { await e.open(startChunk().n); if (live) openSheet({ kind: 'ref', id: r.id }); return; }
+        const id = res.id;
+        if (id !== r.id) quietHash(r.note ? noteHash(id, r.note) : entryHash(id));
         // a link to a note (#/e/<id>?n=3): the entry, then its note's card. The address drops the note first, so
         // closing the card (history.back() to this step) doesn't come back to the link and open it again.
         const note = () => {
           if (!r.note || !live) return;
-          quietHash(entryHash(r.id));
-          e.openNote(r.id, r.note);
+          quietHash(entryHash(id));
+          e.openNote(id, r.note);
         };
-        if (place.get() && place.get()!.id === r.id && e) { await e.open(place.get()!.n, r.id); note(); return; }
-        const i = await entryIndex(r.id);
+        // the stored place's chunk, when the stored ids are this build's (else its `n` may name another chunk)
+        const p = place.get();
+        if (p && p.id === id && migrated()) { await e.open(p.n, id); note(); return; }
+        const i = await entryIndex(id);
         const row = i === undefined ? undefined : entryRow(i);
         if (!live) return;
         if (row) {
@@ -258,7 +272,10 @@ function ReaderView({ r }: { r: Route }) {
       } else if (r.name === 'chunk') {
         await e.open(r.n);
       } else {
-        // nothing read yet: the dictionary's start, after the book's opening pages (they are in the contents)
+        // the stored place, once it is this build's (migrate.ts); nothing read yet: the dictionary's start, after
+        // the book's opening pages (they are in the contents)
+        await migrate();
+        if (!live) return;
         const p = place.get();
         await e.open(p ? p.n : startChunk().n, p ? p.id : undefined);
       }

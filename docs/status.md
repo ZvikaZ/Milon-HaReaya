@@ -1,6 +1,6 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 18/11/2026, 15:40. Branch `pdf-revival`, nothing pushed.*
+*Updated 18/11/2026, 20:00. Branch `pdf-revival`, nothing pushed.*
 
 - **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"); redeployed 10:15 with the appendices (#31, #38). The browser suite passed against it: 32 tests, 4 skipped by design.
 - **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site. **Redeployed 15:23** with #9, light by default, the saved list's ✕ and the site's own font; the main site waits for the browser suite against it (F5).
@@ -9,7 +9,13 @@
 
 ## Now
 
-- **Working on:** F7, stable ids (plan `docs/plan-stable-ids.md`, three review rounds; matching code `parser/src/webids.py`, not wired in yet). **Until F7 is deployed, don't deploy a build from a new DOCX:** it would move live links. Builds from today's `dict_100.pkl` keep the ids.
+- **F7, stable ids: built and checked (`1077cbf` the parser side, then the site side), deploying now.** Plan `docs/plan-stable-ids.md` (four review rounds). What it does:
+  - an entry keeps its id across rebuilds: a registry, `parser/web_ids.json`, remembers every id ever given and the entry's text; each build matches its entries to it (the same text, else a close one). A new entry gets a number never used before;
+  - an id whose entry left the book leads to its entry's new id only when the same text moved (another headword or section); otherwise to nothing (`index/aliases.json`);
+  - the registry was seeded from the live site: all 7607 ids equal, and the next build kept all 7607;
+  - the site: an old link opens its entry under the id now; a link to an entry no longer in the book says "הערך אינו בגרסה זו של הספר" and offers a search for its headword; at each new build the device's saved entries, history, reading place and tabs are brought up to date in the background (a gone one is marked, not deleted);
+  - the deploy build refuses data whose ids the registry didn't record.
+  - **Keep `parser/web_ids.json`** (gitignored: it holds the entries' first words). Losing it would move the site's links; the previous version is kept beside it as `web_ids.prev.json`.
 - **Deployed to the main site 16:00:** the four items below. The browser suite against it, one test at a time: 35 of 38 the first time; the three that failed each passed on a rerun or on the preview with the same build (a slow link and a busy machine; F5).
 - **Done this afternoon (on the preview, not yet on the main site):**
   - **#9, one typo** (`334a75f`, plan `docs/plan-typos.md`):
@@ -41,10 +47,12 @@
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
+  1. deploy F7 (preview, browser suite, main site), with #59 (every row of "ועוד N ערכים" names its section);
   2. a search result shows where the words are, in the text or in a note, and the entry opens with them marked (F8 + #60).
-- **Not committed:** nothing.
+- **Not committed:** `site/test/notes.test.ts`, the start of F8's tests (note-only words are found).
 - **Last commits:**
+  - `1077cbf` and the next: stable ids (F7);
+  - `3d2abca`: every row of "ועוד N ערכים" names its section (#59);
   - `a6a4fe7`: `qa/web_fixtures.py` no longer leaves behind a debug file the parse made (found by the parser session);
   - `334a75f`: one typo, "did you mean" (#9);
   - `25dba07`: light by default, the saved list's ✕, the font from the site (F1);
@@ -65,6 +73,8 @@
 **The נספחות parts** (`de38734`): webber's "a section's parts" comment says it all. In short: `take_contents`, `split_parts`, `take_names` run per page in pass1; header groups are rendered in pass2 (a names list links to entries further on); a part heading starts a chunk; the contents' links are written as `@P<sec>.<k>@` and filled in by `write_chunks` once chunks are numbered. Names → entries: `link_names` (the longest beginning of the name that is a headword of the part; `lab/scripts/show_names.py` lists them side by side). On the site: `PartsRow` and `Names` in sheets.tsx, `letterName` in data.ts. web_check: `expected_parts`, `check_parts`.
 
 Rebuild: `uv run src/main.py --web --load dict_100.pkl` from `parser/`, then `uv run python qa/web_check.py`.
+
+**Stable ids (F7):** `parser/src/webids.py` (matching, the registry, `mode()`), wired in `webber.assign_ids`; tests `qa/ids_test.py`. The build's report says how each id was matched (exact, fuzzy, back, fresh, retired → alias); read it after a build from a new DOCX. Its modes: the whole book writes the registry (only when ≥ 90% of the previous build's ids are kept, else `toc.json` says `partial` and the deploy build refuses it); a `--percent` slice reads it; another `--file` uses none. Without a registry `--web` stops: seed it with `--seed-ids <the live site's index/entries.json>`. On the site: `resolveId` and `headwordOfId` in data.ts, `migrate.ts`, the route's entry branch in app.tsx, `Gone` in sheets.tsx. The deploy guard: `site/ids-guard.ts`.
 
 **#53, a footnote link, the design:**
 - route `{ name: 'entry', id, note?: string }` from `#/e/<id>?n=<number shown>`; ids are URI-encoded, so a `?` in the hash is always ours;
@@ -182,7 +192,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 |---|---|---|
 | F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ✅ tested (`25dba07`): one variable font from the site (`@fontsource-variable/frank-ruhl-libre`); a browser test: the page loads nothing from other sites and sets the text in that font |
 | F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ✅ tested (`67cd329`): up to 22 characters; a browser test (it found 25 split on one phone screen without the rule) |
-| F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ⬜ before Publish |
+| F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ✅ `1077cbf` + the site side (plan `docs/plan-stable-ids.md`) |
 | F8 | **A result shows the entry's beginning, not the place of the words.** In "לשם רמח"ל" 3 of the 4 exact results show neither word, so you can't see why they were found. Show a snippet around the words (from the positions; the text is in the chunks), and mark the words when the entry opens | ⬜ Polish |
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |

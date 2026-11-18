@@ -97,6 +97,34 @@ export async function entryIndex(id: string): Promise<number | undefined> {
   return rowById.get(id);
 }
 
+// ---- ids from before this build (F7, docs/plan-stable-ids.md) ----
+// An id a link, a saved entry, the history or a tab kept may have been retired since: index/aliases.json leads
+// it to its entry's id now, or to nothing (null: the entry is not in this version). The site never guesses: an id
+// neither in the index nor led anywhere is gone. A failed fetch is "failed", never "gone", and is tried again.
+export type Resolved = { id: string } | { gone: true } | { failed: true };
+let aliasesP: Promise<Record<string, string | null>> | null = null;
+function loadAliases(): Promise<Record<string, string | null>> {
+  if (!aliasesP) {
+    aliasesP = dataFetch('index/aliases.json').then((r) => r.json());
+    aliasesP.catch(() => { aliasesP = null; });
+  }
+  return aliasesP;
+}
+export async function resolveId(id: string): Promise<Resolved> {
+  try { await loadIndex(); } catch { return { failed: true }; }
+  if (rowById.has(id)) return { id };
+  let als: Record<string, string | null>;
+  try { als = await loadAliases(); } catch { return { failed: true }; }
+  const to = als[id];
+  return to && rowById.has(to) ? { id: to } : { gone: true };
+}
+// The headword an id names, for a search when its entry is gone: `<section>/<headword>[~n]`; a headless or front
+// matter id (`…/#n`) names none
+export function headwordOfId(id: string): string | null {
+  const m = /^[^/]+\/([^/#]+?)(?:~\d+)?$/.exec(id);
+  return m ? m[1].replace(/-/g, ' ') : null;
+}
+
 const chunkText = new Map<number, Promise<string>>();
 export function chunkHtml(n: number): Promise<string> {
   let p = chunkText.get(n);
@@ -112,8 +140,13 @@ export function chunkHtml(n: number): Promise<string> {
 const esc = (s: string) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&'));
 export const byId = (root: ParentNode, id: string) => root.querySelector<HTMLElement>(`[id="${esc(id)}"]`);
 
-// One entry's article, out of its chunk (for previews).
-export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk: ChunkInfo; tpl: DocumentFragment } | null> {
+// One entry's article, out of its chunk (for previews), by its id now (resolveId: an old id is led to it; `id` in
+// the result). Null when the entry is gone; throws when the data could not be fetched.
+export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk: ChunkInfo; tpl: DocumentFragment; id: string } | null> {
+  const r = await resolveId(id);
+  if ('failed' in r) throw new Error('the book\'s data could not be fetched');
+  if ('gone' in r) return null;
+  id = r.id;
   const i = await entryIndex(id);
   if (i === undefined || !rows) return null;
   const n = rows[i][2];
@@ -122,7 +155,7 @@ export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk
   t.innerHTML = await chunkHtml(n);
   const el = byId(t.content, id);
   const chunk = byNum.get(n);
-  return el && chunk ? { el, chunk, tpl: t.content } : null;
+  return el && chunk ? { el, chunk, tpl: t.content, id } : null;
 }
 
 export function sectionOf(c: ChunkInfo): Section { return sections[c.sec]; }

@@ -32,7 +32,8 @@ export type Place = { id: string; n: number; hw: string | null; sec: string; let
 export const place = persisted<Place | null>('place', null);
 
 // ---- history and saved entries ----
-export type Visit = { id: string; hw: string | null; sec: string; t: number };
+// gone: the entry is not in this version of the book (migrate.ts, F7); kept, as it may come back
+export type Visit = { id: string; hw: string | null; sec: string; t: number; gone?: boolean };
 export const visits = persisted<Visit[]>('visits', []);
 export function addVisit(v: Omit<Visit, 't'>) {
   const list = visits.get().filter((x) => x.id !== v.id);
@@ -45,7 +46,7 @@ export function addSearch(q: string) {
   if (!q) return;
   searches.set([{ q, t: Date.now() }, ...searches.get().filter((x) => x.q !== q)].slice(0, 50));
 }
-export type Saved = { id: string; hw: string | null; sec: string; note?: string; t: number };
+export type Saved = { id: string; hw: string | null; sec: string; note?: string; t: number; gone?: boolean };
 export const saved = persisted<Saved[]>('saved', []);
 export const isSaved = (id: string) => saved.get().some((s) => s.id === id);
 export function toggleSaved(s: Omit<Saved, 't'>) {
@@ -105,7 +106,7 @@ export const openEntryInNewTab = (id: string, hw: string | null) => openTab(entr
 // `peek`: a card the mouse opened by resting on a reference or a note (wide screens); it is not a history step,
 // doesn't cover the page, and goes when the mouse leaves (peek.ts). A click turns it into an ordinary card.
 export type SheetState =
-  | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean }
+  | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean; hw?: string | null }   // hw: for the search, if gone
   | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean; entry?: string }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };

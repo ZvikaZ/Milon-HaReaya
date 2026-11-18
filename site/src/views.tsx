@@ -6,6 +6,16 @@ import { place, saved, searches, switchTab, tabs, visits, type Saved } from './s
 import { TocList } from './sheets';
 import { Icon } from './icons';
 
+// a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
+// still opens, and its card offers a search for the headword
+function EntryLink({ x }: { x: { id: string; hw: string | null; sec: string; gone?: boolean } }) {
+  return (
+    <a href={entryHash(x.id)} class={x.gone ? 'gone' : undefined}>
+      <b>{x.hw || x.sec}</b><span>{x.gone ? (x.sec ? x.sec + ' · ' : '') + 'אינו בגרסה זו של הספר' : x.sec}</span>
+    </a>
+  );
+}
+
 const when = (t: number) => {
   const d = new Date(t);
   const today = new Date();
@@ -51,7 +61,7 @@ export function Home() {
       {v.length > 0 && (
         <section><h2>ערכים אחרונים</h2>
           <ul class="list">{v.slice(0, 5).map((x) => (
-            <li key={x.id}><a href={entryHash(x.id)}><b>{x.hw || x.sec}</b><span>{x.sec}</span></a></li>))}</ul>
+            <li key={x.id}><EntryLink x={x} /></li>))}</ul>
         </section>
       )}
       {p && (
@@ -88,7 +98,7 @@ export function SavedView() {
         ? <p class="empty">עוד לא נשמרו ערכים. כדי לשמור ערך, הקישו על כותרתו בזמן הקריאה ובחרו "שמור".</p>
         : <ul class="list">{list.map((x, i) => (
             <li key={x.id} class="rm">
-              <a href={entryHash(x.id)}><b>{x.hw || x.sec}</b><span>{x.sec}</span></a>
+              <EntryLink x={x} />
               <button type="button" class="x" title="הסר מהשמורים" aria-label={'הסר את ' + (x.hw || x.sec) + ' מהשמורים'}
                 onClick={() => remove(x, i)}><Icon n="x" size={18} /></button>
             </li>))}</ul>}
@@ -116,7 +126,7 @@ export function HistoryView() {
       {list.length === 0 ? <p class="empty">ערכים שתפתחו מחיפוש או מהפניה יופיעו כאן.</p> : groups.map(([k, xs]) => (
         <section key={k}><h2>{k}</h2>
           <ul class="list">{xs.map((x) => (
-            <li key={x.id}><a href={entryHash(x.id)}><b>{x.hw || x.sec}</b><span>{x.sec}</span></a></li>))}</ul>
+            <li key={x.id}><EntryLink x={x} /></li>))}</ul>
         </section>
       ))}
       {list.length > 0 && <button class="link" onClick={() => visits.set([])}>נקה היסטוריה</button>}

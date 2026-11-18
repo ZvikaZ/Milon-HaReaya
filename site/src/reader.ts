@@ -79,10 +79,22 @@ export class Reader {
 
   // the first chunk could not load (offline): open it again when the connection is back
   private last: [number, string | undefined, number, boolean] | null = null;
+  private again: (() => void) | null = null;
   private online = () => {
-    if (this.root.dataset.state === 'offline' && this.last) this.open(...this.last);
+    const again = this.again;
+    if (this.root.dataset.state === 'offline' && again) { this.again = null; again(); }
+    else if (this.root.dataset.state === 'offline' && this.last) this.open(...this.last);
     else this.fill();
   };
+
+  /** The data that says which chunk to open could not be fetched (an entry's id, F7's resolveId): the "no
+   *  connection" state, and `again` when the connection is back. */
+  offline(again: () => void) {
+    this.gen++;
+    this.last = null;
+    this.again = again;
+    this.root.dataset.state = 'offline';
+  }
 
   destroy() {
     this.gen++;
@@ -101,6 +113,7 @@ export class Reader {
   /** Show chunk n, at entry id (or at the chunk's start), `offset` px below the header. */
   async open(n: number, id?: string, offset = 0, flash = false) {
     this.last = [n, id, offset, flash];
+    this.again = null;
     const gen = ++this.gen;
     // a load still on its way belongs to the old generation: it will be dropped, so it no longer blocks new ones
     this.busy.up = this.busy.down = false;

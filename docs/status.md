@@ -2,8 +2,8 @@
 
 *Updated 18/11/2026, 09:30. Branch `pdf-revival`, nothing pushed.*
 
-- **Preview link** (for the phone): https://milonhareaya--preview-uzu4bvad.web.app (until 17/12; each redeploy renews it).
-- The main address, https://milonhareaya.web.app, stays empty until publication.
+- **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"). The browser suite passed against it: 28 tests, 4 skipped by design.
+- **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site.
 
 **How this file was checked (17/11, 23:00):** every message you wrote in today's session was pulled out of the session's transcript (`parser/lab/scripts/user_msgs.py`), along with the design file's phases and risks (`docs/next-phase-web-apps.md`) and the Android code, and each item was compared with this file. The first version of the file missed 15 items. They are added below and marked 🆕.
 
@@ -22,8 +22,8 @@
 - **Next, in order:**
   1. the נספחות contents (#31, #38), and checking the glossary's entries (#P2);
   2. typo tolerance and "did you mean" (#9);
-  3. a search result shows where the words are, and the entry opens with them marked (F8);
-  4. stable ids for repeated headwords (F7).
+  3. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
+  4. a search result shows where the words are, and the entry opens with them marked (F8).
 - **Not committed:** nothing.
 - **Last commits:**
   - `4a3f677`: the + for a new tab on phones (#26 ✅);
@@ -191,7 +191,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 ### 3. Publish
 - [ ] **🆕 Rebuild from the newest sources:** the DOCX the Rav edited on 16/11, and the front matter (#15). Then all the checks (`qa/check_web.py`, `qa/web_check.py`).
 - [ ] Redeploy the preview; you check it on your phone.
-- [ ] Production: deploy to https://milonhareaya.web.app (I'll ask first).
+- [x] Production: https://milonhareaya.web.app, deployed 18/11 07:45 (the build of `848f560`); the browser suite passed against it.
+- [ ] Each later change: the preview first, the browser suite against it, then the main site: `firebase deploy --only hosting --config site/firebase.json --project milon-hareaya-52a2c --non-interactive` (PowerShell tool).
 - [ ] Before the first `git push`: rewrite the unpushed history so no commit holds book text (I'll ask first), then push.
 - [ ] **🆕 The old site:** `.github/workflows/deploy-frontend.yml` deploys the dead React site (`frontend/`) to GitHub Pages on every push to master. Replace it with a page that sends visitors to the new address, or stop it.
 - [ ] **Android app:**

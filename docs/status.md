@@ -1,15 +1,25 @@
 # Milon HaRe'aya: status and plan
 
-*Updated 18/11/2026, 10:20. Branch `pdf-revival`, nothing pushed.*
+*Updated 18/11/2026, 15:40. Branch `pdf-revival`, nothing pushed.*
 
 - **The site:** https://milonhareaya.web.app, live since 18/11 07:45 (your OK: "you can also publish to our main site"); redeployed 10:15 with the appendices (#31, #38). The browser suite passed against it: 32 tests, 4 skipped by design.
-- **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site.
+- **Preview link:** https://milonhareaya--preview-uzu4bvad.web.app (until 18/12; each redeploy renews it). Try changes there first, then deploy the main site. **Redeployed 15:23** with #9, light by default, the saved list's ✕ and the site's own font; the main site waits for the browser suite against it (F5).
 
 **How this file was checked (17/11, 23:00):** every message you wrote in today's session was pulled out of the session's transcript (`parser/lab/scripts/user_msgs.py`), along with the design file's phases and risks (`docs/next-phase-web-apps.md`) and the Android code, and each item was compared with this file. The first version of the file missed 15 items. They are added below and marked 🆕.
 
 ## Now
 
-- **Working on:** typo tolerance and "did you mean" (#9).
+- **Working on:** the main site's deploy of the four items below, then F7.
+- **Done this afternoon (on the preview, not yet on the main site):**
+  - **#9, one typo** (`334a75f`, plan `docs/plan-typos.md`):
+    - a headword one typo away shows under "בכתיב קרוב", 3 rows at most, only when nothing is found as typed. Letters that sound alike (כ/ח, ט/ת, ס/ש, ק/כ, א/ע, ב/ו, א/ה) and a ו/י too many or too few cost half;
+    - "האם התכוונת: גאולה, גאולת, גאול?" when the text finds nothing. Every suggestion finds something; the commoner word comes first ("אחבה" → אהבה);
+    - Enter opens a near headword only once the text found nothing;
+    - an exact search is never corrected;
+    - measured on the full book with generated typos: the headword is shown for 99% of 241 typos, the word suggested for 98% of 96; 0.6 ms a query;
+  - **light by default** (#57, `25dba07`): a device set to dark no longer makes the site dark; a choice made in the settings is kept;
+  - **the saved list's ✕** (#58, a reader's suggestion, `25dba07`): removes an entry without opening it, with "בטל" for 8 seconds;
+  - **F1, the font from the site itself** (`25dba07`): nothing is loaded from Google, so nothing waits for it. It was what made the browser tests time out on load.
 - **Done since the login change:**
   - the appendices, נספחות (#31, #38, `de38734`):
     - the contents opens נספחות to its **four parts** (no more "פתח, א, ב"); the place's part is marked;
@@ -30,11 +40,14 @@
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. typo tolerance and "did you mean" (#9);
-  2. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
-  3. a search result shows where the words are, and the entry opens with them marked (F8).
+  1. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
+  2. a search result shows where the words are, and the entry opens with them marked (F8).
 - **Not committed:** nothing.
 - **Last commits:**
+  - `a6a4fe7`: `qa/web_fixtures.py` no longer leaves behind a debug file the parse made (found by the parser session);
+  - `334a75f`: one typo, "did you mean" (#9);
+  - `25dba07`: light by default, the saved list's ✕, the font from the site (F1);
+  - `110d648`: this file after the appendices;
   - `de38734`: the appendices' parts and names list (#31, #38);
   - `bb31ed8`: `e2e:preview` / `e2e:live`;
   - `880cd69`: the other entries of a headword, from its card (#56);
@@ -108,7 +121,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 6 | 13:26 | Tell the Vikisheva copy's people, שלומי פנסטר, קובי מלצר | ⬜ Publish |
 | 7 | 13:36 | Search as you type | ✅ |
 | 8 | 13:36 | Inexact search: full and defective spelling (כתיב מלא/חסר) | ✅ |
-| 9 | 13:36 | 🆕 Inexact search, the rest of level 1 that you agreed to for the first version: **one typo in a headword** (כ/ח, ט/ת, ס/ש… cost less); **"did you mean…"** when nothing is found | ⬜ Polish |
+| 9 | 13:36 | 🆕 Inexact search, the rest of level 1 that you agreed to for the first version: **one typo in a headword** (כ/ח, ט/ת, ס/ש… cost less); **"did you mean…"** when nothing is found | ✅ tested (`334a75f`): unit (generated typos on the spec and full books, each rule's case), screens, browser (phone and wide, local); `qa/web_check.py` checks the terms files. Preview deployed; main site waits for F5 |
 | 10 | 13:36 | 🆕 Inexact search, level 2: **related entries** (ערכים קרובים, by meaning, computed at build time) | ⬜ after deployment (design phase 8) |
 | 11 | 13:36 | 🆕 Level 3: an **"ask"** tab (a server and a cost per question) | ⬜ later, optional |
 | 12 | 13:40 | Not the look of every other app | ✅ direction A |
@@ -156,19 +169,21 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 54 | 23:40 | **PWA in the plan?** Already in the site: `manifest.webmanifest`, icons (192, 512, maskable, 180 for iPhone), the iPhone tags, a service worker (`public/sw.js`, unit tests `test/sw.test.ts`). Left:<br>• a browser test: installable (manifest fields, the worker controls the page after a reload), offline reading of chunks already read, a new version taking over;<br>• an **"התקנה" (install) button** where the browser offers one (Android Chrome, desktop: `beforeinstallprompt`), in the settings sheet;<br>• the iPhone how-to (Share → Add to Home Screen), shown on iPhone only | ⬜ Polish (button, how-to) + Tests |
 | 52b | 23:30 | **Exact search, your example:** `"לשם רמחל"` finds every entry that holds exactly the word לשם and exactly the word רמחל (רמח"ל too: quote marks inside a word don't count). Not "שם" behind a ל, not לשמה, not רמחל-something. **The closer the two words are, the higher the result.** Today the search can't do it: it drops the ל of לשם, so it searches שם, one of the commonest words, and has no word positions to measure closeness. The plan:<br>• webber writes word positions in separate files, loaded only for an exact or multi-word search, so ordinary search costs nothing more;<br>• exact mode keeps every word as written, all of them required;<br>• results are ranked by the smallest window holding all the words, then by score.<br>**18/11, your correction: "I'd type it without the quotes".** So a plain search of two words or more puts the entries holding every word as written first (the closest first), then a line "גם בצורות אחרות" and the looser ones. Quotes or the "מדויק" switch show only the exact ones. | ✅ tested: unit (a made-up book pins each rule; the spec and full books checked on their own words; each rule's test fails without it), screens, browser (your example typed letter by letter, phone and wide); `qa/web_check.py` reads every entry's words back from the positions |
 | 56 | 18/11 09:40 | **"ועוד 8 ערכים בשם מוסר": how does one see them? "It must be accessible."** The line in a reference's card is a button now: it opens the list of the other entries of that headword, each with its opening words (and its section, where not the card's); a click shows that one in the same card, Ctrl+click or the middle button in a new tab | ✅ tested (screens: fails without the fix; browser, phone and wide, local + preview + live) |
+| 57 | 18/11 pm | **Light mode by default** | ✅ tested (`25dba07`): the default is light on a dark device; a stored "system" from before is moved to light, an explicit choice kept (unit; browser with a dark device) |
+| 58 | 18/11 pm | A reader's suggestion: **remove a saved entry from the saved list** without opening it (a small ✕). "אני רוצה לעשות את זה" | ✅ tested (`25dba07`): the ✕ removes it, "בטל" puts it back in its place (screens; browser) |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 
 ## Found along the way (not requested)
 
 | # | Item | State |
 |---|---|---|
-| F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ⬜ Polish |
+| F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ✅ tested (`25dba07`): one variable font from the site (`@fontsource-variable/frank-ruhl-libre`); a browser test: the page loads nothing from other sites and sets the text in that font |
 | F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ✅ tested (`67cd329`): up to 22 characters; a browser test (it found 25 split on one phone screen without the rule) |
 | F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ⬜ before Publish |
 | F8 | **A result shows the entry's beginning, not the place of the words.** In "לשם רמח"ל" 3 of the 4 exact results show neither word, so you can't see why they were found. Show a snippet around the words (from the positions; the text is in the chunks), and mark the words when the entry opens | ⬜ Polish |
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
-| F5 | The browser tests against the preview link timed out on tonight's slow connection | ⬜ rerun on a good one |
+| F5 | The browser tests against the preview link timed out on tonight's slow connection. Again 18/11 15:30, on the main site too (unchanged since it passed at 10:15): four workers each load the full book's search at once over ~700 KB/s. Remote runs go one worker at a time (`-- --workers=1`) | ⬜ rerun |
 | F6 | 🆕 A stray `node_modules/` at the repository root (untracked) | ⬜ remove |
 
 ## Plan to deployment
@@ -177,12 +192,13 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [x] #34 hover previews, #46 + F2 punctuation and short sources, #31 + #38 נספחות and שמות הערכים, each with tests.
 - [x] **#P2 The glossary** (done in `67cd329`, checked 18/11) (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
 - [x] #52 exact search (quotes, an "מדויק" switch; typed plainly, the exact hits first).
-- [ ] #9 one typo in a headword, "did you mean". Tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
+- [x] #9 one typo in a headword, "did you mean". Tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
 - [ ] F8 a result's snippet at the words; the entry opens with them marked.
 - [ ] #25 circle references.
-- [ ] F1 fonts, F3 keyboard, F4 export and import.
+- [x] F1 fonts.
+- [ ] F3 keyboard, F4 export and import.
 - [ ] **A pass over every screen in A:** settings, tabs, saved, history, night and sepia. Screenshots: `SHOTS=<folder> npm --prefix site run e2e -- e2e/shots.full.spec.ts`.
-- [ ] **For the Rav (next question batch):** should the appendices' part titles print as headings in the book too?
+- [ ] **For the Rav:** should the appendices' part titles print as headings in the book too? **In his 4th questions file** (Q26, `lab/tradeoffs4/rav-questions-4.pdf`, not sent yet; the parser session's): A = as now, B = parts 2-4 as headings like part 1, the running header naming the part. Awaiting his answer.
 
 ### 2. Tests
 - [ ] **The browser suite against the preview link** after every deploy (`npm --prefix site run e2e:preview`, then `e2e:live` after the main deploy), F5.

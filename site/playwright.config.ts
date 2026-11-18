@@ -38,7 +38,9 @@ export function config(remote = process.env.MILON_URL) {
   return defineConfig({
     testDir: 'e2e',
     timeout: 30_000,
-    workers: 4,
+    // a deployed site: one test at a time. Four at once each load the full book's search over the network, and on a
+    // slow link (18/11/2026, ~700 KB/s) most timed out, on the unchanged main site too
+    workers: remote ? 1 : 4,
     reporter: [['list']],
     use: { channel: 'chrome', locale: 'he-IL', trace: 'retain-on-failure' },
     webServer: remote ? [] : [serve('dist-spec', SPEC, 'test/fixtures/spec-webdata'), ...(full ? [serve('dist-full', BOOK)] : [])],

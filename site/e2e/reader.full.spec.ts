@@ -31,9 +31,12 @@ test('a first visit opens at the dictionary\'s title, also when the text above c
 
 test('a new text size keeps the entry at the top', async ({ page }) => {
   await page.goto('/#/read');
-  await page.waitForTimeout(500);
+  // the text in place, however long it takes to come (until 18/11 fixed waits, which a slow link missed: the next
+  // chunk arrived after the measure and moved the entry)
+  await page.waitForLoadState('networkidle');
   await page.mouse.wheel(0, 3000);
   await page.waitForTimeout(600);
+  await page.waitForLoadState('networkidle');
   const before = await page.evaluate(() => {
     const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
     const a = Array.from(document.querySelectorAll('article.e')).find((e) => e.getBoundingClientRect().bottom > pad + 20)!;
@@ -43,6 +46,7 @@ test('a new text size keeps the entry at the top', async ({ page }) => {
   await page.getByRole('button', { name: 'הגדל' }).click();
   await page.getByRole('button', { name: 'הגדל' }).click();
   await page.waitForTimeout(400);
+  await page.waitForLoadState('networkidle');
   const top = await page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top, before.id);
   expect(Math.abs(top - before.top)).toBeLessThanOrEqual(3);
 });
@@ -219,6 +223,7 @@ test('the letter rail on a phone: big enough for a finger, in an alphabetical se
   // בעלי חיים has no letter headings; its headwords are in alphabetical order
   await page.goto('/#/c/' + chunkN(secs.find((s) => s.short === 'בעלי חיים')!.chunks[0]));
   await page.waitForTimeout(600);
+  await page.waitForLoadState('networkidle');     // the rail settled (a slow link laid it out again after the measure)
   await expect(rail.first()).toBeVisible();
   expect(await rail.count()).toBeGreaterThanOrEqual(8);
   const sizes = await rail.evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, f: parseFloat(getComputedStyle(e).fontSize) })));
@@ -315,7 +320,8 @@ test('wide screens: the mouse resting on a reference opens its card, kept while 
 // the site's screenshots, 17/11/2026: a short source broke over two lines ("[ר"מ" / "קיז]"), as two tags
 test('a short source is never split over two lines', async ({ page }) => {
   await page.goto('/#/read');
-  await page.waitForTimeout(600);
+  // the text, however long it takes to come (until 18/11 a fixed 600 ms, which a slow link missed)
+  await expect(page.locator('.reader .src.nb').nth(10)).toBeAttached({ timeout: 15_000 });
   for (let i = 0; i < 4; i++) {          // a few screens of the dictionary
     const r = await page.evaluate(() => {
       const nb = Array.from(document.querySelectorAll<HTMLElement>('.reader .src.nb'));

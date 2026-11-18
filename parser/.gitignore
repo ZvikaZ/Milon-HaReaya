@@ -44,6 +44,10 @@ review/
 scoreboard.jsonl
 # the web output (webber.py): chunks, search index, snippets - the full dictionary text
 webdata/
+# the entry id registry (webids.py): headwords and text. Keep it: losing it would move the site's links
+web_ids.json
+web_ids.prev.json
+web_ids.json.tmp
 # page-cutting lab (milonpage.sty experiments): builds of dictionary text
 lab/
 # the brackets waiting for a decision, with their text (src/brackets.py; the answers go to brackets.csv)

@@ -9,6 +9,8 @@ the full dictionary text, so it is gitignored):
                         its own contents list has parts (sections[].parts: title, first chunk; chunks[].part)
     index/entries.json  one row per entry, in book order: [id, headword|null, chunk, section, snippet file]
     index/names.json    the parts' lists of names, each name with its entry's id (see "a section's parts")
+    index/aliases.json  ids no longer live -> the live id each leads to, or null (F7: ids from the registry
+                        web_ids.json, webids.py; toc.json's "ids" says whether this build's ids are recorded)
     search/             heads.json (headword index), <hex>.json (full-text shards by the first two letters of a
                         term), stop.json (stoplist), manifest.json (shard names), terms/<n>.json (the terms of n
                         letters, the most common first: "did you mean", #9) and terms/manifest.json (the lengths)
@@ -40,6 +42,8 @@ import os
 import re
 import shutil
 import urllib.parse
+
+import webids
 
 OUT = "webdata"
 LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
@@ -357,8 +361,16 @@ def squash(text):
 
 
 class Builder:
-    def __init__(self, pages):
+    def __init__(self, pages, ids=None):
         self.pages = pages
+        # the id registry (F7, webids.py): None, or dict(mode="seed"|"read"|"write", path=registry file,
+        # live=the live site's index/entries.json for a seed)
+        self.ids = ids
+        self.ids_state = "none"      # toc.json's "ids": none / partial / registered (set after the registry is saved)
+        self.ids_save = None         # the registry to save once the build has passed its checks
+        self.ids_work = None         # the registry with this build recorded (aliases.json comes from it)
+        self.ids_report = []
+        self.built = datetime.datetime.now().isoformat(timespec="seconds")
         self.warn = []
         self.unmapped = collections.Counter()
         self.sections = []          # dict(name, short, kind, id)
@@ -456,19 +468,23 @@ class Builder:
                 e = self.new_entry(items, sec, pi, letter)
                 e["part"] = s["at"]
                 e["front"] = self.sections[sec]["kind"] == "front"
+                # the id in book order; with a registry (F7, webids.py) assign_ids() replaces it after the loop,
+                # by (kind, base)
                 if e["front"]:
                     headless_n[(sec, letter)] += 1
                     e["headless"] = True
-                    e["id"] = "%s/%s/#%d" % (FRONT_ID, re.sub(r"\s+", "-", short), headless_n[(sec, letter)])
+                    e["kind"], e["base"] = "n", "%s/%s" % (FRONT_ID, re.sub(r"\s+", "-", short))
+                    e["id"] = webids.make_id(e["base"], "n", headless_n[(sec, letter)])
                 elif e["hw_text"] and idnorm(e["hw_text"]):
                     base = "%s/%s" % (short, idnorm(e["hw_text"]))
                     hw_seen[(sec, base)] += 1
-                    n = hw_seen[(sec, base)]
-                    e["id"] = base if n == 1 else "%s~%d" % (base, n)
+                    e["kind"], e["base"] = "hw", base
+                    e["id"] = webids.make_id(base, "hw", hw_seen[(sec, base)])
                 else:
                     e["headless"] = True
                     headless_n[(sec, letter)] += 1
-                    e["id"] = "%s/%s/#%d" % (short, letter or "_", headless_n[(sec, letter)])
+                    e["kind"], e["base"] = "n", "%s/%s" % (short, letter or "_")
+                    e["id"] = webids.make_id(e["base"], "n", headless_n[(sec, letter)])
                 e["idx"] = len(self.entries)
                 self.entries.append(e)
                 events.append(("entry", e))
@@ -480,6 +496,7 @@ class Builder:
         for s in self.sections:
             if s["pending"]:
                 self.warn.append("%s: parts of its contents not found in the text: %s" % (s["name"], list(s["pending"])))
+        self.assign_ids()
         ids = [e["id"] for e in self.entries]
         self.collisions = [i for i, n in collections.Counter(ids).items() if n > 1]
         self.repeats = sum(1 for e in self.entries if "~" in e["id"])
@@ -528,6 +545,66 @@ class Builder:
                         row[1] = None
                         self.unnamed.append("%s / %s" % (s["short"], row[0]))
                     last = row[1]
+
+    def assign_ids(self):
+        """F7 (docs/plan-stable-ids.md): with a registry, each entry's id from it (webids.assign); a seed keeps the
+        book-order ids, and only when they equal the live site's. Without one, the book-order ids stand."""
+        if not self.ids:
+            return
+        mode, path = self.ids["mode"], self.ids["path"]
+        fps = []
+        for e in self.entries:
+            p = webids.prints(e["head"], e["body"], e["src"], e["fn"])
+            p.update(kind=e["kind"], base=e["base"])
+            fps.append(p)
+        stamp = self.built
+        if mode == "seed":
+            with open(self.ids["live"], encoding="utf-8") as f:
+                live = [row[0] for row in json.load(f)]
+            mine = [e["id"] for e in self.entries]
+            if live != mine:
+                diff = [(i, a, b) for i, (a, b) in enumerate(itertools.zip_longest(live, mine)) if a != b]
+                raise webids.IdsError("--seed-ids: this build's ids differ from the live site's at %d places, e.g. "
+                                      "%s; the registry is not seeded" % (len(diff), diff[:5]))
+            a = webids.Assignment()
+            a.ids, a.how = mine, ["seed"] * len(mine)
+            reg = webids.Registry(path)
+            webids.record(reg, fps, a, stamp)
+            self.ids_work = self.ids_save = reg
+            self.ids_report.append("ids: seeded from the live site's %d ids" % len(mine))
+            return
+        reg = webids.Registry.load(path)
+        if reg.stamp == stamp:      # two builds in one second: the stamp must tell them apart
+            stamp = self.built = stamp + "+1"
+        a = webids.assign(fps, reg)
+        for e, id_ in zip(self.entries, a.ids):
+            e["id"] = id_
+        work = reg.copy()
+        webids.record(work, fps, a, stamp)
+        self.ids_work = work
+        kept = a.kept / a.prev_live if a.prev_live else 1.0
+        how = collections.Counter(a.how)
+        gone = [o for o, t in sorted(a.retired.items()) if t is None]
+        led = [(o, t) for o, t in sorted(a.retired.items()) if t is not None]
+        R = self.ids_report
+        R.append("ids (%s): of the previous build's %d, %.1f%% kept; exact %d, fuzzy %d, back %d, back-fuzzy %d, "
+                 "fresh %d; retired %d (led to a new id %d, to nothing %d)" % (
+                     mode, a.prev_live, 100 * kept, how["exact"], how["fuzzy"], how["back"], how["back-fuzzy"],
+                     how["fresh"], len(a.retired), len(led), len(gone)))
+        for o, old, new, r in a.fuzzy:
+            R.append("  kept by a close match (%.2f): %s: %s | %s" % (r, o, old, new))
+        for i, h in enumerate(a.how):
+            if h in ("back", "back-fuzzy", "fresh"):
+                R.append("  %s: %s" % (h, a.ids[i]))
+        for o, t in led:
+            R.append("  retired, leads to: %s -> %s" % (o, t))
+        for o in gone:
+            R.append("  retired, gone: %s" % o)
+        if mode == "write" and kept >= webids.GUARD:
+            self.ids_save = work
+        elif mode == "write":
+            R.append("WARNING: only %.1f%% of the previous build's ids kept (less than %d%%): a partial build? "
+                     "%s not updated, toc.json says partial" % (100 * kept, 100 * webids.GUARD, path))
 
     def new_entry(self, items, sec, pi, letter):
         notes = self.pages[pi]["footnotes"]
@@ -1076,11 +1153,7 @@ class Builder:
                 f.write(dump([self.snippet(e) for e in E[n * SNIP_ENTRIES:(n + 1) * SNIP_ENTRIES]]))
 
     # ---- files ------------------------------------------------------------------------------------------------------
-    def write_index(self):
-        os.makedirs(os.path.join(OUT, "index"))
-        rows = [[e["id"], e["hw"], e["chunk"], e["sec"], e["idx"] // SNIP_ENTRIES] for e in self.entries]
-        with open(os.path.join(OUT, "index", "entries.json"), "wb") as f:
-            f.write(dump(rows))
+    def write_toc(self):
         def section(i, s):
             d = dict(sec=i, title=s["name"], short=s["short"], kind=s["kind"], chunks=s["chunks"])
             if s["parts"]:
@@ -1088,10 +1161,22 @@ class Builder:
                 d["parts"] = [dict(t=p["t"], n=p.get("n"), **({"lw": p["lw"]} if p["lw"] else {}),
                                    **({"names": len(p["names"])} if "names" in p else {})) for p in s["parts"]]
             return d
-        toc = dict(built=datetime.datetime.now().isoformat(timespec="seconds"),
-                   sections=[section(i, s) for i, s in enumerate(self.sections)])
+        toc = dict(built=self.built, ids=self.ids_state, sections=[section(i, s) for i, s in enumerate(self.sections)])
         with open(os.path.join(OUT, "toc.json"), "wb") as f:
             f.write(dump(toc))
+
+    def write_index(self):
+        os.makedirs(os.path.join(OUT, "index"))
+        rows = [[e["id"], e["hw"], e["chunk"], e["sec"], e["idx"] // SNIP_ENTRIES] for e in self.entries]
+        with open(os.path.join(OUT, "index", "entries.json"), "wb") as f:
+            f.write(dump(rows))
+        # ids: "partial" until the registry is saved (build() then rewrites it "registered"), "none" without one
+        self.ids_state = "partial" if self.ids else "none"
+        self.write_toc()
+        # the ids retired in this or an earlier build: the live id each leads to, or null (F7)
+        als = webids.aliases(self.ids_work, [e["id"] for e in self.entries]) if self.ids_work else {}
+        with open(os.path.join(OUT, "index", "aliases.json"), "wb") as f:
+            f.write(dump(als))
         # the parts' names lists (the table of contents loads it when a part with names is shown):
         # {"<section>.<part>": [[name, entry id or null, 1 for a sub-topic else 0]]}
         names = {"%d.%d" % (i, k): p["names"] for i, s in enumerate(self.sections)
@@ -1127,6 +1212,7 @@ class Builder:
         L.append("circle references: resolved %d, unresolved %d" % tuple(self.xref))
         L.append("id collisions: %d %s; repeated headwords (~n): %d" % (len(self.collisions), self.collisions[:5],
                                                                           self.repeats))
+        L += self.ids_report or ["ids: book order, no registry"]
         L.append("unmapped types: %s" % (dict(self.unmapped) or "none"))
         L.append("search: %d terms (%d spelling skeletons), %d shards, %d headword keys" % (
             self.nterms, self.nskel, self.nshards, self.nheadkeys))
@@ -1161,9 +1247,14 @@ class Builder:
         print("(the stoplist, the sections and the unresolved references: %s)" % os.path.join(OUT, "report.txt"))
 
 
-def build(pages):
-    """Write webdata/ from the parsed pages. Does not change `pages`."""
-    b = Builder(copy.deepcopy(pages))
+def build(pages, ids=None):
+    """Write webdata/ from the parsed pages. Does not change `pages`.
+
+    ids: None (ids in book order, toc.json says "none"), or the registry's use (F7, docs/plan-stable-ids.md):
+    dict(mode="seed"|"read"|"write" from webids.mode, path=the registry file, live=the live site's
+    index/entries.json for a seed). toc.json says "partial" until the whole build has passed its checks and the
+    registry is saved; only then "registered", which the site's deploy build requires (vite.config.ts)."""
+    b = Builder(copy.deepcopy(pages), ids)
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(os.path.join(OUT, "chunks"))
     b.pass1()
@@ -1176,4 +1267,9 @@ def build(pages):
         raise AssertionError("duplicate entry ids: %s" % b.collisions[:10])
     if b.unmapped:
         print("WARNING: unmapped types:", dict(b.unmapped))
+    if b.ids_save is not None:
+        b.ids_save.save()
+        b.ids_state = "registered"
+        b.write_toc()
+    print("ids: toc.json says %s" % b.ids_state)
     return b

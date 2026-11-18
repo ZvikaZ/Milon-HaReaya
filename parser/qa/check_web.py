@@ -6,7 +6,8 @@ Run from parser/. One PASS/FAIL/SKIP line per step; exit code 1 if any fails. Ea
 output/check_web.log. The steps (each its own process, with its own working directory):
 
     web data        qa/web_check.py on parser/webdata (the full book: with the ceiling of qa/xref_unlinked.txt)
-    book text       qa/text_guard.py: no tracked file holds the book's text (beyond the allowed samples)
+    ids             qa/ids_test.py: the stable ids' rules (F7), on made-up entries in temporary folders
+    book text      qa/text_guard.py: no tracked file holds the book's text (beyond the allowed samples)
     types           tsc on the site
     engine          the site's Vitest suite (layers 2-3), on the spec book's fixtures and the full book's data
     build           vite build into site/dist (the deploy's build), unless --no-build
@@ -128,6 +129,7 @@ def main(argv=None) -> int:
                   skip="" if os.path.exists(os.path.join("webdata", "toc.json"))
                   else "no parser/webdata (uv run src/main.py --web)")]
     steps += [
+        Step("ids", [py, "qa/ids_test.py"]),
         Step("book text", [py, "qa/text_guard.py"]),
         Step("types", [npm, "exec", "--", "tsc", "--noEmit"], cwd=SITE),
         Step("engine", [npm, "test"], cwd=SITE),

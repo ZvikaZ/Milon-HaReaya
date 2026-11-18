@@ -9,7 +9,8 @@
 
 ## Now
 
-- **Working on:** the main site's deploy of the four items below, then F7.
+- **Working on:** F7, stable ids (plan `docs/plan-stable-ids.md`, three review rounds; matching code `parser/src/webids.py`, not wired in yet). **Until F7 is deployed, don't deploy a build from a new DOCX:** it would move live links. Builds from today's `dict_100.pkl` keep the ids.
+- **Deployed to the main site 16:00:** the four items below. The browser suite against it, one test at a time: 35 of 38 the first time; the three that failed each passed on a rerun or on the preview with the same build (a slow link and a busy machine; F5).
 - **Done this afternoon (on the preview, not yet on the main site):**
   - **#9, one typo** (`334a75f`, plan `docs/plan-typos.md`):
     - a headword one typo away shows under "בכתיב קרוב", 3 rows at most, only when nothing is found as typed. Letters that sound alike (כ/ח, ט/ת, ס/ש, ק/כ, א/ע, ב/ו, א/ה) and a ו/י too many or too few cost half;
@@ -41,7 +42,7 @@
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
   1. stable ids for repeated headwords (F7): **more urgent now that the site is live**, a shared link to `אהבה~3` may later open another אהבה;
-  2. a search result shows where the words are, and the entry opens with them marked (F8).
+  2. a search result shows where the words are, in the text or in a note, and the entry opens with them marked (F8 + #60).
 - **Not committed:** nothing.
 - **Last commits:**
   - `a6a4fe7`: `qa/web_fixtures.py` no longer leaves behind a debug file the parse made (found by the parser session);
@@ -171,6 +172,8 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 56 | 18/11 09:40 | **"ועוד 8 ערכים בשם מוסר": how does one see them? "It must be accessible."** The line in a reference's card is a button now: it opens the list of the other entries of that headword, each with its opening words (and its section, where not the card's); a click shows that one in the same card, Ctrl+click or the middle button in a new tab | ✅ tested (screens: fails without the fix; browser, phone and wide, local + preview + live) |
 | 57 | 18/11 pm | **Light mode by default** | ✅ tested (`25dba07`): the default is light on a dark device; a stored "system" from before is moved to light, an explicit choice kept (unit; browser with a dark device) |
 | 58 | 18/11 pm | A reader's suggestion: **remove a saved entry from the saved list** without opening it (a small ✕). "אני רוצה לעשות את זה" | ✅ tested (`25dba07`): the ✕ removes it, "בטל" puts it back in its place (screens; browser) |
+| 59 | 18/11 19:30 | On "ועוד 13 ערכים בשם קדושה" (a screenshot): **say on each row which section it is from** | ✅ tested (`3d2abca`): every row names its section, the card's own too (screens: fails without it) |
+| 60 | 18/11 19:30 | A reminder: **"the search doesn't work in the notes"**: search the notes too; weight headword high, text medium, note low; **always show the matching text in the result** | Checked: the notes are searched, and weighted so already (headword 10, text 1, note 0.5, source 0.3). A word found only in notes finds its entries on both books (`site/test/notes.test.ts`). What fails is the result: it shows the entry's opening words, never the note, so nothing seems to match. ⬜ = F8 with the notes: the result's text around the words (a note's marked "בהערה"), the entry opened with them marked |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 
 ## Found along the way (not requested)

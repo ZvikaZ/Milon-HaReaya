@@ -31,6 +31,10 @@ from helpers import create_dirs
 from parse import parse
 from webber import build as build_web
 from texer import create_pdf
+import webids
+
+DEFAULT_DOCX = "מילון הראיה.docx"
+IDS_PATH = "web_ids.json"     # the entry id registry (F7): gitignored, it holds headwords and text
 
 
 def main():
@@ -49,7 +53,7 @@ def main():
         "--file",
         type=str,
         # default = 'dict_check.docx',
-        default="מילון הראיה.docx",
+        default=DEFAULT_DOCX,
         help="Path to the DOCX file (default: %(default)s)",
     )
     parser.add_argument(
@@ -69,10 +73,27 @@ def main():
         help="The front matter DOCX in input_dict/ (default: %(default)s), put before the book in the --web output; "
              "skipped when the file isn't there; 'none' = no front matter. Make it from the .doc with qa/doc2docx.py",
     )
+    parser.add_argument(
+        "--seed-ids",
+        type=str,
+        metavar="LIVE_ENTRIES_JSON",
+        help="--web: create the entry id registry web_ids.json (F7, docs/plan-stable-ids.md) from this build, "
+             "only if its ids equal those of the live site's index/entries.json given here; once only",
+    )
     args = parser.parse_args()
 
     if not (args.web or args.pdf):
         parser.error("At least one of --web or --pdf must be specified.")
+    ids = None
+    if args.web:
+        # the entry id registry: decided before the parse, so a run that would harm it stops at once
+        try:
+            ids_mode = webids.mode(os.path.exists(IDS_PATH), os.path.exists(webids.Registry(IDS_PATH).prev_path()),
+                                   bool(args.seed_ids), args.percent, args.file == DEFAULT_DOCX)
+        except webids.IdsError as e:
+            parser.error(str(e))
+        if ids_mode != "none":
+            ids = dict(mode=ids_mode, path=IDS_PATH, live=args.seed_ids)
 
     create_dirs(tex=args.pdf)
 
@@ -106,7 +127,7 @@ def main():
         elif args.front.lower() != "none":
             print(f"No front matter: input_dict/{args.front} not found")
         # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
-        build_web(front + parsed_data)
+        build_web(front + parsed_data, ids=ids)
     if args.pdf:
         create_pdf(parsed_data)
 

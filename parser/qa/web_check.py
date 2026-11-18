@@ -16,6 +16,8 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
   to an entry, and index/names.json is the text's list (check_parts).
 - search/terms/ ("did you mean", #9) is exactly the shards' Hebrew terms, by length, the most common first
   (check_terms).
+- Stable ids (F7): index/aliases.json leads only to live ids or null; a build whose toc.json says "registered" is
+  recorded in web_ids.json, every live id as live (check_ids).
 - Every data-fn has its <template> in the same chunk, every data-to is an entry id, ids are unique and equal
   index/entries.json, every chunk of toc.json exists and holds the entries the index says. No source tag
   (<span class="src">) holds only marks: the site draws a source as a tag.
@@ -526,6 +528,30 @@ def printed_fields(items, notes):
     return ["".join(head), "".join(fld["body"]), " ".join(fns), "".join(fld["src"])]
 
 
+def check_ids(web, rows, fail, registry="web_ids.json"):
+    """F7 (docs/plan-stable-ids.md): index/aliases.json leads only to live ids or null, and no live id is in it;
+    when toc.json says "registered", the registry holds every live id as live in this very build."""
+    toc = json.load(open(os.path.join(web, "toc.json"), encoding="utf-8"))
+    als = json.load(open(os.path.join(web, "index", "aliases.json"), encoding="utf-8"))
+    live = set(r[0] for r in rows)
+    dangling = sorted(k for k, v in als.items() if v is not None and v not in live)
+    if dangling:
+        fail("index/aliases.json: %d aliases lead to no live id: %r" % (len(dangling), dangling[:3]))
+    both = sorted(k for k in als if k in live)
+    if both:
+        fail("index/aliases.json: %d live ids are aliased too: %r" % (len(both), both[:3]))
+    state = toc.get("ids")
+    if state == "registered":
+        reg = json.load(open(registry, encoding="utf-8"))
+        if reg["stamp"] != toc["built"]:
+            fail("toc.json says registered, but %s was last written by another build (%s, toc %s)" % (
+                registry, reg["stamp"], toc["built"]))
+        missing = sorted(i for i in live if i not in reg["ids"] or reg["ids"][i]["last"] != reg["stamp"])
+        if missing:
+            fail("%s: %d live ids not recorded as live: %r" % (registry, len(missing), missing[:3]))
+    say("ids: toc.json says %s; %d aliases (%d to nothing)" % (state, len(als), sum(1 for v in als.values() if v is None)))
+
+
 def shard_files(web):
     """search/'s full-text shards: its files but heads, manifest and stop (and the terms/ folder)"""
     d = os.path.join(web, "search")
@@ -654,6 +680,7 @@ def main():
     if len(set(ids)) != len(ids):
         fail("entry ids are not unique: %r" % [i for i, n in collections.Counter(ids).items() if n > 1][:5])
     idset = set(ids)
+    check_ids(args.web, rows, fail)
 
     # chunks, in the book's order
     files = sorted(os.listdir(os.path.join(args.web, "chunks")))

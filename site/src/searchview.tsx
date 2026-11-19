@@ -243,12 +243,16 @@ export function SearchView({ q }: { q: string }) {
                 {i > 0 && !h.asWritten && found.hits[i - 1].asWritten && <h3 class="tier">גם בצורות אחרות</h3>}
                 {(() => {
                   const s = h.shown || (lazy.hq === found.hq ? lazy.m.get(h.id) : undefined);
+                  // the headword is marked too: an entry found by its headword alone ("גרא" → גוריא) showed
+                  // nothing marked (the user, 19/11: "the second search result isn't highlighted")
+                  const match = s ? markerFor(found.preds, (h.hw + ' ' + s.lead + ' ' + (s.pass || '')).split(/\s+/))
+                    : found.match;
                   return (
                     <a class="hit" href={resultHash(h.id, found.hq, s && s.note)} ref={s ? undefined : lazy.ref(h.id)}
                       {...open(h.id, h.hw, true, s && s.note)}>
-                      <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
-                      {s ? <ShownText s={s} preds={found.preds} />
-                        : <span class="p"><Marked text={h.snip} match={found.match} /></span>}
+                      <span class="h">{h.hw ? <Marked text={h.hw} match={match} /> : h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
+                      {s ? <ShownText s={s} match={match} />
+                        : <span class="p"><Marked text={h.snip} match={match} /></span>}
                     </a>
                   );
                 })()}
@@ -289,8 +293,8 @@ function Head({ hw, q }: { hw: string; q: string }) {
 // What a hit of the text shows (F8 + #60, docs/plan-result-text.md 5): the entry's opening words, "…", the words
 // found. Words found in a note are a block of their own under the opening, set apart as a note (the user, 19/11:
 // "make a visual note that it's a footnote, also in the search result"): its number, a smaller size, a rule.
-function ShownText({ s, preds }: { s: Shown; preds: Preds }) {
-  const match = markerFor(preds, (s.lead + ' ' + (s.pass || '')).split(/\s+/));
+// `match`: the row's marker (markerFor over the headword and these words: the strongest form per query word).
+function ShownText({ s, match }: { s: Shown; match: (w: string) => boolean }) {
   const open = s.lead ? <><Marked text={s.lead} match={match} />{s.leadCut ? ' …' : ''}</> : null;
   if (s.pass === null) return <span class="p">{open}</span>;
   // one "…" between the opening and the passage (the opening's)

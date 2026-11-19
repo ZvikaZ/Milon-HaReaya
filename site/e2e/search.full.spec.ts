@@ -315,3 +315,24 @@ test('the search\'s files load by themselves once the app is idle', async ({ pag
   await page.goto('/#/');
   await got;
 });
+
+// The user, 19/11 ("the second search result isn't highlighted"): "גרא" finds "גוריא דנורא בבית קדש הקדשים" by its
+// headword alone (גוריא is גרא with its ו and י), and the row marked nothing. Every row of the first ten marks a word
+// found, in its headword or its text.
+test('every row marks a word found, in its headword when the text has none ("גרא")', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/#/search?q=' + encodeURIComponent('גרא'));
+  const hits = page.locator('.results section.hits');
+  await expect(hits).toBeVisible({ timeout: 15_000 });
+  await expect(hits).not.toHaveClass(/stale/);
+  await expect(page.locator('.spin')).toHaveCount(0);
+  const rows = page.locator('a.hit');
+  const n = Math.min(10, await rows.count());
+  expect(n).toBeGreaterThan(1);
+  for (let i = 0; i < n; i++) {
+    await expect(rows.nth(i).locator('mark').first(), 'row ' + i + ': ' + await rows.nth(i).locator('.h').textContent()).toBeVisible();
+  }
+  const guria = rows.filter({ has: page.locator('.h', { hasText: /^גוריא דנורא/ }) }).first();
+  await expect(guria.locator('.h mark')).toHaveText('גוריא');
+  expect(errors).toEqual([]);
+});

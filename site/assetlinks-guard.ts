@@ -7,8 +7,9 @@ import path from 'node:path';
 
 export const APP_PACKAGE = 'com.haramaty.zvika.milon';
 // The SHA-256 of the certificates the app's installs carry: the release key (android/key/zvika.keystore, alias
-// Zvika: `gradlew signingReport`); Play's app-signing key joins it if Play re-signs the app (Play Console, App
-// integrity).
+// Zvika: `gradlew signingReport`). Play does not re-sign the app (Play Console, Protected with Play, Play Store
+// protection: "Releases not signed by Play", 19/11/2026), so installs from Play carry this key. If Play app signing
+// is ever turned on, its app-signing key's SHA-256 joins this list and assetlinks.json.
 export const APP_CERTS = [
   'FE:34:8F:75:DE:80:FD:34:2C:78:88:FD:84:52:04:11:06:28:27:3C:3A:B7:CD:A5:D3:F7:38:06:49:F3:F7:69',
 ];

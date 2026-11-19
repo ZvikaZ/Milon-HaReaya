@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.haramaty.zvika.milon",
+      "sha256_cert_fingerprints": [
+        "FE:34:8F:75:DE:80:FD:34:2C:78:88:FD:84:52:04:11:06:28:27:3C:3A:B7:CD:A5:D3:F7:38:06:49:F3:F7:69"
+      ]
+    }
+  }
+]

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The site's icon (site/public/icon.svg, 64 units): the cream circle and the letter מ, on the adaptive icon's 108dp
+     canvas, centred (inside the 66dp safe circle); the blue square is the background layer. The SVG's transforms
+     are the groups: matrix(1,0,0,-1,0,64) and the letter's matrix(46,0,0,-46,20.544922,44.239999). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="22" android:translateY="22">
+        <group android:scaleY="-1" android:translateY="64">
+            <path android:fillColor="@color/icon_cream"
+                android:pathData="M3 32C3 15.98374 15.98374 3 32 3 48.01626 3 61 15.98374 61 32 61 48.01626 48.01626 61 32 61 15.98374 61 3 48.01626 3 32Z" />
+        </group>
+        <group android:scaleX="46" android:scaleY="-46" android:translateX="20.544922" android:translateY="44.239999">
+            <path android:fillColor="@color/icon_blue" android:strokeColor="@color/icon_blue" android:strokeWidth="0.036"
+                android:pathData="@string/icon_mem" />
+        </group>
+    </group>
+</vector>

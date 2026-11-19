@@ -3,6 +3,7 @@ import preact from '@preact/preset-vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { idsProblem } from './ids-guard';
+import { assetLinksProblem, strayDotfiles } from './assetlinks-guard';
 
 // The book's data comes from the parser (parser/webdata, written by `src/main.py --web`). It is the full dictionary
 // text, so it never enters git: the dev server serves it at /data, and a build copies it into <outDir>/data
@@ -29,9 +30,15 @@ function bookData(): Plugin {
         throw new Error(WEBDATA + ' is missing: run `uv run src/main.py --web` in parser/, or set MILON_DATA');
       }
       // the deploy's build (site/dist from parser/webdata): only ids the registry recorded (ids-guard.ts)
-      const problem = idsProblem(WEBDATA, !process.env.MILON_DATA && outDir === path.resolve(__dirname, 'dist'));
+      const deploy = !process.env.MILON_DATA && outDir === path.resolve(__dirname, 'dist');
+      const problem = idsProblem(WEBDATA, deploy);
       if (problem) throw new Error(problem);
       fs.cpSync(WEBDATA, path.join(outDir, 'data'), { recursive: true, filter: (src) => !src.endsWith('report.txt') });
+      // the Android app's proof of ownership (assetlinks-guard.ts), and nothing else hidden: firebase.json deploys dotfiles
+      const links = assetLinksProblem(outDir);
+      if (links) throw new Error(links);
+      const stray = strayDotfiles(outDir);
+      if (stray.length) throw new Error('dotfiles in ' + outDir + ' would be deployed: ' + stray.join(', '));
     },
   };
 }

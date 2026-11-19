@@ -1,115 +1,45 @@
-# Milon Android App
+# Milon HaRe'aya: the Android app
 
-A minimal Android WebView app that displays the Milon website with a custom Hebrew toolbar.
+The Play Store app "מילון הראיה" (`com.haramaty.zvika.milon`) is a **Trusted Web Activity** of the site,
+https://milonhareaya.web.app: the phone's browser (Chrome, or another that supports it) shows the site full-screen
+inside the app, with the site's own offline copy, storage and updates. There is no app code beyond the configuration;
+everything the reader sees is the site (`../site/`). Plan and reasons: `../docs/plan-android-twa.md`.
+Until 19/11/2026 the app was a WebView of a 2022 server (`http://18.159.236.82/milon`).
 
-## Prerequisites
+## How the app proves it owns the site
 
-- Android SDK
-- Java/JDK
-- Required credentials files in `key/` directory (see Setup section)
+The browser shows the site without a URL bar only when the site's `/.well-known/assetlinks.json`
+(`../site/public/.well-known/assetlinks.json`) names this package and the SHA-256 of the certificate the installed app
+is signed with; the app names the site in `res/values/strings.xml` (`asset_statements`). The site's build refuses a
+file without the app's certificates (`../site/assetlinks-guard.ts`). A new signing key means a new fingerprint there.
 
-## Setup
+Check after a deploy:
+`https://digitalassetlinks.googleapis.com/v1/statements:list?source.web.site=https://milonhareaya.web.app&relation=delegate_permission/common.handle_all_urls`
 
-1. **Keystore Configuration**: Ensure `keystore.properties` contains:
-   ```
-   storePassword=YOUR_KEYSTORE_PASSWORD
-   keyPassword=YOUR_KEY_PASSWORD
-   keyAlias=YOUR_KEY_ALIAS
-   storeFile=key/keystore
-   ```
+## Setup (secrets, not in git)
 
-2. **Google Play Upload Configuration**: 
-   - Download JSON service account credentials from Google Cloud Console
-   - Save as `key/service-account.json`
+- `keystore.properties`: `storeFile` (relative to `android/`, `key/zvika.keystore`), `storePassword`, `keyAlias`
+  (`Zvika`), `keyPassword`. Signing other APKs with it: `APK_SIGNING.md`.
+- `key/service-account.json`: the Google Play publishing API's service account.
 
-## Essential Commands
-
-### Development
+## Commands (from `android/`; on Windows `gradlew.bat`)
 
 ```bash
-# Clean project
-./gradlew clean
-
-# Build debug APK for testing
-./gradlew assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
-
-# Install debug APK to connected device
-./gradlew installDebug
+./gradlew assembleRelease lint     # the signed APK: app/build/outputs/apk/release/app-release.apk
+./gradlew signingReport            # the certificates' SHA-256 (the release one goes into assetlinks.json)
+./gradlew publishReleaseApk        # upload to Play's internal testing track (play { track } in app/build.gradle)
+./gradlew promoteReleaseArtifact --from-track internal --promote-track production   # after testing
+./gradlew bootstrapListing         # download the store listing into app/src/main/play/
+./gradlew publishReleaseListing    # upload the listing (text, screenshots, graphics)
 ```
 
-### Release
+Bump `versionCode` (and `versionName`) in `app/build.gradle` before every upload: Play refuses a reused one.
 
-```bash
-# Build signed release APK for Google Play
-./gradlew assembleRelease
-# Output: app/build/outputs/apk/release/app-release.apk
+## Files
 
-# Build and upload to Google Play  
-./gradlew publishReleaseApk
-```
-
-### Other Useful Commands
-
-```bash
-# Check for lint issues
-./gradlew lint
-
-# Run tests
-./gradlew test
-
-# List all available tasks
-./gradlew tasks
-
-# Build both debug and release
-./gradlew build
-```
-
-## File Structure
-
-```
-android/
-├── app/
-│   ├── build.gradle          # App configuration and dependencies
-│   ├── src/main/
-│   │   ├── AndroidManifest.xml
-│   │   ├── java/.../MainActivity.java
-│   │   └── res/              # Resources (layouts, icons, etc.)
-├── key/                      # ⚠️ NOT in git - contains sensitive files
-│   ├── keystore             # Signing keystore
-│   └── service-account.json # Google Play API credentials
-├── keystore.properties      # ⚠️ NOT in git - signing configuration
-└── README.md               # This file
-```
-
-## Important Notes
-
-- **Keystore Security**: All signing keys and passwords are excluded from git
-- **Upload Status**: Google Play upload uses official Gradle plugin with APK format
-- **WebView Configuration**: App loads `http://18.159.236.82/milon` with JavaScript enabled
-- **Minimum SDK**: Android API 26 (Android 8.0+)
-- **Target SDK**: Android API 34 (Android 14)
-
-## Troubleshooting
-
-### Build Issues
-- Ensure Android SDK path is correctly set in `local.properties`
-- Check that keystore file exists and passwords are correct
-
-### Upload Issues
-- Ensure `key/service-account.json` is valid and accessible
-- Verify the service account has Google Play publishing permissions
-- Check that the APK file was built successfully before upload
-
-### WebView Issues
-- Verify internet connectivity
-- Check if the target URL is accessible
-- Review WebView settings in MainActivity.java
-
-## App Features
-
-- Custom Hebrew toolbar: "מילון הראיה"
-- WebView with JavaScript and DOM storage enabled
-- Search functionality works within the web interface
-- Prevents external browser opening (stays within app)
-- Minimal permissions (only INTERNET required)
+- `app/src/main/AndroidManifest.xml`: the whole app: `MainActivity` (a one-line subclass of android-browser-helper's
+  `LauncherActivity`, keeping the old launcher's name for home-screen icons) with the site's URL, bar colours (the
+  site's paper, light and dark), the splash, the WebView fallback for phones without a TWA browser, and the verified
+  link filter (a shared site link opens in the app).
+- `res/drawable/`, `res/mipmap-anydpi/`: the icon, as vectors drawn from `../site/public/icon.svg`.
+- `res/values/themes.xml`: the see-through launcher theme (nothing flashes before the browser opens).

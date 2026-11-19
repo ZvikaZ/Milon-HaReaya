@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">מילון הראיה</string>
+    <!-- the app opens this site; the site proves it owns the app in /.well-known/assetlinks.json -->
+    <string name="launch_url" translatable="false">https://milonhareaya.web.app/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://milonhareaya.web.app\"}}]</string>
+    <string name="provider_authority" translatable="false">com.haramaty.zvika.milon.fileprovider</string>
 </resources>

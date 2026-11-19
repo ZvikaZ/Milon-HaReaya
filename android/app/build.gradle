@@ -10,17 +10,18 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// A Trusted Web Activity of https://milonhareaya.web.app (docs/plan-android-twa.md). Play requires every update to
+// target API 36 since 31/8/2026.
 android {
-    compileSdk 35
+    compileSdk 36
+    namespace 'com.haramaty.zvika.milon'
 
     defaultConfig {
         applicationId "com.haramaty.zvika.milon"
         minSdk 26
-        targetSdk 34
-        versionCode 401
-        versionName "2.1"
-
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        targetSdk 36
+        versionCode 500
+        versionName "3.0"
     }
 
     signingConfigs {
@@ -43,22 +44,16 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
-    compileSdkVersion 35
-    namespace 'com.haramaty.zvika.milon'
 }
 
 dependencies {
-
-    implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation 'com.google.android.material:material:1.12.0'
-    testImplementation 'junit:junit:4.13.2'
-    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
-    androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
 }
 
-// Google Play Publisher configuration
+// Google Play Publisher: the internal testing track first; production by promoting the tested release
+// (promoteReleaseArtifact --from-track internal --promote-track production), after the user's OK
 play {
     serviceAccountCredentials = file("../key/service-account.json")
-    track = "production"
+    track = "internal"
     defaultToAppBundles = false  // Use APK instead of AAB
 }

@@ -77,7 +77,7 @@ service that no longer exists; "done" = the new site or the print pipeline does 
 | 32 | references numbering | done (noterefs.py) |
 | 33 | search "Natziv" not working | open: check on site/ |
 | 34 | Yud and Lamed in Psukim | parser session to judge |
-| 35 | splitted bubject, like "… … … … … (…° … … … …° … …) … … … … … …, … … … … … | parser session to judge |
+| 35 | splitted bubject, like "אמר לו הקדוש ברוך הוא (לגבריאל° …" (the TODO quotes the whole headword, 24 words of the book: shortened here for the book-text guard; in full in `git show d6e57a2^:parser/src/OLD-main.py`, a file the guard allows) | parser session to judge |
 | 37 | circles shouldn't be part of subjects (and what about parentheses?) | parser session to judge |
 | 38 | "Mehkarim" - make links, check styles! | open with #25 |
 | 39 | Change "opening_abbrev.html" styling | obsolete (front matter on site/) |

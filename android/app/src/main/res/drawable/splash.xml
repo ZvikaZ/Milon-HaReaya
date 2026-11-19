@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the splash while the site loads: the whole icon (site/public/icon.svg) on the site's paper -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="144dp" android:height="144dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="@color/icon_blue" android:pathData="M0 0H64V64H0Z" />
+    <group android:scaleY="-1" android:translateY="64">
+        <path android:fillColor="@color/icon_cream"
+            android:pathData="M3 32C3 15.98374 15.98374 3 32 3 48.01626 3 61 15.98374 61 32 61 48.01626 48.01626 61 32 61 15.98374 61 3 48.01626 3 32Z" />
+    </group>
+    <group android:scaleX="46" android:scaleY="-46" android:translateX="20.544922" android:translateY="44.239999">
+        <path android:fillColor="@color/icon_blue" android:strokeColor="@color/icon_blue" android:strokeWidth="0.036"
+            android:pathData="@string/icon_mem" />
+    </group>
+</vector>

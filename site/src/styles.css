@@ -269,6 +269,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .continue .c-label { display: block; font: 600 13px var(--ui); color: var(--tq); }
 .continue .c-hw { display: block; font: 700 23px/1.3 var(--text); color: var(--cobalt); }
 .continue .c-sec { display: block; font: 13px var(--ui); color: var(--muted); }
+/* the iPhone/iPad "add to home screen" hint (install.ts): a note, not a second "continue" card */
+.ioshint {
+  display: flex; align-items: flex-start; gap: 4px; margin-top: 14px; padding: 10px 14px 10px 4px;
+  background: var(--card); border: 1px solid var(--mist); border-right: 4px solid var(--tq); border-radius: 12px;
+}
+.ioshint p { margin: 0; flex: 1; min-width: 0; font: 14px/1.5 var(--ui); color: var(--ink); }
+.ioshint b { display: block; font-weight: 600; color: var(--tq); }
+.ioshint p .i { display: inline-block; vertical-align: -2px; color: var(--cobalt); }
+.ioshint .close { flex: none; width: 44px; height: 44px; margin: -6px 0; border: 0; background: none; color: var(--muted); }
 .list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--mist); border-radius: 12px; overflow: hidden; }
 .list li { border-bottom: 1px solid var(--mist); }
 .list li:last-child { border-bottom: 0; }

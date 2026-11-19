@@ -5,6 +5,7 @@ import { byNum, loadToc, sections, startChunk } from './data';
 import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
 import { Icon } from './icons';
+import { closeIosHint, showIosHint } from './install';
 
 // a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
 // still opens, and its card offers a search for the headword
@@ -44,6 +45,7 @@ export function Home() {
           : <><span class="c-label">התחל לקרוא</span><span class="c-hw">{start ? sections[start.sec].title : 'מראשית המילון'}</span>
             {start && start.letter ? <span class="c-sec">מהאות {start.letter}</span> : null}</>}
       </a>
+      <IosHint />
       {!p && (
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList />}</section>
       )}
@@ -68,6 +70,25 @@ export function Home() {
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList cur={byNum.get(p.n)} />}</section>
       )}
     </div>
+  );
+}
+
+// On an iPhone or iPad, until closed: how to put the dictionary on the home screen (docs/plan-iphone-install.md).
+// Any iOS browser can do it from its share button (at the bottom or the top of the screen: the icon shows which
+// button; the words "bottom or top" made it 4 lines on a phone).
+function IosHint() {
+  const [on, setOn] = useState(showIosHint);
+  if (!on) return null;
+  return (
+    <aside class="ioshint">
+      <p>
+        <b>מילון הראיה כאפליקציה</b>
+        לחצו על כפתור השיתוף <Icon n="share" size={16} /> ובחרו בהוספה למסך הבית.
+      </p>
+      <button type="button" class="close" aria-label="סגירה" onClick={() => { closeIosHint(); setOn(false); }}>
+        <Icon n="x" size={18} />
+      </button>
+    </aside>
   );
 }
 

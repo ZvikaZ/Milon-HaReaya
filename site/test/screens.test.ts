@@ -1313,6 +1313,37 @@ describe('home, saved, history', () => {
     expect(location.hash).toBe('#/c/' + starts[1][1]);
   });
 
+  // docs/plan-iphone-install.md: an iPhone is told how to add the app to its home screen; ✕ closes it for good
+  it('home on an iPhone: the "add to home screen" hint, until closed', async () => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+    try {
+      const m = await app('#/');
+      await until(() => $('.ioshint'), 'the hint');
+      expect(text('.ioshint')).toContain('כפתור השיתוף');
+      expect(text('.ioshint')).toContain('למסך הבית');
+      // under the continue card, before the contents
+      expect($('.continue')!.nextElementSibling!.classList.contains('ioshint')).toBe(true);
+      click($('.ioshint .close') as HTMLElement);
+      await until(() => !$('.ioshint'), 'the hint closed');
+      // gone after the app starts again too
+      m.P.render(null, m.root);
+      m.P.render(m.P.h((await import('../src/app')).App, null), m.root);
+      await tick(30);
+      expect($('.continue')).not.toBeNull();
+      expect($('.ioshint')).toBeNull();
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).userAgent;
+      localStorage.removeItem('milon.iosHint');
+    }
+  });
+
+  it('home elsewhere (not iOS): no hint', async () => {
+    await app('#/');
+    await until(() => $('.continue'), 'the start page');
+    expect($('.ioshint')).toBeNull();
+  });
+
   it('home: a section without letters opens at once', async () => {
     const m = await app('#/');
     await until(() => tocRows().length, 'the contents');

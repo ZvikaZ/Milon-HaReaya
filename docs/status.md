@@ -252,7 +252,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
   - the new icon (mipmaps, the Play icon);
   - the Play listing: screenshots, description, feature graphic (#13);
   - release.
-- [ ] **iPhone:** "add to home screen" (the PWA), with a short how-to on the site.
+- [x] **iPhone:** "add to home screen" (the PWA), with a short how-to on the site: a card on the start page on iOS, until ✕ (19/11, `docs/plan-iphone-install.md`; tests `install.test.ts`, screens, `e2e/install.full.spec.ts`).
 - [ ] **Retire the old stack:** the 2022 EC2 app (redirect, then shut it down) and the dead site.
 - [ ] **Announcements** (#6).
 - [ ] **🆕 Docs:** `CLAUDE.md` still describes the dead web stack (React `frontend/`, `db_updater.py`). Document `site/`: commands, tests, deploy.

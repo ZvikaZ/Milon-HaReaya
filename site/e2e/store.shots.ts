@@ -36,7 +36,8 @@ test('store pictures', async ({ page, browser }) => {
   await settle(page);
   await shot('4-search');
 
-  // the feature graphic, 1024×500: the icon and the name, in the site's own font and colours
+  // the feature graphic, 1024×500: the icon and the name, in the site's own font and colours. The icon is the
+  // full-size one (icon-512.png); icon.svg is the 64-px favicon, whose מ looks wrong when enlarged.
   const fg = await browser.newPage({ viewport: { width: 1024, height: 500 }, deviceScaleFactor: 1 });
   await fg.goto('/#/');
   await settle(fg, 800);
@@ -48,7 +49,7 @@ test('store pictures', async ({ page, browser }) => {
           <div style="font-size:112px;font-weight:700;line-height:1.05">מילון הראיה</div>
           <div style="font-size:40px;margin-top:18px;opacity:.92">מושגים בתורת הרב קוק, לקריאה ולעיון</div>
         </div>
-        <img src="/icon.svg" style="width:220px;height:220px;border-radius:44px;box-shadow:0 0 0 6px #FCF5E3">
+        <img src="/icon-512.png" style="width:300px;height:300px">
       </div>`;
   });
   await fg.waitForTimeout(800);

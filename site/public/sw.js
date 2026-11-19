@@ -45,14 +45,18 @@ async function cacheFirst(req, cacheName) {
   return res;
 }
 
+// A file of build v drops the files of builds older than v, never of newer ones: a page left open for days (the
+// Android app, an iPhone home-screen app) still fetches with its old stamp, and must not delete the new build the
+// whole book was saved in (docs/plan-offline-book.md 5a.3). Stamps are ISO times ("2026-11-19T08:17:04"), so
+// string order is time order (a "+1"-suffixed stamp sorts after the same time without it).
 let stamp = '';
 async function dropOldBuild(v) {
-  if (v === stamp) return;
+  if (v <= stamp) return;
   stamp = v;
   const cache = await caches.open(DATA);
   for (const req of await cache.keys()) {
     const old = new URL(req.url).searchParams.get('v');
-    if (old && old !== v) cache.delete(req);
+    if (old && old < v) cache.delete(req);
   }
 }
 

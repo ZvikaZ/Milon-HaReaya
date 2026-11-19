@@ -22,11 +22,15 @@ export const byNum = new Map<number, ChunkInfo>();
 export let totalEntries = 1;
 export let built = '';   // the build's stamp (toc.json): every other data file is fetched with ?v=<built>
 
+// A data file's URL in this build: the one URL the app fetches it by, and the key it is saved under when the whole
+// book is saved (offline.ts), so the service worker finds it (the stamp holds ':', encoded once, here)
+export const dataUrl = (path: string) => DATA + path + '?v=' + encodeURIComponent(built);
+
 // Fetch a data file of this build of the book. The stamp makes its URL unique to the build, so the service worker
 // (public/sw.js) and the browser can keep it, and an old chunk never meets a new index.
 export async function dataFetch(path: string): Promise<Response> {
   await loadToc();
-  const r = await fetch(DATA + path + '?v=' + encodeURIComponent(built));
+  const r = await fetch(dataUrl(path));
   if (!r.ok) throw new Error(path + ': ' + r.status);
   return r;
 }

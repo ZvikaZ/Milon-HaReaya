@@ -97,6 +97,24 @@ No browser dialogs (`confirm`); "הסרה" undoes nothing irreversible (the book
   than a stamp it sees, never newer ones (5a.3; string order works, a `+1` stamp sorts after the same time
   without it: say so in its comment and test it).
 
+## 7. Built (19/11), and where it departs from the plan
+
+- **The lists are written by the site's build, not by webber.py**: `site/offline-list.ts` from `vite.config.ts`
+  (`data/offline.json`, `assets-list.json`, and the size as `<meta name="book-bytes">` so the row shows it before
+  a press). The same result, it covers the tests' spec book too, and the parser (shared with another session) is
+  untouched; `qa/web_check.py` therefore has nothing new to check (`test/offline-list.test.ts` checks the lists).
+- `site/src/offline.ts` (saveBook, removeBook, bookState, refreshBook with a guard against a late look overwriting
+  a save, startOffline), `site/src/offlinerow.tsx` (start page under the continue card, and the settings sheet),
+  `sw.js` dropOldBuild only older stamps.
+- **Removal and the browser's HTTP cache**: saving fetches every file once, and the browser keeps its own HTTP copy,
+  which no page can clear; after "הסרה" a part may still open offline from it. The browser test checks the saved
+  storage itself instead of an offline read.
+- **WebKit (the iPhone project)**: Playwright's WebKit cuts the network before the worker under its offline
+  emulation (a reload fails, and a fetch of a file saved under that very URL fails, with a worker in control). So
+  in WebKit the test checks the iPhone line, the save and the storage; reading offline is tested in Chrome.
+- Tests: `sw.test.ts` (older stamp drops nothing; a page-saved file is answered), `offline.test.ts` (12),
+  `offline-list.test.ts`, screens (the row's states), `e2e/offline.full.spec.ts` (Chrome and WebKit).
+
 Approved in round 2 (19/11), with notes for the build: fetch `assets-list.json` with `cache: 'no-cache'`, the
 build writes the running `index-*.js` name into it, and when the running script is not in the list the app's
 files are not saved this time (never a mix of two builds).

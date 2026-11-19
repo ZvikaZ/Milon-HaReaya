@@ -8,6 +8,7 @@ import './styles.css';
 import './state';
 import { App } from './app';
 import { prepareSearch } from './searchview';
+import { startOffline } from './offline';
 
 render(<App />, document.getElementById('app')!);
 
@@ -15,6 +16,9 @@ render(<App />, document.getElementById('app')!);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* no offline */ }); });
 }
+
+// the whole book saved for an older version: save this version in the background (offline.ts, F9)
+window.setTimeout(() => { startOffline().catch(() => undefined); }, 4000);
 
 // the search's files once the first screen has settled and the browser is idle, so the first search finds them
 // here (searchview.tsx, prepareSearch)

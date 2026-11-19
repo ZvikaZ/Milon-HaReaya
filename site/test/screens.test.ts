@@ -1338,6 +1338,42 @@ describe('home, saved, history', () => {
     }
   });
 
+  // F9, docs/plan-offline-book.md 4: the row's states on the start page
+  it('home: "קריאה בלי רשת", its states and buttons', async () => {
+    vi.stubGlobal('caches', { open: async () => ({ keys: async () => [], put: async () => undefined, delete: async () => true }) });
+    try {
+      await app('#/');
+      await until(() => $('.offline'), 'the offline row');
+      expect(text('.offline h2')).toBe('קריאה בלי רשת');
+      expect(text('.offline .btn')).toBe('שמירה');
+      // under the continue card (and the iPhone hint, when there is one), before the contents
+      expect($('.continue')!.nextElementSibling!.classList.contains('offline')).toBe(true);
+      const O = await import('../src/offline');
+      await tick(50);   // the row's own first look at the device (refreshBook) is done
+      O.book.set({ k: 'saving', p: 0.45 });
+      await until(() => $('.offline .bar'), 'the progress bar');
+      expect(text('.offline p')).toBe('שומר… 45%');
+      expect(text('.offline .btn')).toBe('עצירה');
+      O.book.set({ k: 'saving', p: 0.3, update: true });
+      await until(() => text('.offline p').includes('מעדכן'), 'the update line');
+      O.book.set({ k: 'partial', p: 0.45, err: 'net' });
+      await until(() => text('.offline .btn') === 'המשך', 'continue');
+      expect(text('.offline p')).toBe('נשמר חלק מהספר (45%). ההורדה נעצרה.');
+      O.book.set({ k: 'partial', p: 0.5, err: 'quota' });
+      await until(() => text('.offline p').includes('אין מספיק מקום'), 'no room');
+      O.book.set({ k: 'saved' });
+      await until(() => $('.offline .link'), 'remove');
+      expect(text('.offline .link')).toBe('הסרה');
+      O.book.set({ k: 'iosTab' });
+      await until(() => text('.offline p').includes('למסך הבית'), 'the iPhone line');
+      expect($('.offline button')).toBeNull();
+      O.book.set({ k: 'unsupported' });
+      await until(() => !$('.offline'), 'no row');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('home elsewhere (not iOS): no hint', async () => {
     await app('#/');
     await until(() => $('.continue'), 'the start page');

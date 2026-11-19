@@ -278,6 +278,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .ioshint b { display: block; font-weight: 600; color: var(--tq); }
 .ioshint p .i { display: inline-block; vertical-align: -2px; color: var(--cobalt); }
 .ioshint .close { flex: none; width: 44px; height: 44px; margin: -6px 0; border: 0; background: none; color: var(--muted); }
+/* "reading without a connection" (offlinerow.tsx, F9): start page and settings */
+.offline .o-card {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px;
+  background: var(--card); border: 1px solid var(--mist); border-radius: 12px;
+}
+.offline p { flex: 1 1 220px; margin: 0; font: 14px/1.5 var(--ui); color: var(--ink); }
+.offline .btn {
+  flex: none; min-height: 40px; padding: 6px 18px; border-radius: 20px; border: 1px solid var(--cobalt);
+  background: var(--cobalt); color: var(--on-cobalt); font: 600 14px var(--ui);
+}
+.offline .btn.quiet { background: var(--card); color: var(--cobalt); }
+.offline .link { margin: 0; min-height: 40px; }
+.offline .bar { flex: 1 1 100%; order: 3; height: 6px; border-radius: 3px; background: var(--mist); overflow: hidden; }
+.offline .bar span { display: block; height: 100%; background: var(--tq); transition: width .2s; }
+.settings .offline { margin-top: 18px; }
 .list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--mist); border-radius: 12px; overflow: hidden; }
 .list li { border-bottom: 1px solid var(--mist); }
 .list li:last-child { border-bottom: 0; }

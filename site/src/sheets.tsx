@@ -10,6 +10,7 @@ import {
   sheet, SIZES, SPACINGS, switchTab, tabs, toggleSaved, type SheetState,
 } from './state';
 import { Icon } from './icons';
+import { OfflineRow } from './offlinerow';
 import { cardEnter, cardLeave, hoverReset } from './peek';
 import { snippetsOf } from './search';
 
@@ -459,6 +460,7 @@ function SettingsPanel() {
           <button class={st.sources ? 'on' : ''} onClick={() => set({ sources: true })}>הצג</button>
           <button class={!st.sources ? 'on' : ''} onClick={() => set({ sources: false })}>הסתר</button>
         </div></div>
+      <OfflineRow />
     </div>
   );
 }

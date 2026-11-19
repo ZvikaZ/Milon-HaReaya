@@ -6,6 +6,7 @@ import { place, saved, searches, switchTab, tabs, visits, type Saved } from './s
 import { TocList } from './sheets';
 import { Icon } from './icons';
 import { closeIosHint, showIosHint } from './install';
+import { OfflineRow } from './offlinerow';
 
 // a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
 // still opens, and its card offers a search for the headword
@@ -46,6 +47,7 @@ export function Home() {
             {start && start.letter ? <span class="c-sec">מהאות {start.letter}</span> : null}</>}
       </a>
       <IosHint />
+      <OfflineRow />
       {!p && (
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList />}</section>
       )}

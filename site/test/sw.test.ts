@@ -182,6 +182,30 @@ describe('the service worker', () => {
     expect(cache('data-v1').paths()).toEqual(['/data/index/entries.json?v=B']);
   });
 
+  // docs/plan-offline-book.md 5a.3: a page open since before the new build fetches with its old stamp
+  it("a file of an older build drops nothing: the newer build's files stay", async () => {
+    const w = boot();
+    await get(w, '/data/chunks/001.html?v=B');
+    await get(w, '/data/index/entries.json?v=B');
+    await get(w, '/data/chunks/001.html?v=A');
+    expect(cache('data-v1').paths()).toEqual(['/data/chunks/001.html?v=A', '/data/chunks/001.html?v=B', '/data/index/entries.json?v=B']);
+  });
+
+  it('after a restart, a file of an older build still drops nothing', async () => {
+    let w = boot();
+    await get(w, '/data/chunks/001.html?v=B');
+    w = boot();
+    await get(w, '/data/index/entries.json?v=A');
+    expect(cache('data-v1').paths()).toEqual(['/data/chunks/001.html?v=B', '/data/index/entries.json?v=A']);
+  });
+
+  it('a page saved by the page itself (the whole book) is answered from the cache', async () => {
+    await cache('data-v1').put('/data/chunks/002.html?v=A', new Response('saved chunk 2'));
+    online = false;
+    const w = boot();
+    expect(await text(await get(w, '/data/chunks/002.html?v=A'))).toBe('saved chunk 2');
+  });
+
   it("a page from the network drops the old builds' assets, keeping what the page and its scripts name", async () => {
     const shell = cache('shell-v1');
     for (const a of ['index-OLD.js', 'index-OLD.css', 'chunk-OLD.js', 'index-NEW.js', 'chunk-NEW.js']) {

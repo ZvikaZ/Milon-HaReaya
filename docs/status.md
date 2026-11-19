@@ -258,7 +258,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [ ] **🆕 Docs:** `CLAUDE.md` still describes the dead web stack (React `frontend/`, `db_updater.py`). Document `site/`: commands, tests, deploy.
 
 ### After deployment
-- [ ] iPhone browser tests (Playwright's WebKit, about 150 MB).
+- [x] iPhone browser tests (Playwright's WebKit, ~60 MB): the `iphone-full` project runs every full-book test; all pass (19/11).
 - [ ] #10 related entries (level 2).
 - [ ] #11 the "ask" tab (level 3), if wanted.
 - [ ] #55 a Windows build: the PWA in the Microsoft Store (PWABuilder, MSIX).

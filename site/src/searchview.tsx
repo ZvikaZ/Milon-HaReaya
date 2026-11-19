@@ -43,6 +43,23 @@ export function setQuery(v: string) {
   } else go(h);
 }
 
+// The exact switch, inside the search box (both boxes): it puts the query in quotes, or takes them away, so the
+// query (and the address) stays the one state. Until 19/11/2026 it sat above the results, and on a wide screen,
+// whose box is in the header, far from the box (the user: "why isn't it near the search bar?").
+export function ExactSwitch({ q, input }: { q: string; input: { current: HTMLInputElement | null } }) {
+  const t = q.trim();
+  const words = unquote(t).trim();
+  if (!t || !words) return null;
+  const ex = isExact(t);
+  return (
+    <button type="button" class={'exact' + (ex ? ' on' : '')} aria-pressed={ex} title="המילים כפי שנכתבו בלבד"
+      onClick={() => {
+        setQuery(ex ? words : '"' + words + '"');
+        if (input.current && (wide() || document.activeElement === input.current)) input.current.focus();
+      }}>מדויק</button>
+  );
+}
+
 // The first result, for Enter in either box. `text`: a hit of the text, opened with its words marked (F8); `num`:
 // its words are in that note, whose card opens.
 export type First = { id: string; text: boolean; num?: string };
@@ -180,15 +197,11 @@ export function SearchView({ q }: { q: string }) {
           onFocus={() => { document.documentElement.dataset.typing = '1'; }}
           onBlur={() => { delete document.documentElement.dataset.typing; }} />
         {(busy || (t && !ready && !failed)) && <span class="spin" aria-hidden="true" />}
+        <ExactSwitch q={q} input={input} />
         {q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={18} /></button>}
       </form>
       <div class="results" aria-busy={!ready}>
-        {t && words && (
-          <div class="smode">
-            <button type="button" class={'exact' + (ex ? ' on' : '')} aria-pressed={ex} onClick={flip}>מדויק</button>
-            {ex && <span>המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם</span>}
-          </div>
-        )}
+        {t && words && ex && <p class="smode">חיפוש מדויק: המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם</p>}
         {t && found && fresh && !busy && found.dym.length > 0 && (
           <p class="dym">האם התכוונת: {found.dym.map((s, i) => (
             <Fragment key={s}>{i > 0 ? ', ' : ''}<button type="button" class="link" onClick={() => {
@@ -260,6 +273,7 @@ export function HeaderSearch({ q, on }: { q: string; on: boolean }) {
       <input ref={input} type="search" value={on ? q : ''} placeholder="חיפוש ערך או מילה" aria-label="חיפוש"
         autoComplete="off" autoCorrect="off" spellcheck={false} onFocus={() => { prepareSearch().catch(() => undefined); }}
         onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => searchKey(e, q)} />
+      {on && <ExactSwitch q={q} input={input} />}
       {on && q && <button type="button" class="clear" aria-label="נקה" onClick={() => { setQuery(''); input.current && input.current.focus(); }}><Icon n="x" size={16} /></button>}
     </form>
   );

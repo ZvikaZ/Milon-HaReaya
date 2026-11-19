@@ -108,7 +108,10 @@ test('exact search: "לשם רמח"ל" typed in quotes, then the switch', async 
   const positions = page.waitForRequest(/\/data\/pos\/[0-9a-f]+\.json/, { timeout: 10_000 });
   await page.keyboard.type('"לשם רמח"ל"', { delay: 40 });
   await positions;
-  const sw = page.locator('.smode .exact');
+  // the switch is in the box typed in: the header's on wide screens (the user, 19/11: "why isn't it near the
+  // search bar?"), and in view beside the text typed
+  const sw = (wide ? page.locator('.searchpill') : page.locator('form.sbox')).locator('.exact');
+  await expect(sw).toBeVisible();
   await expect(sw).toHaveAttribute('aria-pressed', 'true');
   const hits = page.locator('.results section.hits');
   await expect(hits).not.toHaveClass(/stale/);

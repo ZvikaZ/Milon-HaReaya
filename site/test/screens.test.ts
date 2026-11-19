@@ -262,14 +262,15 @@ describe('search as you type', () => {
     await searchReady(m);
     type(pageBox(), 'אור');
     await until(() => $$('a.hit').length > 0, 'the text results');
-    const sw = () => $('.smode .exact') as HTMLButtonElement;
+    // inside the search box, not above the results (the user, 19/11)
+    const sw = () => $('form.sbox .exact') as HTMLButtonElement;
     expect(sw().getAttribute('aria-pressed')).toBe('false');
     expect($$('ul.sugg li .t').length).toBeGreaterThan(1);
     click(sw());
     expect(location.hash).toBe('#/search?q=' + encodeURIComponent('"אור"'));
     await until(() => ctl.calls.includes('"אור"') && $$('ul.sugg li .t').length === 1, 'the exact results');
     expect(sw().getAttribute('aria-pressed')).toBe('true');
-    expect(text('.smode span')).toBe('המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם');
+    expect(text('.smode')).toBe('חיפוש מדויק: המילים כפי שנכתבו, כולן; הקרובות זו לזו קודם');
     expect(text('ul.sugg li .t')).toBe('אור');
     const loose = new Set(ctl.results.get('אור')!.hits.map((h) => h.id));
     await until(() => $$('a.hit').length > 0 && !$('.hits.stale'), 'the exact text results');
@@ -277,7 +278,7 @@ describe('search as you type', () => {
     click(sw());
     expect(location.hash).toBe('#/search?q=' + encodeURIComponent('אור'));
     await until(() => sw().getAttribute('aria-pressed') === 'false', 'the switch off');
-    expect($('.smode span')).toBeNull();
+    expect($('.smode')).toBeNull();
   });
 
   it('two words typed without quotes: a line where the hits holding both as written end', async () => {

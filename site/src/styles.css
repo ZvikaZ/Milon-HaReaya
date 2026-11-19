@@ -309,9 +309,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .search .sbox { position: sticky; top: calc(var(--top) + env(safe-area-inset-top) + 8px); z-index: 5; margin: 2px 0 6px; box-shadow: 0 0 0 8px var(--paper); }
 .search .results { font-family: var(--ui); }
 .search .results h2 { margin-top: 14px; }
-.smode { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; font: 13px var(--ui); color: var(--muted); }
-.smode .exact { padding: 4px 12px; border-radius: 16px; border: 1px solid var(--mist); background: var(--card); color: var(--cobalt); font: 14px var(--ui); }
-.smode .exact.on { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); }
+.smode { margin: 4px 2px 2px; font: 13px var(--ui); color: var(--muted); }
+/* the exact switch, inside either search box, beside the ✕ */
+.exact { flex: none; padding: 3px 10px; border-radius: 14px; border: 1px solid var(--mist); background: var(--card); color: var(--cobalt); font: 13.5px var(--ui); white-space: nowrap; }
+.exact.on { background: var(--cobalt); border-color: var(--cobalt); color: var(--on-cobalt); }
 .hits .tier { margin: 16px 2px 8px; font: 13px var(--ui); color: var(--muted); }
 /* #9: headwords one typo away, and "did you mean" when the text finds nothing */
 .results section > .tier { margin: -2px 2px 8px; font: 13px var(--ui); color: var(--muted); }

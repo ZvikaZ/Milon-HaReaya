@@ -37,7 +37,7 @@ uv run src/main.py --pdf --file dict_check.docx  # parse an alternative DOCX fro
 - `--web` writes the site's data (`webber.py`); check it with `uv run python qa/web_check.py`. It needs the stable-ids registry `parser/web_ids.json` (gitignored; keep it).
 
 Key data files in `parser/`:
-- `styles.csv` — the DOCX-attributes → semantic-type mapping table (the heart of parsing). Unrecognized attribute combinations are written to `unknown_styles.csv` for triage.
+- `formats.csv` — Word's effective formatting (font, size, bold, centered) → semantic type (the heart of parsing; `src/format_classifier.py`). A format with no row is reported at the end of the parse.
 - `sections_info.csv` — per-section config: short name for headers/thumbs, moto/intro flags, end-of-intro marker.
 - `tex.golden.short/` and `output.golden.check/` — golden reference outputs. Verify parser/TeX changes by diffing `debug.json` / `debug_fix.txt` / the PDF against these (there is no automated test suite).
 - Directories like `tex.20/`, `tex.30/`, `output.30/`, `*.bak` are saved runs at various `--percent` values; `OLD/` and `TEMP/` are legacy — ignore them.

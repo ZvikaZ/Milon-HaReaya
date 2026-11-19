@@ -14,6 +14,16 @@ const belowBars = (page: Page, sel: string) => page.evaluate((s) => {
   const pad = parseFloat(getComputedStyle(document.querySelector('.main')!).paddingTop);
   return el.getBoundingClientRect().top - pad;
 }, sel);
+// scroll the text by dy, as a person does: the mouse wheel in Chrome; mobile WebKit (the iPhone project) has no
+// wheel, so there the scrolling element under the screen's middle is scrolled (its scroll events are the same)
+async function scrollBy(page: Page, dy: number) {
+  if (page.context().browser()!.browserType().name() === 'chromium') return page.mouse.wheel(0, dy);
+  await page.evaluate((d) => {
+    let el = document.elementFromPoint(innerWidth / 2, innerHeight / 2) as HTMLElement | null;
+    while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    (el || document.scrollingElement!).scrollBy(0, d);
+  }, dy);
+}
 
 test('a first visit opens at the dictionary\'s title, also when the text above changes height', async ({ page }) => {
   const secs = await toc(page);
@@ -34,7 +44,7 @@ test('a new text size keeps the entry at the top', async ({ page }) => {
   // the text in place, however long it takes to come (until 18/11 fixed waits, which a slow link missed: the next
   // chunk arrived after the measure and moved the entry)
   await page.waitForLoadState('networkidle');
-  await page.mouse.wheel(0, 3000);
+  await scrollBy(page, 3000);
   await page.waitForTimeout(600);
   await page.waitForLoadState('networkidle');
   const before = await page.evaluate(() => {
@@ -68,7 +78,7 @@ test('a section chosen again goes back to its start', async ({ page }, info) => 
   await page.goto('/#/c/' + first);
   await expect(page.locator(chunk)).toBeVisible({ timeout: 15_000 });
   await page.waitForLoadState('networkidle');
-  await page.mouse.wheel(0, 2500);
+  await scrollBy(page, 2500);
   await page.waitForTimeout(600);
   await page.waitForLoadState('networkidle');
   expect(await belowBars(page, chunk)).toBeLessThan(-1000);
@@ -211,7 +221,7 @@ test('the appendices: the contents in the text and beside it lead to their parts
     const n = chunkN(s.chunks.find((c) => c.letter === 'א')!);
     await page.goto('/#/c/' + n);
     await expect(page.locator(`.chunk[data-n="${n}"] h3.part-let`).first()).toHaveText(lettered.lw + ' א');
-    await page.mouse.wheel(0, 300);
+    await scrollBy(page, 300);
     await expect(page.locator('.where')).toContainText(lettered.lw + ' א');
     if (!wide) await expect(page.locator('.rail a')).toHaveCount(0);
   }
@@ -242,14 +252,19 @@ test('the letter rail on a phone: big enough for a finger, in an alphabetical se
   const mid = async (i: number) => { const b = (await rail.nth(i).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const a = await mid(0), b = await mid(4);
   const want = (await rail.nth(4).textContent())!;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
-  await expect(page.locator('.rail-bubble')).toHaveText((await rail.nth(0).textContent())!);
-  for (let k = 1; k <= 6; k++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x, y: a.y + (b.y - a.y) * k / 6 }] });
+  if (page.context().browser()!.browserType().name() === 'chromium') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+    await expect(page.locator('.rail-bubble')).toHaveText((await rail.nth(0).textContent())!);
+    for (let k = 1; k <= 6; k++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x, y: a.y + (b.y - a.y) * k / 6 }] });
+    }
+    await expect(page.locator('.rail-bubble')).toHaveText(want);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else {
+    // WebKit has no touch slide outside Chromium's CDP: a tap on the fifth letter
+    await page.touchscreen.tap(b.x, b.y);
   }
-  await expect(page.locator('.rail-bubble')).toHaveText(want);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.locator('.rail-bubble')).toHaveCount(0);
   // the entry at the top is the letter's first, and the rail marks the letter
   await page.waitForTimeout(800);

@@ -7,7 +7,7 @@ test.use({
 });
 
 test('the iPhone hint: under the continue card, no sideways scroll, closed for good', async ({ page }, info) => {
-  test.skip(info.project.name !== 'phone-full', 'a phone screen');
+  test.skip(info.project.name === 'wide-full', 'a phone screen');
   await page.goto('/#/');
   expect(await page.evaluate(() => navigator.userAgent)).toContain('iPhone');
   const hint = page.locator('.ioshint');

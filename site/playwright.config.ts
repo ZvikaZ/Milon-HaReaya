@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +28,8 @@ const serve = (dir: string, port: number, data?: string) => ({
   env: data ? { MILON_DATA: data } : {},
   cwd: __dirname, port, reuseExistingServer: false, timeout: 180_000,
 });
-const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
-const wide = { viewport: { width: 1366, height: 860 } };
+const phone = { channel: 'chrome', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const wide = { channel: 'chrome', viewport: { width: 1366, height: 860 } };
 
 // remote: a deployed site's address, or none (the builds served here)
 export function config(remote = process.env.MILON_URL) {
@@ -42,7 +42,7 @@ export function config(remote = process.env.MILON_URL) {
     // slow link (18/11/2026, ~700 KB/s) most timed out, on the unchanged main site too
     workers: remote ? 1 : 4,
     reporter: [['list']],
-    use: { channel: 'chrome', locale: 'he-IL', trace: 'retain-on-failure' },
+    use: { locale: 'he-IL', trace: 'retain-on-failure' },
     webServer: remote ? [] : [serve('dist-spec', SPEC, 'test/fixtures/spec-webdata'), ...(full ? [serve('dist-full', BOOK)] : [])],
     projects: [
       ...(remote ? [] : [
@@ -52,6 +52,9 @@ export function config(remote = process.env.MILON_URL) {
       ...(full ? [
         { name: 'phone-full', testMatch: /\.full\.spec\.ts$/, use: { ...phone, baseURL: bookURL } },
         { name: 'wide-full', testMatch: /\.full\.spec\.ts$/, use: { ...wide, baseURL: bookURL } },
+        // an iPhone: Playwright's WebKit (Safari's engine; `npx playwright install webkit`, ~60 MB) with an iPhone's
+        // screen, touch and user agent. Not Safari itself: no home screen, no iOS storage rules.
+        { name: 'iphone-full', testMatch: /\.full\.spec\.ts$/, use: { ...devices['iPhone 13'], baseURL: bookURL } },
       ] : []),
     ],
   });

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 // Search as you type on the full book, in a real browser: letter by letter, as a person types (the user, 17/11:
@@ -182,24 +184,23 @@ async function searchFor(page: Page, wide: boolean, q: string) {
   return input;
 }
 
-// a word the book has in its notes only (its index postings all field 2), found by the page itself so the test
-// runs on any build
-const noteOnly = (page: Page) => page.evaluate(async () => {
-  const get = async (u: string) => (await fetch(u)).json();
-  for (const code of (await get('data/search/manifest.json')) as string[]) {
-    const obj = (await get('data/search/' + code + '.json')) as Record<string, [number, number, number][]>;
-    for (const [t, ps] of Object.entries(obj)) {
+// a word the book has in its notes only (its index postings all field 2), from the web data on disk: the data the
+// site was built and deployed from (until 19/11 the page fetched the shards one by one, and a slow link failed it)
+const WEBDATA = path.resolve(process.cwd(), '../parser/webdata');     // the tests run from site/
+function noteOnly(): string {
+  const read = (rel: string) => JSON.parse(fs.readFileSync(path.join(WEBDATA, rel), 'utf8'));
+  for (const code of read('search/manifest.json') as string[]) {
+    for (const [t, ps] of Object.entries(read('search/' + code + '.json') as Record<string, [number, number, number][]>)) {
       if (/^[א-ת]{5,}$/.test(t) && ps.length >= 1 && ps.length <= 3 && ps.every((p) => p[1] === 2)) return t;
     }
   }
   return '';
-});
+}
 
 test('a word found in a note: the row shows the note, its number, the word; the click opens the note marked', async ({ page }, info) => {
   const errors = watch(page);
   const wide = info.project.name.startsWith('wide');
-  await page.goto('/#/search');
-  const w = await noteOnly(page);
+  const w = noteOnly();
   expect(w).not.toBe('');
   await searchFor(page, wide, '"' + w + '"');
   const row = page.locator('a.hit').first();

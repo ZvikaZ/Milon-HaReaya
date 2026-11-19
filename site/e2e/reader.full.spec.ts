@@ -62,14 +62,21 @@ test('a section chosen again goes back to its start', async ({ page }, info) => 
       await page.locator('.sheet .tl-sec', { hasText: plain.title }).first().click();
     } else await page.locator('.tocside .tl-sec', { hasText: plain.title }).first().click();
   };
+  // the chunk in the page before each measure, however long it takes to come (until 19/11 fixed waits, which the
+  // preview's slow link missed)
+  const chunk = `.chunk[data-n="${first}"]`;
   await page.goto('/#/c/' + first);
-  await page.waitForTimeout(500);
+  await expect(page.locator(chunk)).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState('networkidle');
   await page.mouse.wheel(0, 2500);
   await page.waitForTimeout(600);
-  expect(await belowBars(page, `.chunk[data-n="${first}"]`)).toBeLessThan(-1000);
+  await page.waitForLoadState('networkidle');
+  expect(await belowBars(page, chunk)).toBeLessThan(-1000);
   await choose();
+  await expect(page.locator(chunk)).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(500);
-  expect(Math.abs(await belowBars(page, `.chunk[data-n="${first}"]`) - 8)).toBeLessThanOrEqual(3);
+  await page.waitForLoadState('networkidle');
+  expect(Math.abs(await belowBars(page, chunk) - 8)).toBeLessThanOrEqual(3);
 });
 
 // the user, 17/11/2026: in the card of "דעת אלהים", a click on one of its references did nothing

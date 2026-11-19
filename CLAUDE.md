@@ -8,8 +8,8 @@ Monorepo for **Milon HaRe'aya (מילון הראיה)** — a Hebrew dictionary 
 
 ```
 DOCX ──parser/src/parse.py──▶ pages structure (pickled to dict_{percent}.pkl, dumped to debug.json)
-        ├── --web: webber.py ──▶ parser/webdata/ static files (chunks, search index; gitignored) ──▶ the next-phase site
-        │        (docs/next-phase-web-apps.md; the old db_updater.py → remote DB API → frontend/ React → android WebView is dead)
+        ├── --web: webber.py ──▶ parser/webdata/ static files (chunks, search index; gitignored) ──▶ site/ (the PWA,
+        │        https://milonhareaya.web.app) ──▶ android/ (a Trusted Web Activity of it). docs/status.md is the tracker.
         └── --pdf: texer.py ──▶ tex/content.tex + input_tex/milon.tex ──▶ xelatex ──▶ tex/milon.pdf (print book)
 ```
 
@@ -34,28 +34,29 @@ uv run src/main.py --pdf --file dict_check.docx  # parse an alternative DOCX fro
 - `--file` is resolved relative to `input_dict/`; the default is the full `מילון הראיה.docx`.
 - `parse.py` prepends `C:\Zvika\PycharmProjects\python-docx` to `sys.path` — a patched python-docx checkout (szCs support) that must exist as a sibling project. Footnotes are read via the bundled `src/docx_fork_ludoo/` fork; the two readers' paragraphs/runs are `zip()`ed together and must stay aligned.
 - Logging: console shows INFO+, `parser.log` gets full DEBUG (overwritten each run); `PARSER_DEBUG=1` shows DEBUG on console. Per-run traces: `output/debug.txt` (raw run classification) and `output/debug_fix.txt` (after fixups).
-- `--web` needs no secrets any more (the old `db_updater.py` upload, which needed `src/secret.py`, is no longer called). Check it with `uv run python qa/web_check.py`.
+- `--web` writes the site's data (`webber.py`); check it with `uv run python qa/web_check.py`. It needs the stable-ids registry `parser/web_ids.json` (gitignored; keep it).
 
 Key data files in `parser/`:
 - `styles.csv` — the DOCX-attributes → semantic-type mapping table (the heart of parsing). Unrecognized attribute combinations are written to `unknown_styles.csv` for triage.
 - `sections_info.csv` — per-section config: short name for headers/thumbs, moto/intro flags, end-of-intro marker.
 - `tex.golden.short/` and `output.golden.check/` — golden reference outputs. Verify parser/TeX changes by diffing `debug.json` / `debug_fix.txt` / the PDF against these (there is no automated test suite).
-- Directories like `tex.20/`, `tex.30/`, `output.30/`, `*.bak` are saved runs at various `--percent` values; `OLD/`, `src/OLD-main.py`, and `TEMP/` are legacy — ignore them.
+- Directories like `tex.20/`, `tex.30/`, `output.30/`, `*.bak` are saved runs at various `--percent` values; `OLD/` and `TEMP/` are legacy — ignore them.
 
 **Read `parser/CLAUDE.md` before touching `input_tex/milon.tex` or the parse pipeline** — it documents every custom TeX command (`\ערך`, `\הגדרה`, `\מקור`, chapter hierarchy, thumbs, footnotes) and the parse/fix pipeline step by step.
 
-Pipeline internals (files in `parser/src/`): `parse.py` reads runs and maps them to semantic types via `styles_table.py` (CSV lookup is authoritative; the hard-coded heuristics in `styles.py`/`fixers.py` run only when the lookup misses), then `parse.py:analyze_and_fix` corrects types by paragraph context (fake subjects, missing sources, circle cross-references). `texer.py` converts typed items to the Hebrew TeX commands; `db_updater.py` sectionizes pages and uploads `pages`/`sections`/`toc` collections; `footer.py` extracts footnote bodies; `search_index.py` is dead HTML-era code (not imported).
+Pipeline internals (files in `parser/src/`): `parse.py` reads runs and maps them to semantic types (`format_classifier.py`, see `parser/CLAUDE.md`), then `parse.py:analyze_and_fix` corrects types by paragraph context (fake subjects, missing sources, circle cross-references). `texer.py` converts typed items to the Hebrew TeX commands; `webber.py` writes the site's data; `footer.py` extracts footnote bodies.
 
-### frontend/ — React 18 + TypeScript + Vite + Mantine
+### site/ — the website: a static PWA (Vite + Preact + TypeScript), on Firebase Hosting
+Data: `parser/webdata` (`uv run --directory parser src/main.py --web`). Design: `docs/next-phase-web-apps.md`; plans `docs/plan-*.md`.
 ```bash
-cd frontend
-npm run dev       # dev server (vite --host)
-npm run build     # tsc && vite build
-npm run lint      # eslint, zero warnings allowed
+npm --prefix site run dev                       # dev server
+npm --prefix site test                          # unit + screens tests (vitest, happy-dom)
+npm --prefix site run e2e                       # browser tests (Playwright) on the local build
+npm --prefix site run e2e:preview | e2e:live    # the same against the preview / the main site
+uv run --directory parser python qa/check_web.py   # everything: web data, ids, book-text guard, types, tests, build, size, browsers
 ```
-- Vite `base` is `/Milon-HaReaya/` (GitHub Pages). Deployed automatically on push to `master` by `.github/workflows/deploy-frontend.yml`.
-- Talks to the DB API via env vars `VITE_DB_API_URL`, `VITE_DB_API_KEY`, `VITE_DB_ENDPOINT_URL` (GitHub secrets in CI; token-auth flow in `src/utils/api.ts`).
-- The backend itself is an external service — the `backend/` directory is empty.
+- Deploy: the preview first (`firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c`), its browser suite, then `firebase deploy --only hosting --config site/firebase.json --project milon-hareaya-52a2c`.
+- The old address (GitHub Pages, `/Milon-HaReaya/`) forwards to the new one: `.github/workflows/deploy-frontend.yml` + `pages-redirect/`. The 2024 React site (`frontend/`, over a MongoDB API) was deleted 19/11/2026.
 
 ### llm/ — Python 3.12, Streamlit chat over OpenAI
 ```bash
@@ -64,12 +65,12 @@ uv run streamlit run app.py
 ```
 RTL chat UI querying the dictionary via OpenAI Responses API + file_search vector store. Needs `.env` with `OPENAI_API_KEY`, `MILON_PROMPT_ID`, `MILON_PROMPT_VERSION`, `MILON_VECTOR_STORE_ID`.
 
-### android/ — WebView wrapper app
-Thin Android app loading the website with a Hebrew toolbar. See `android/README.md` for gradle commands (`./gradlew assembleDebug`, `assembleRelease`, `publishReleaseApk`) and required signing/keystore files.
+### android/ — the Play Store app
+Being rebuilt (19/11/2026) as a Trusted Web Activity of https://milonhareaya.web.app, replacing the old WebView app (which loaded a 2022 EC2 server). Plan: `docs/plan-android-twa.md`. Same package (`com.haramaty.zvika.milon`) and signing key; secrets in `android/key/` and `android/keystore.properties` (gitignored).
 
 ## Testing
 
 There is no automated test suite. Verification is manual:
 - Parser: `input_dict/dict_check.docx` + `output.golden.check/debug_fix.txt` are the spec (years of bug cases). Every parser change must pass `qa/check_spec.py` (see `parser/CLAUDE.md`).
 - Parser/TeX: run with a small `--percent` (or `--file dict_check.docx`), inspect `debug.json`, `parser.log`, and the PDF; compare against the golden dirs.
-- Frontend: `npm run lint` is the only check.
+- Site: `qa/check_web.py` (above): unit, screens and browser tests.

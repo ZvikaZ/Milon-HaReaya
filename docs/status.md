@@ -11,7 +11,7 @@
 
 - **19/11 midday:**
   - **The Android app (TWA) is uploaded to Play production**, version 500 (3.0), with Hebrew release notes, at the user's request ("why not load directly to play store?"). Plan `docs/plan-android-twa.md`. Waiting for Google's review; **when it is live: tell the user to shut down EC2.** Its store listing (screenshots, description) is still the 2016 one: new text and screenshots for the user to see first.
-  - **The main site** has F8, the new DOCX, "מדויק" inside the search box, and `/.well-known/assetlinks.json`. Google's asset-links check lists the app; on the emulator the app shows the site full-screen, no URL bar. Not yet deployed: `translate="no"` (Chrome offered to translate the page on an English phone).
+  - **The main site** has F8, the new DOCX, "מדויק" inside the search box, and `/.well-known/assetlinks.json`. Google's asset-links check lists the app; on the emulator the app shows the site full-screen, no URL bar. Also `translate="no"` (Chrome offered to translate the page on an English phone). The browser suite against it: 43 of 46 in parallel, the other 3 passed alone.
   - If Play re-signs the app (App integrity → App signing; no API gives it), its key's SHA-256 goes into `assetlinks.json` and `site/assetlinks-guard.ts`, or Play installs show a URL bar.
   - **F9, the whole book offline** (the user: "add offline button, yes", then "offline is less urgent"): plan `docs/plan-offline-book.md`, review round 2 pending. After the iPhone items.
   - Browser tests failing with `ERR_NETWORK_CHANGED`: this machine has Wi-Fi and Ethernet both up and Hyper-V switches; Chrome drops requests when they change. Not the site.

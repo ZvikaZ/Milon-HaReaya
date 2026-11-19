@@ -4,7 +4,6 @@
 import sys
 
 import footer
-from styles_table import StylesTable
 
 sys.path.insert(0, r"C:\Zvika\PycharmProjects\python-docx")
 sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
@@ -22,17 +21,7 @@ import os
 
 logger = logging.getLogger(__name__)
 
-from fixers import (
-    fix_sz_cs,
-    fix_b_cs,
-    fix_misc_attrib,
-    fix_unknown,
-    fix_DefaultParagraphFont,
-    fix_section_name,
-    fix_newlines_with_spaces_between,
-    get_fonts,
-)
-from styles import styles, sizes, bold_type, run_style_id
+from fixers import fix_section_name, fix_newlines_with_spaces_between
 from helpers import (
     is_subject,
     is_prev_subject,
@@ -419,110 +408,7 @@ def merge_paras(paras):
     return merged_paras
 
 
-def lookup_run(styles_table, run, context):
-    try:
-        eastAsia = 'eastAsia' in list(run.element.rPr.rFonts.attrib.values())
-    except AttributeError:
-        eastAsia = False
-
-    try:
-        hint_cs = 'cs' in list(run.element.rPr.rFonts.attrib.values())
-    except AttributeError:
-        hint_cs = False
-
-    try:
-        bCs = list(run.element.rPr.bCs.attrib.values())[0]
-    except (AttributeError, IndexError):
-        bCs = False
-
-    try:
-        szCs = list(run.element.rPr.szCs.attrib.values())[0]
-    except AttributeError:
-        szCs = False
-
-    return styles_table.lookup(
-        {
-            "style": run.style.style_id,
-            "bold": run.bold,
-            "cs_bold": run.font.cs_bold,
-            "bCs": bCs,
-            "font_size": run.font.size,
-            "szCs": szCs,
-            "font": get_fonts(run),
-            "eastAsia": eastAsia,
-            "hint_cs": hint_cs,
-        }, run.text, context
-    )
-
-
-def legacy_run_type(styles_table, run, paragraph, debug_file):
-    """The pre-2026 classification: styles.csv lookup on raw attributes, then the heuristic chain."""
-    robust_style = lookup_run(styles_table, run, paragraph.text)
-    if robust_style:
-        type = robust_style
-        debug_file.write(f'R:{run.text}:{type}. ')
-
-    else:
-        s = "!%s.%s:%s$" % (
-            run.style.style_id,
-            styles.get(run_style_id(run), run_style_id(run)),
-            run.text,
-        )
-        # print "!%s:%s$" % (styles.get(run.style.style_id, run.style.style_id), run.text)
-        debug_file.write(s + " ")
-        type = styles.get(run_style_id(run), "unknown")
-
-        if "unknown" in type and run.text.strip():
-            type = fix_unknown(run)
-
-        if type == "DefaultParagraphFont":
-            type = fix_DefaultParagraphFont(run)
-            # print paragraph.style.style_id, run.bold, run.font.size, s
-
-        # elif run.bold:          #20.11.16 - Trying to fix 'fake' bold in Appendix
-        if run.font.cs_bold and run.text.strip():
-            type = bold_type(s, type, run)
-
-        # centered run: map its size to a heading kind
-        if (
-            run.text.strip()
-            and paragraph.alignment is not None
-            and int(paragraph.alignment) == 1
-            and "heading" not in type
-        ):
-            if run.font.size and run.text.strip():
-                size_kind = sizes.match(run.font.size)
-                if size_kind == "unknown":
-                    print(
-                        "!%s. Size: %d, Bool: %s, %s:%s$"
-                        % (
-                            size_kind,
-                            run.font.size,
-                            run.font.cs_bold,
-                            type,
-                            run.text,
-                        )
-                    )
-                if size_kind not in ("normal", "unknown"):
-                    type = size_kind
-
-        try:
-            if run.element.rPr.szCs is not None and run.text.strip():
-                type = fix_sz_cs(run, type)
-
-            if run.element.rPr.bCs is not None and run.text.strip():
-                type = fix_b_cs(run, type)
-
-        except:
-            pass
-
-        if run.text.strip():
-            type = fix_misc_attrib(run, type)
-
-    return type
-
-
-def parse(doc_file_name, percent, legacy_styles=False):
+def parse(doc_file_name, percent):
     def new_page(name, appear_in_toc=True):
         return {
             "name": name,
@@ -544,9 +430,9 @@ def parse(doc_file_name, percent, legacy_styles=False):
 
     unknown_list = []
 
-    # the run classifier: effective Word formatting (formats.csv), or the legacy styles.csv + heuristics
-    classifier = None if legacy_styles else FormatClassifier(word_doc)
-    styles_table = StylesTable() if legacy_styles else None
+    # the run classifier: effective Word formatting (formats.csv). Until 19/11/2026 --legacy-styles chose the old
+    # styles.csv lookup + heuristics instead (review/legacy-styles-todos.md)
+    classifier = FormatClassifier(word_doc)
     brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
     noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
     directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
@@ -580,18 +466,15 @@ def parse(doc_file_name, percent, legacy_styles=False):
                 # centering of 13 letters in פסוקים and 14 in מונחי קבלה ונסתר.
                 is_letter_para = re.fullmatch(r"[א-ת]", paragraph.text.strip()) is not None
                 debug_file.write("\n\nNEW_PARA:\n------\n")
-                kinds = classifier.classify(paragraph) if classifier else None
+                kinds = classifier.classify(paragraph)
                 # the runs' texts, a stretch Word prints left to right marked (bidi.py)
                 texts = bidi.isolate_paragraph(directions, paragraph, paragraph.runs)
                 for k, (run, footnote_run) in enumerate(zip(paragraph.runs, footnote_paragraph.runs)):
-                    if classifier:
-                        type = kinds[k]
-                        debug_file.write(f'F:{run.text}:{type}. ')
-                    else:
-                        type = legacy_run_type(styles_table, run, paragraph, debug_file)
+                    type = kinds[k]
+                    debug_file.write(f'F:{run.text}:{type}. ')
 
                     if is_letter_para and run.text.strip():
-                        type = "heading_letter"  # final word, overrides both classification paths
+                        type = "heading_letter"  # final word, overrides the classifier
 
                     # NOTE: this footnote number need no fix.
                     # it is a recurrence, therefore it has no id.
@@ -606,10 +489,11 @@ def parse(doc_file_name, percent, legacy_styles=False):
                     para.append((type, text))
 
                     if type == "unknown" and run.text.strip():
-                        if run_style_id(run) not in unknown_list:
-                            unknown_list.append(run_style_id(run))
+                        style_id = run.style.style_id if run.style is not None else "DefaultParagraphFont"
+                        if style_id not in unknown_list:
+                            unknown_list.append(style_id)
                             print(paragraph.text)
-                            s = "\nMissing: !%s:%s$\n\n" % (run_style_id(run), run.text)
+                            s = "\nMissing: !%s:%s$\n\n" % (style_id, run.text)
                             print(s)
                             debug_file.write(s + " ")
 
@@ -634,7 +518,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
                                         word_doc_footnotes.footnotes_part.notes[
                                             note.id + 1
                                         ],
-                                        classifier.resolver if classifier is not None else None,
+                                        classifier.resolver,
                                         directions,
                                     ),
                                 }
@@ -668,10 +552,7 @@ def parse(doc_file_name, percent, legacy_styles=False):
     noterefs.resolve(pages)  # every page holds its notes now: the cross references get the book's numbers
 
     brackets.save()
-    if styles_table:
-        styles_table.save()
-    else:
-        classifier.report()
+    classifier.report()
 
     if unknown_list:
         print("\n\nMissing:")

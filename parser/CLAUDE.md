@@ -25,10 +25,8 @@ uv run src/main.py --pdf --file dict_check.docx
 ```
 main.py
  └─ parse.py ──────────── DOCX runs → typed items, organized into pages
-     ├─ format_classifier.py  run → type by effective Word formatting (formats.csv) — the default
-     ├─ styles_table.py    legacy: CSV lookup on raw attributes (styles.csv), only with --legacy-styles
-     ├─ styles.py          legacy fallback tables (--legacy-styles only)
-     ├─ fixers.py          legacy heuristic fixups (--legacy-styles only; fix_section_name etc. still used)
+     ├─ format_classifier.py  run → type by effective Word formatting (formats.csv)
+     ├─ fixers.py          fix_section_name, fix_newlines_with_spaces_between
      ├─ helpers.py         subject/pos predicates, sectionize, create_dirs
      └─ footer.py          footnote body extraction
  ├─ texer.py ─────────── pages → tex/content.tex → xelatex ×2 → tex/milon.pdf
@@ -39,7 +37,7 @@ main.py
  └─ webber.py ────────── pages → webdata/ (chunks, toc, index, search, snippets, texts)
 ```
 
-Dead code deleted 19/11/2026 (its TODO comments in `review/todos-of-deleted-code.md`): `db_updater.py` (the old upload to a MongoDB API), `footnote_fixer.py`, `search_index.py`, `upload_google_play.py`, `misc.py`, `OLD-main.py`, `test_logging.py`. Untracked and not in the pipeline: `src/temp.py` (needs `rftokenizer`, not installed), `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` (legacy/saved runs).
+Dead code deleted 19/11/2026 (its TODO comments in `review/todos-of-deleted-code.md`): `db_updater.py` (the old upload to a MongoDB API), `footnote_fixer.py`, `search_index.py`, `upload_google_play.py`, `misc.py`, `OLD-main.py`, `test_logging.py`; and the legacy classifier (`--legacy-styles`: `styles_table.py`, `styles.py`, `styles.csv`, the heuristics of `fixers.py`; its TODO comments in `review/legacy-styles-todos.md`). Untracked and not in the pipeline: `src/temp.py` (needs `rftokenizer`, not installed), `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` (legacy/saved runs).
 
 ## The semantic type system
 
@@ -53,27 +51,14 @@ Every DOCX run is classified into a type; everything downstream (TeX command cho
 
 ## Stage 1: parse.py
 
-### Run classification: format_classifier.py (default since Nov 2026)
+### Run classification: format_classifier.py (since Nov 2026)
 Each run is typed by what Word **shows**, not how Word stores it:
 1. `StyleResolver` resolves the run's font (`rFonts@cs`), size (`szCs` only: for Hebrew Word ignores `sz`; no `szCs` anywhere in the chain = 10pt) and bold (`bCs` only), walking run → character style chain → paragraph style chain → docDefaults, like Word. Verified against Word itself by `qa/word_render.py` (Word exports the DOCX to PDF via COM): 99.9% of the full book's words agree, and the rest is Word substituting missing fonts.
 2. `formats.csv` (~20 readable rows: kind, font (`*` = any but Miriam), size, bold, centered) maps the format to a type; centered rows (headings by size) are tried first for centered paragraphs. A format with no row falls back to the nearest body type by size and is listed as a warning at the end of the parse.
 3. Context rules in `classify()`: footnote-reference-style runs → `FootnoteReference`; a vowel-point-only run takes the type of the letter it sits on; letterless runs inside an open `[...]` take the source's type (smaller page numbers); spaces/commas/quotes between two runs of one type take that type (not dashes); **רצי"ה headword**: a 10pt bold phrase opening a line whose text (the first non-bold lettered run, skipping a bold sub-headword) is 9pt regular → `subject_small` (printed `\צערך` = headword, the Rav's request 2/11/2025). 9pt bold at a line start is a numbered sub-item, not a headword. **Stam letters** (section אותיות, `_stam()`): a run in a Stam font that opens the word after it (דל"ת: "ד" in Guttman Stam 11pt, "ל"ת" Times 11B) takes that word's type, so the headword stays whole and texer gives it its `\stamletter`; a Stam letter on its own ("(ם)") → `stam_letter`. Until Nov 2026 they were typed by size and weight: 24 of the 27 letter headwords printed a plain 10pt letter followed by bold text.
-4. The two overrides below (letter paragraphs, `footnote_recurrence`) apply to both classifiers. Real/fake/sub headwords are still decided by `analyze_and_fix`.
+4. Two overrides follow, in `parse()`: a paragraph whose whole text is exactly one Hebrew letter becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`. The letter rule ignores alignment on purpose: the Oct 2025 DOCX lost the centering of 27 letters in פסוקים/קבלה (an older "centered alnum run in a ≤2-run paragraph" rule also split headings like "שני מכתבים…" into a fake letter "ש"). Real/fake/sub headwords are decided by `analyze_and_fix`.
 
-Why: `styles.csv` keyed on raw attributes, so every invisible variation needed a row, and some rows hinged on `rFonts w:hint="cs"` (added by Word according to the keyboard language), which made the same visible 10B phrase a רצי"ה headword or a sub-headword by chance.
-
-### Legacy classification (`--legacy-styles`)
-1. `lookup_run()` collects attributes: `style_id, bold, cs_bold, bCs, font_size, szCs, font (cs font name), eastAsia, hint_cs` and calls `StylesTable.lookup()`.
-2. **If the CSV lookup hits, that's the answer** — the legacy fixers are skipped. Two overrides apply after *either* path: a paragraph whose whole text is exactly one Hebrew letter becomes `heading_letter`, and superscript digits not defined as footnotes become `footnote_recurrence`. The letter rule ignores alignment on purpose: the Oct 2025 DOCX lost the centering of 27 letters in פסוקים/קבלה. The older "centered alnum run in a ≤2-run paragraph" rule also split headings like "שני מכתבים…" into a fake letter "ש".
-3. **Only if the lookup misses** (combo not in `styles.csv`) does the legacy fallback chain run: `styles.py` dict on `style_id(+_bold)` → `fix_unknown()` → `fix_DefaultParagraphFont()` → `bold_type()` → centered-run size match (`Sizes`, EMU sizes → heading kinds) → `fix_sz_cs()` → `fix_b_cs()` → `fix_misc_attrib()`. These are hard-coded heuristics on style ids (`s01`…`s16`) and raw font sizes. A run that is still `unknown` after this chain has no TeX mapping, so it fails the PDF build. `fix_DefaultParagraphFont()` `assert`s on any unmatched size, so a new size in the DOCX (e.g. a heading the Rav enlarged) crashes the whole parse; teach it via `styles.csv`. For punctuation-only runs it returns `definition_normal`. It used to return `None`, and `analyze_and_fix` silently drops `None`-typed items.
-4. The miss is also recorded in `unknown_styles.csv` (with up to 20 sample texts + paragraph context + occurrence count).
-
-### styles.csv / unknown_styles.csv workflow (legacy path only)
-- `styles.csv` columns: `kind` + the normalized attribute set (`bCs, bold, cs_bold, eastAsia, font, font_size, hint_cs, style, szCs`) + bookkeeping (`first_text, first_strings, context, occurrences`).
-- All attribute values are normalized to strings; booleans/None/''/'false' → `'0'`, True/'true' → `'1'` (`_normalize_value`). Keys are compared as sorted-JSON strings — a normalization mismatch means silent lookup misses.
-- **To teach the parser a new style**: run, open `unknown_styles.csv`, fill in the `kind` column for rows you recognize, re-run. On load, rows with a non-empty `kind` (from either file) are merged into the known table, and at the end of the parse `save()` rewrites both files: every known row (including the ones you just filled in) goes to `styles.csv`, so they **move there by themselves**. You don't move them by hand.
-- `save()` writes `unknown_styles.csv` from **this run's misses only**. An unfilled row whose attribute set didn't come up in this run (e.g. a `--percent 10` run after a full run) is dropped from the file. It also writes the bookkeeping columns of `styles.csv` empty/0 every time (they're reset on load and not updated on hits), so `styles.csv` sample texts never survive.
-- `save()` runs after the paragraph loop of every parse, so even a `--pdf` run rewrites both CSVs. Diff `styles.csv` before committing.
+Why it replaced the old classifier (a `styles.csv` lookup on raw run attributes plus heuristics on style ids and EMU sizes, removed 19/11/2026): `styles.csv` keyed on raw attributes, so every invisible variation needed a row, and some rows hinged on `rFonts w:hint="cs"` (added by Word according to the keyboard language), which made the same visible 10B phrase a רצי"ה headword or a sub-headword by chance.
 
 ### analyze_and_fix() — per-paragraph passes, in order
 0. Every `@` character is stripped from run text.
@@ -126,7 +111,7 @@ Each fixed paragraph is appended to `output/debug_fix.txt`; the raw run classifi
 
 `\מודגשגדול`, `\צצמשנה` and `\צצמקור` print 11pt bold, 8pt bold and 7pt as in Word: the Rav's answers of 16/11/2026 (questions 6, 8, 9). Until then `fake_subject_normal` printed 10B, the 8pt bold 9B and the 7pt 8pt. The website reads every type by its role and size suffix (`webber`'s type parsing: `_small`, `_tiny`, `_light`).
 
-`close_latex()` **asserts `\תקלה` never appears** in the output — an unmapped type fails the build. The assert runs *after* `tex/content.tex` is written and *before* xelatex, so grep `content.tex` for `\תקלה` to find the culprit. Types the parser can produce that have **no mapping** (and so would fail the build): `fake_subject_light`, `bold_definition_small`, plain `unknown` (from the fallback path), and any `kind` you add to the CSV that isn't in the table. `fake_sub-subject_light` → `\תהגדרהמודגשת`, by analogy with the other `fake_sub-subject_*` types. A `footnote_recurrence`/`FootnoteReference` whose text isn't a number (e.g. a lone space) is emitted as plain text; it used to produce `\footnotemark[]`.
+`close_latex()` **asserts `\תקלה` never appears** in the output — an unmapped type fails the build. The assert runs *after* `tex/content.tex` is written and *before* xelatex, so grep `content.tex` for `\תקלה` to find the culprit. Types the parser can produce that have **no mapping** (and so would fail the build): `fake_subject_light`, `bold_definition_small`, and any `kind` you add to `formats.csv` that isn't in the table. `fake_sub-subject_light` → `\תהגדרהמודגשת`, by analogy with the other `fake_sub-subject_*` types. A `footnote_recurrence`/`FootnoteReference` whose text isn't a number (e.g. a lone space) is emitted as plain text; it used to produce `\footnotemark[]`.
 
 `latex_type()` has a pitfall: several branches are written `type in ("subject_normal")` / `type in "fake_sub-subject_small"`. With no comma these are **strings, not tuples**, so `in` does a substring test, and the order of the branches decides the result. When adding types, use real tuples or `==`.
 
@@ -191,12 +176,11 @@ Since Nov 2026 `--web` calls `webber.build(pages)` (`src/webber.py`; design: `do
 Manual verification:
 1. Run with a small slice: `--percent 20/30` or `--file dict_check.docx`.
 2. Diff `debug.json`, `output/debug.txt`, `output/debug_fix.txt` against a pre-change run (goldens: `tex.golden.short/`, `output.golden.check/`).
-3. Check the console/`parser.log` for new "Missing:"/unknown-style lines and `unknown_styles.csv` for new rows.
+3. Check the console/`parser.log` for new "Missing:" lines and for formats `formats.csv` has no row for (the classifier's warning at the end of the parse).
 4. For PDF work, inspect `tex/milon.pdf` and run `qa/check_all.py` (or, on a build you made, `qa/check_all.py --no-build --percent N`); the build hard-fails on any `\תקלה`. A full build takes about 4 minutes (2 xelatex passes); iterate on a `--percent` slice and build the whole book at checkpoints.
 
 ## Gotchas
 
 - Sources are full of RTL Hebrew (including TeX command names like `\ערך`) — editor display order can be misleading; edit carefully.
 - Module-level mutable state everywhere (`heading_back_to_back` in parse.py, `keys` in helpers.py, `LatexProcessor` fields) — nothing is re-entrant; one parse per process.
-- `run.font.size` is in EMUs (12700 per pt, e.g. 139700 = 11pt); `szCs` values are half-points as strings (`"20"` = 10pt). The fallback tables in `styles.py`/`fixers.py` and the `font_size`/`szCs` CSV columns compare them raw.
-- `styles_table` lookups are exact-match on the full normalized attribute dict — adding a new attribute to `lookup_run()` invalidates every existing CSV row until re-keyed.
+- `run.font.size` is in EMUs (12700 per pt, e.g. 139700 = 11pt); `szCs` values are half-points as strings (`"20"` = 10pt).

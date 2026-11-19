@@ -62,11 +62,6 @@ def main():
         help="Path to the .pkl file to load parsed data instead of parsing DOCX",
     )
     parser.add_argument(
-        "--legacy-styles",
-        action="store_true",
-        help="Classify runs with the old styles.csv + heuristics instead of formats.csv",
-    )
-    parser.add_argument(
         "--front",
         type=str,
         default="פתיחה.docx",
@@ -102,7 +97,7 @@ def main():
             parsed_data = pickle.load(pickle_file)
         print(f"Loaded parsed data from {args.load}")
     else:
-        parsed_data = parse(args.file, args.percent, legacy_styles=args.legacy_styles)
+        parsed_data = parse(args.file, args.percent)
         pickle_output_path = f"dict_{args.percent}.pkl"
         with open(pickle_output_path, "wb") as pickle_file:
             pickle.dump(parsed_data, pickle_file)

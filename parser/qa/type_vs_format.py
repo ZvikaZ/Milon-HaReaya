@@ -8,8 +8,8 @@ and after analyze_and_fix.
     .venv/Scripts/python.exe qa/type_vs_format.py [--docx NAME] [--percent N] [--out FILE]
 
 If each format maps to one type (up to the context rules analyze_and_fix already applies), a small
-format -> type table can replace styles.csv + the legacy fallback chain.
-Note: parse() rewrites styles.csv / unknown_styles.csv as a side effect, as on every run.
+format -> type table can replace the classifier. It did (Nov 2026): formats.csv (format_classifier.py) replaced
+the old styles.csv lookup and its fallback chain, removed 19/11/2026.
 """
 import argparse
 import collections

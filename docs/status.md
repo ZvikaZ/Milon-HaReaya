@@ -204,7 +204,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
 | F5 | The browser tests against the preview link timed out on tonight's slow connection. Again 18/11 15:30, on the main site too (unchanged since it passed at 10:15): four workers each load the full book's search at once over ~700 KB/s. Remote runs go one worker at a time (`-- --workers=1`) | ⬜ rerun |
-| F6 | 🆕 A stray `node_modules/` at the repository root (untracked) | ⬜ the user OK'd deleting it with the old `frontend/` leftovers (19/11); the permission classifier refused my `rm -rf`, so the user runs `! rm -rf frontend node_modules` |
+| F6 | 🆕 A stray `node_modules/` at the repository root (untracked) | ✅ deleted 19/11 with the old `frontend/` leftovers (the user ran it) |
 
 ## Plan to deployment
 

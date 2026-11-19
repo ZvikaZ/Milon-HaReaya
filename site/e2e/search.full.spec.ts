@@ -48,6 +48,8 @@ function watch(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // which request, and why: the console says only "Failed to load resource" (19/11: such failures under load)
+  page.on('requestfailed', (r) => errors.push('request failed: ' + r.url() + ' ' + (r.failure() || { errorText: '' }).errorText));
   return errors;
 }
 

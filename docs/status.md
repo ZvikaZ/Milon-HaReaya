@@ -259,6 +259,21 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 
 ### After deployment
 - [x] iPhone browser tests (Playwright's WebKit, ~60 MB): the `iphone-full` project runs every full-book test; all pass (19/11).
+- [ ] **🆕 A reader's two suggestions (19/11, via the user; "don't do it yet, put it in the tasks and think"):**
+  - **S1, a source opens its book's full name.** "[א"ל ...]: not always intuitive". The old 2024 site had the
+    list (`git show d6e57a2^:frontend/src/utils/books-acronyms.tsx`: ~60 abbreviations in three groups, הראי"ה /
+    הרצי"ה / הנזיר, longest match first). The book's own list of abbreviations (front matter) is the true source:
+    take it from the DOCX in the parser (webber writes `index/sources.json`), not a hand-kept copy; check the old
+    list against it. Show: a tap on a source opens a small card ("א"ל: אור לנתיבתי, ירושלים, תשמ"ט", the author
+    group, the page); hover on wide screens, like references. Plus a "קיצורים" page reachable from the card and
+    the settings. Cheap, safe: plan + reviewer, then build.
+  - **S2, a source links to the original text.** Harder: each abbreviation needs a site that holds that book, and
+    the reference's page or section mapped to an address there. Candidates: Sefaria (some of the Rav's books, by
+    section, not page: אורות, אורות התשובה, עין איה in part), HebrewBooks (scans, linkable to a page: older
+    editions), the books' own publishers. The book cites pages of specific editions (the list names them), so a
+    link works only where that edition is online by page. Start with a survey: which books, where, by page or
+    section, and the copyright of each; then link the books that map cleanly and leave the others as S1's card.
+    Ask the user before the survey whether the Rav wants links to outside sites at all.
 - [ ] #10 related entries (level 2).
 - [ ] #11 the "ask" tab (level 3), if wanted.
 - [ ] #55 a Windows build: the PWA in the Microsoft Store (PWABuilder, MSIX).

@@ -18,6 +18,8 @@ const ctl = vi.hoisted(() => ({
   gate: null as Map<string, () => void> | null,
   opened: [] as number[],
   notes: [] as [string, string][],
+  marks: [] as { id: string; match: (w: string) => boolean; note?: boolean }[],
+  noText: false,
 }));
 vi.mock('../src/search', async (importOriginal) => {
   const m = await importOriginal<typeof import('../src/search')>();
@@ -26,6 +28,9 @@ vi.mock('../src/search', async (importOriginal) => {
     async searchText(q: string, limit?: number) {
       ctl.calls.push(q);
       const r = await m.searchText(q, limit);
+      // the text files that did not come (search.ts keeps its files across tests here: the mock's module outlives
+      // vi.resetModules, so a failing fetch can't be staged; passage.test.ts fails them for real)
+      if (ctl.noText) r.hits.forEach((h) => { delete h.shown; });
       ctl.results.set(q, r);
       if (ctl.gate) await new Promise<void>((res) => ctl.gate!.set(q, res));
       return r;
@@ -36,7 +41,16 @@ vi.mock('../src/search', async (importOriginal) => {
 vi.mock('../src/reader', () => ({
   Reader: class {
     open(n: number) { ctl.opened.push(n); return Promise.resolve(); }
-    openNote(id: string, num: string) { ctl.notes.push([id, num]); return true; }
+    // a marker asked about one word alone: whether any form of it counts
+    openNote(id: string, num: string, mk?: (ws: string[]) => (w: string) => boolean) {
+      ctl.notes.push([id, num]);
+      if (mk) ctl.marks.push({ id, match: (w) => mk([w])(w), note: true });
+      return true;
+    }
+    markWords(id: string, mk: (ws: string[]) => (w: string) => boolean) {
+      ctl.marks.push({ id, match: (w) => mk([w])(w) });
+      return 1;
+    }
     offline() { ctl.opened.push(-1); }
     destroy() {}
   },
@@ -115,7 +129,8 @@ async function searchReady(m: Mods) {
 }
 const pageBox = () => $('.sbox input') as HTMLInputElement;
 const headerBox = () => $('.searchpill input') as HTMLInputElement;
-const hitIds = () => $$('a.hit').map((a) => a.getAttribute('href'));
+// the entries a result list links to (a link of a text hit carries the query too: F8)
+const hitIds = () => $$('a.hit').map((a) => (a.getAttribute('href') || '').replace(/\?.*$/, ''));
 
 beforeEach(() => {
   ctl.calls = [];
@@ -123,6 +138,8 @@ beforeEach(() => {
   ctl.gate = null;
   ctl.opened = [];
   ctl.notes = [];
+  ctl.marks = [];
+  ctl.noText = false;
   // the device's ids are this build's (migrate.ts): the made-up ids the tests store stay as they are. The tests of
   // a new build ("old ids") remove it.
   store('built', 'fixture');
@@ -404,6 +421,148 @@ describe('search as you type', () => {
     expect(m.S.tabs.get().length).toBe(n + 1);
     expect(m.S.currentTab().hash).toBe(a.getAttribute('href'));
     expect(m.S.searches.get()[0].q).toBe(HW);
+  });
+});
+
+// F8 + #60 (docs/plan-result-text.md 8): a result shows the words found, in the text or in a note, and opens the
+// entry with them marked
+const spShard = (code: string): Record<string, [number, number, number][]> =>
+  JSON.parse(fs.readFileSync(path.join(SPEC_DATA, 'search', code + '.json'), 'utf8'));
+function noteOnlyWord(): string {
+  for (const code of JSON.parse(fs.readFileSync(path.join(SPEC_DATA, 'search/manifest.json'), 'utf8')) as string[]) {
+    for (const [t, ps] of Object.entries(spShard(code))) {
+      if (/^[א-ת]{4,}$/.test(t) && ps.every((p) => p[1] === 2)) return t;
+    }
+  }
+  throw new Error('no word found in notes only');
+}
+// an IntersectionObserver the test drives: `show()` reports every observed row as in view
+const io = vi.hoisted(() => ({ list: [] as { cb: IntersectionObserverCallback; els: Set<Element> }[] }));
+class FakeIO {
+  els = new Set<Element>();
+  constructor(public cb: IntersectionObserverCallback) { io.list.push(this); }
+  observe(el: Element) { this.els.add(el); }
+  unobserve(el: Element) { this.els.delete(el); }
+  disconnect() { this.els.clear(); }
+}
+function showAll() {
+  for (const o of io.list) {
+    const es = Array.from(o.els).map((target) => ({ target, isIntersecting: true }) as unknown as IntersectionObserverEntry);
+    if (es.length) o.cb(es, o as unknown as IntersectionObserver);
+  }
+}
+
+describe('the words found (F8)', () => {
+  beforeEach(() => { io.list = []; vi.stubGlobal('IntersectionObserver', FakeIO); });
+
+  it('the first 10 rows come with their words found, the opening and the passage, no snippet first', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const r = ctl.results.get(HW)!;
+    const rows = $$('a.hit');
+    const first = Math.min(10, rows.length);
+    for (let k = 0; k < first; k++) {
+      const h = (r.hits as import('../src/search').Hit[])[k];
+      expect(h.shown, h.id).toBeTruthy();
+      const s = h.shown!;
+      const shownText = rows[k].textContent!.replace(/\s+/g, ' ');
+      if (s.pass !== null) expect(shownText, h.id).toContain(s.pass.split(' ').slice(0, 3).join(' '));
+      if (s.lead) expect(shownText, h.id).toContain(s.lead.split(' ').slice(0, 3).join(' '));
+    }
+    expect(rows.slice(0, first).some((a) => a.querySelector('mark'))).toBe(true);
+    // one "…" between the opening and the words found (19/11: the opening's and the passage's both printed)
+    for (const a of rows) expect(a.textContent).not.toMatch(/…\s*…/);
+  });
+
+  it('a word found in a note: a block of its own, "הערה N", the word marked; click and Enter open the note', async () => {
+    const w = noteOnlyWord();
+    const q = '"' + w + '"';
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), q);
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const h = (ctl.results.get(q)!.hits as import('../src/search').Hit[])[0];
+    const num = h.shown!.note!;
+    expect(num).toBeTruthy();
+    const row = $$('a.hit')[0];
+    const note = row.querySelector('.p-note')!;
+    expect(note.querySelector('.n-lab')!.textContent).toBe('הערה ' + num);
+    expect(note.querySelector('mark')).not.toBeNull();
+    expect(row.getAttribute('href')).toBe(m.R.resultHash(h.id, q, num));
+    key(pageBox(), 'Enter');
+    expect(location.hash).toBe(m.R.resultHash(h.id, q, num));
+  });
+
+  it('a click on a text hit opens its entry with the query in the address', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const h = ctl.results.get(HW)!.hits[0] as import('../src/search').Hit;
+    click($$('a.hit')[0]);
+    expect(location.hash).toBe(m.R.resultHash(h.id, HW, h.shown && h.shown.note));
+  });
+
+  it('rows whose text did not come show their snippets, and open as text hits', async () => {
+    ctl.noText = true;
+    const m = await app('#/search');
+    await searchReady(m);
+    type(pageBox(), HW);
+    await until(() => $$('a.hit').length > 0, 'the text results');
+    const hits = ctl.results.get(HW)!.hits as import('../src/search').Hit[];
+    expect($$('a.hit .p')[0].textContent).toBe(hits[0].snip);
+    expect($('a.hit .p-note')).toBeNull();
+    expect($$('a.hit')[0].getAttribute('href')).toBe(m.R.resultHash(hits[0].id, HW));
+  });
+
+  it('rows past the 10th show their snippet, then their words found when they come into view', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    // a word of the spec book with more than 10 hits
+    let q = '';
+    for (const w of ['אור', 'קודש', 'אמונה', 'נשמה', 'תורה', 'עולם']) {
+      if ((await m.Q.searchText(w)).hits.length > 12) { q = w; break; }
+    }
+    expect(q).not.toBe('');
+    type(pageBox(), q);
+    await until(() => $$('a.hit').length > 10, 'more than 10 results');
+    const hits = ctl.results.get(q)!.hits as import('../src/search').Hit[];
+    expect(hits[10].shown).toBeUndefined();
+    expect($$('a.hit')[10].querySelector('.p')!.textContent).toBe(hits[10].snip);
+    showAll();
+    const want = (await m.Q.shownFor([hits[10].idx], ctl.results.get(q)!.preds as import('../src/search').Preds))[0]!;
+    await until(() => $$('a.hit')[10].textContent !== hits[10].hw + hits[10].sec + hits[10].snip, 'the 11th row\'s words');
+    expect($$('a.hit')[10].textContent).toContain((want.pass || want.lead).split(' ')[0]);
+  });
+
+  it('an entry opened from a result: its words marked, the address without the query', async () => {
+    const id = ROWS[5][0];
+    const m = await app(m0hash(id) + '?q=' + encodeURIComponent(HW));
+    await until(() => ctl.marks.length > 0, 'the marks');
+    expect(ctl.marks[0].id).toBe(id);
+    expect(ctl.marks[0].match(HW)).toBe(true);
+    expect(ctl.marks[0].match('ו' + HW)).toBe(true);
+    expect(ctl.marks[0].match(NONSENSE)).toBe(false);
+    expect(location.hash).toBe(m.R.entryHash(id));
+    expect(ctl.notes).toEqual([]);
+  });
+
+  it('an old id opened from a result (F7): its entry now, still marked', async () => {
+    await app(m0hash(OLD) + '?q=' + encodeURIComponent(HW));
+    await until(() => ctl.marks.length > 0, 'the marks');
+    expect(ctl.marks[0].id).toBe(NOW);
+    expect(ctl.marks[0].match(HW)).toBe(true);
+  });
+
+  it('opened from a note\'s result: the entry marked, and its note\'s card with the words marked', async () => {
+    const id = ROWS[5][0];
+    const m = await app(m0hash(id) + '?q=' + encodeURIComponent(HW) + '&n=2');
+    await until(() => ctl.notes.length > 0, 'the note');
+    expect(ctl.notes).toEqual([[id, '2']]);
+    expect(ctl.marks.map((x) => !!x.note)).toEqual([false, true]);
+    expect(location.hash).toBe(m.R.entryHash(id));
   });
 });
 

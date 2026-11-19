@@ -330,6 +330,21 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hit .h span { font: 400 12px var(--ui); color: var(--muted); margin-right: 6px; }
 .hit .p { display: block; margin-top: 3px; font: 15.5px/1.6 var(--text); color: var(--ink); }
 .hit mark { background: var(--mark); color: inherit; border-radius: 2px; }
+/* F8: the opening words and the words found, clamped so a row hardly moves when its words come; the opening above a
+   note's words takes 2 lines at most, the note 3 */
+.hit .p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.hit .p.p-lead { -webkit-line-clamp: 2; }
+/* words found in a note: set apart as a note (the user, 19/11): its number, 1pt smaller, the muted ink, a rule on the
+   start side; no italic (Hebrew fonts have none, and a slanted fake reads badly) */
+.hit .p-note {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  margin-top: 6px; padding-inline-start: 10px; border-inline-start: 2px solid var(--mist);
+  font: 14.5px/1.6 var(--text); color: var(--muted);
+}
+.hit .p-note .n-lab { font: 12.5px var(--ui); }
+.hit .p-note .n-lab b { color: var(--cobalt); font-weight: 700; }
+/* the words of a search, in an entry opened from its result (and in its note's card) */
+mark.qm { background: var(--mark); color: inherit; border-radius: 2px; }
 .hits.stale .hit { opacity: .45; transition: opacity .15s ease; }   /* the previous letters' hits, until the new ones come */
 @media (max-width: 959px) {
   [data-typing="1"] .tabbar, [data-typing="1"] .prog { display: none; }

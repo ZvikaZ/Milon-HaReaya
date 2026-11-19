@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
-import { entryHash, go, isReader, noteHash, parse, quietHash, route, type Route } from './route';
+import { entryHash, go, isReader, noteHash, parse, quietHash, resultHash, route, type Route } from './route';
 import { byNum, entryIndex, entryRow, loadIndex, loadToc, resolveId, sections, startChunk, type EntryRow } from './data';
 import { migrate, migrated } from './migrate';
+import { markerFor, predsOf, prepareQuery } from './search';
 import { Reader } from './reader';
 import {
   activeTab, addVisit, closeTab, openSheet, openTab, place, switchTab, tabs, updateTab, type Place,
@@ -250,24 +251,31 @@ function ReaderView({ r }: { r: Route }) {
         if ('failed' in res) { e.offline(() => { if (live) route.set(parse(location.hash)); }); return; }
         if ('gone' in res) { await e.open(startChunk().n); if (live) openSheet({ kind: 'ref', id: r.id }); return; }
         const id = res.id;
-        if (id !== r.id) quietHash(r.note ? noteHash(id, r.note) : entryHash(id));
-        // a link to a note (#/e/<id>?n=3): the entry, then its note's card. The address drops the note first, so
-        // closing the card (history.back() to this step) doesn't come back to the link and open it again.
-        const note = () => {
-          if (!r.note || !live) return;
-          quietHash(entryHash(id));
-          e.openNote(id, r.note);
+        if (id !== r.id) quietHash(r.q ? resultHash(id, r.q, r.note) : r.note ? noteHash(id, r.note) : entryHash(id));
+        // opened from a search result (#/e/<id>?q=...): the query's words, as the search counts them (F8); stop.json
+        // only, fetched while the entry loads
+        const matchP = r.q
+          ? prepareQuery(r.q).then((pq) => { const ps = predsOf(pq); return (words: string[]) => markerFor(ps, words); })
+          : Promise.resolve(undefined);
+        // a link to a note (#/e/<id>?n=3): the entry, then its note's card. The address drops the note and the query
+        // first, so closing the card (history.back() to this step) doesn't come back to the link and open it again.
+        const note = async () => {
+          const match = await matchP;
+          if (!live) return;
+          if (r.note || r.q) quietHash(entryHash(id));
+          if (match) e.markWords(id, match);
+          if (r.note) e.openNote(id, r.note, match);
         };
         // the stored place's chunk, when the stored ids are this build's (else its `n` may name another chunk)
         const p = place.get();
-        if (p && p.id === id && migrated()) { await e.open(p.n, id); note(); return; }
+        if (p && p.id === id && migrated()) { await e.open(p.n, id); await note(); return; }
         const i = await entryIndex(id);
         const row = i === undefined ? undefined : entryRow(i);
         if (!live) return;
         if (row) {
           addVisit({ id: row[0], hw: row[1], sec: sections[row[3]] ? sections[row[3]].short : '' });
           await e.open(row[2], row[0], 0, true);
-          note();
+          await note();
         } else await e.open(startChunk().n);
       } else if (r.name === 'chunk') {
         await e.open(r.n);

@@ -372,6 +372,78 @@ describe('the reader', () => {
     expect(ev.note).not.toHaveBeenCalled();
   });
 
+  // F8 (docs/plan-result-text.md 7): an entry opened from a search result has the query's words marked
+  it('marks the words found in an entry, in its text only; the next open() takes them away and leaves the text as it was', async () => {
+    const { R, D, root } = await mount();
+    const rows = await D.loadIndex();
+    let art: HTMLElement | null = null, word = '';
+    for (const row of rows.slice(20)) {
+      await R.open(row[2], row[0]);
+      await settle();
+      art = root.querySelector<HTMLElement>('[id="' + CSS.escape(row[0]) + '"]');
+      const w = art && (art.textContent || '').split(/\s+/).find((x) => /^[א-ת]{4,}$/.test(x));
+      if (w && art!.querySelector('sup')) { word = w; break; }
+    }
+    expect(word).not.toBe('');
+    const before = art!.innerHTML;
+    const textNodes = () => { let n = 0; const tw = document.createTreeWalker(art!, NodeFilter.SHOW_TEXT); while (tw.nextNode()) n++; return n; };
+    const nodes0 = textNodes();
+    const match = (w: string) => w === word || /^\d+$/.test(w);    // a note mark's number must never be marked
+    const n = R.markWords(art!.id, () => match);
+    expect(n).toBeGreaterThan(0);
+    const marks = Array.from(art!.querySelectorAll('mark.qm'));
+    expect(marks.length).toBe(n);
+    expect(marks.every((m) => !m.closest('sup'))).toBe(true);
+    expect(marks.some((m) => m.textContent === word)).toBe(true);
+    expect(art!.textContent).toBe(new DOMParser().parseFromString('<div>' + before + '</div>', 'text/html').body.textContent);
+    // reopening (any open: another entry, the same one) unwraps them, the text nodes joined again
+    const row = rows.find((r) => r[0] === art!.id)!;
+    await R.open(row[2], row[0]);
+    await settle();
+    expect(art!.querySelector('mark.qm')).toBeNull();
+    expect(art!.innerHTML).toBe(before);
+    expect(textNodes()).toBe(nodes0);
+  });
+
+  it('a first mark below the screen is brought a third down, and the view holds it', async () => {
+    const { R, D, root } = await mount();
+    const rows = await D.loadIndex();
+    const row = rows[Math.floor(rows.length / 2)];
+    await R.open(row[2], row[0]);
+    await settle();
+    const art = root.querySelector<HTMLElement>('[id="' + CSS.escape(row[0]) + '"]')!;
+    const word = (art.textContent || '').split(/\s+/).find((x) => /^[א-ת]{3,}$/.test(x))!;
+    // in this layout a mark is at its entry's top: put it 2000 px into the entry
+    const spy = Element.prototype.getBoundingClientRect as unknown as { mockImplementation(f: (this: Element) => DOMRect): void };
+    spy.mockImplementation(function (this: Element) {
+      if (this.matches('mark.qm')) {
+        const a = rect(this.closest('article.e')!);
+        return { ...a, top: a.top + 2000, bottom: a.top + 2020, height: 20 } as DOMRect;
+      }
+      return rect(this);
+    });
+    R.markWords(art.id, () => (w) => w === word);
+    const first = art.querySelector('mark.qm')!;
+    expect(first.getBoundingClientRect().top).toBeCloseTo(VIEW / 3, 0);
+  });
+
+  it('a note opened from a result: its words marked in the card, the note itself untouched', async () => {
+    const { R, D, root, ev } = await mount();
+    for (const c of D.chunks) { await R.open(c.n); await settle(); if (root.querySelector('article.e sup.fn[data-fn]')) break; }
+    const sup = root.querySelector<HTMLElement>('article.e sup.fn[data-fn]')!;
+    const art = sup.closest<HTMLElement>('article.e')!;
+    const tpl = sup.closest('.chunk')!.querySelector<HTMLTemplateElement>(`template[id="fn-${sup.dataset.fn}"]`)!;
+    const clean = tpl.innerHTML;
+    const word = (tpl.content.textContent || '').split(/\s+/).find((x) => /^[א-ת]{3,}$/.test(x))!;
+    // the marker is asked with the note's own words
+    let asked: string[] = [];
+    expect(R.openNote(art.id, sup.textContent!.trim(), (ws) => { asked = ws; return (w) => w === word; })).toBe(true);
+    expect(asked).toContain(word);
+    const html: string = ev.note.mock.calls[ev.note.mock.calls.length - 1][0];
+    expect(html).toContain('<mark class="qm">' + word + '</mark>');
+    expect(tpl.innerHTML).toBe(clean);
+  });
+
   // the user, 17/11/2026: "when hovering over a note or a reference, can it open the popup window?"
   it('the mouse on a reference or a note mark says so, and when it leaves; a finger or a pen doesn\'t', async () => {
     const { R, D, root, ev } = await mount();

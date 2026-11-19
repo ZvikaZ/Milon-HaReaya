@@ -52,7 +52,8 @@ OUT = []
 #   (17/11/2026: entries.json 502,475; heads.json 491,981; the largest shard 322,858; the largest snippet file 5,189;
 #   18/11/2026: the largest positions file 182,000, pos/05d405de.json, the terms beginning המ)
 BUDGET = {"index/entries.json": 603000, "search/heads.json": 590000, "largest shard": 388000,
-          "largest snippet file": 6300, "largest positions file": 218000}
+          "largest snippet file": 6300, "largest positions file": 218000,
+          "largest text file": 70600}    # text/ (F8), 19/11/2026: 58,871 + 20%
 
 
 def say(*a):
@@ -108,10 +109,11 @@ class Chunk(HTMLParser):
             self.tpl = []
             self.tpl_id = a.get("id")
         elif tag == "article":
-            self.art = dict(id=a.get("id"), text=[], sups=[], links=[], plain=[], xrefs=[])
+            self.art = dict(id=a.get("id"), text=[], sups=[], links=[], plain=[], xrefs=[], spaced=[])
         elif tag == "sup" and self.art is not None:
             self.sup = [cls, a.get("data-fn"), []]
             self.art["sups"].append(self.sup)
+            self.art["spaced"].append(" ")
         elif tag == "a" and self.art is not None:
             self.art["links"].append(a.get("data-to"))
             self.xref = [a.get("data-to"), []]
@@ -136,6 +138,8 @@ class Chunk(HTMLParser):
             s = self.sink()
             if s is not None:
                 s.append("\n")
+            if self.art is not None and self.tpl is None:
+                self.art["spaced"].append(" ")
 
     def handle_endtag(self, tag):
         if tag == "template":
@@ -144,6 +148,7 @@ class Chunk(HTMLParser):
         elif tag == "article":
             self.art["text"] = "".join(self.art["text"])
             self.art["plain"] = "".join(self.art["plain"])      # without the footnote marks' numbers
+            self.art["spaced"] = "".join(self.art["spaced"])    # the same, each mark a space (text/, F8)
             self.articles.append(self.art)
             self.art = None
         elif tag == "sup":
@@ -165,6 +170,8 @@ class Chunk(HTMLParser):
             s = self.sink()
             if s is not None:
                 s.append("\n")
+            if self.art is not None and self.tpl is None:
+                self.art["spaced"].append(" ")
 
     def handle_data(self, data):
         s = self.sink()
@@ -172,6 +179,7 @@ class Chunk(HTMLParser):
             s.append(data)
             if self.art is not None and self.tpl is None and self.sup is None:
                 self.art["plain"].append(data)
+                self.art["spaced"].append(data)
         if self.sup is not None and self.tpl is None:
             self.sup[2].append(data)
         if self.xref is not None and self.tpl is None:
@@ -552,6 +560,61 @@ def check_ids(web, rows, fail, registry="web_ids.json"):
     say("ids: toc.json says %s; %d aliases (%d to nothing)" % (state, len(als), sum(1 for v in als.values() if v is None)))
 
 
+def lead_head(items):
+    """the entry's headword as webber's new_entry takes it, read from debug.json's items: the subject pieces before
+    the first piece of anything else that holds a letter or digit (line breaks and note marks aside)"""
+    head = []
+    for t, v in items:
+        if t == "new_line" or t in FOOT:
+            continue
+        if t.startswith("subject"):
+            head.append(v)
+            continue
+        if v.strip():
+            break
+    return "".join(head)
+
+
+def check_text(web, exp, arts, fail):
+    """text/ (F8, docs/plan-result-text.md): one file per webber.TEXT_ENTRIES entries; per entry [text, notes]. The
+    article's words (each note mark a space) are the headword's then the text's; the notes are the article's own
+    marks (sup.fn), in order, with their numbers and their templates' words."""
+    N = webber.TEXT_ENTRIES
+    files = sorted(os.listdir(os.path.join(web, "text")))
+    want_files = ["%03d.json" % n for n in range((len(arts) + N - 1) // N)]
+    if files != want_files:
+        fail("text/: %d files, %d expected" % (len(files), len(want_files)))
+        return
+    rows = []
+    for f in files:
+        part = json.load(open(os.path.join(web, "text", f), encoding="utf-8"))
+        if len(part) != N and f != files[-1]:
+            fail("text/%s: %d entries, not %d" % (f, len(part), N))
+        rows += part
+    if len(rows) != len(arts):
+        fail("text/: %d entries, the files have %d articles" % (len(rows), len(arts)))
+        return
+    norm = webber.normalize
+    bad, badn = [], []
+    for (pi, items), a, (text, notes) in zip(exp, arts, rows):
+        if norm(a["spaced"]) != norm(lead_head(items)) + norm(text):
+            bad.append(a["id"])
+        sups = [s for s in a["sups"] if s[0] == "fn" and s[1] is not None]
+        want = [(ws("".join(s[2])), norm(a["tpl"]["fn-" + s[1]])) for s in sups]
+        got = [(n, norm(t)) for n, t in notes]
+        if want != got:
+            badn.append(a["id"])
+    if bad:
+        fail("text/: %d entries whose text is not the article's after its headword, e.g. %r" % (len(bad), bad[:3]))
+    if badn:
+        fail("text/: %d entries whose notes are not the article's, e.g. %r" % (len(badn), badn[:3]))
+    big = max(os.path.getsize(os.path.join(web, "text", f)) for f in files)
+    if big > BUDGET["largest text file"]:
+        fail("text/: the largest file is %d bytes, over the budget %d" % (big, BUDGET["largest text file"]))
+    say("text/: %d files, %d entries, %d notes; the largest file %d bytes (%d)" % (
+        len(files), len(rows), sum(len(r[1]) for r in rows), big, BUDGET["largest text file"]))
+
+
 def shard_files(web):
     """search/'s full-text shards: its files but heads, manifest and stop (and the terms/ folder)"""
     d = os.path.join(web, "search")
@@ -782,6 +845,7 @@ def main():
                     fail("%s: footnote %s differs %s" % (a["id"], s[1], diff_at(w, g)))
     say("footnote marks checked: %d; entries whose text differs only in whitespace: %d %s" % (
         nfoot, len(wsonly), wsonly[:5]))
+    check_text(args.web, exp, arts, fail)
 
     # search files
     N = len(rows)

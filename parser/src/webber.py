@@ -15,6 +15,8 @@ the full dictionary text, so it is gitignored):
                         term), stop.json (stoplist), manifest.json (shard names), terms/<n>.json (the terms of n
                         letters, the most common first: "did you mean", #9) and terms/manifest.json (the lengths)
     snip/NNN.json       25 entries' text beginnings each (a search result's snippet)
+    text/NNN.json       10 entries each: [text as printed after the headword, [[note number, note text], ...]]
+                        (a search result's passage around its words, F8)
     pos/<hex>.json      word positions by term, the same shards as search/ (exact search ranks by how close the
                         words are; loaded only for it): {term: [[entry, first position, gaps...]]}
     report.txt          counts, sizes, the stoplist, unresolved circle references, warnings
@@ -48,6 +50,7 @@ import webids
 OUT = "webdata"
 LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
 SNIP_ENTRIES = 25      # entries per snippet file
+TEXT_ENTRIES = 10      # entries per text file (text/, F8: a search result's passage)
 POS_GAP = 50           # word positions: the gap between an entry's fields (headword, text, footnotes, sources)
 SNIP_CHARS = 120
 STOP_COUNT = 40
@@ -616,13 +619,20 @@ class Builder:
         # (האידיאה), "ולישר" + "י" (ולישרי), in 274 of the book's 7399 entries (lab/scripts/join_diff.py); the
         # positions of exact search counted them as two.
         last = None
+        # F8 (docs/plan-result-text.md): the text as printed after the headword, body and sources in their order
+        # (text/NNN.json, a search result's passage), and the entry's own notes with their marks' numbers. A piece
+        # glues to the one before it as above; a line break or a note mark is a space.
+        printed, note_list, glued = [], [], False
         for t, v in items:
             if t == "new_line" or t in FOOT:
                 if t == "footnote":
                     note = notes.get(self.rel(v))
                     if note:
-                        fns.append("".join(" " if c["style"] == "new_line" else c["text"] for c in note["content"]))
+                        ntext = "".join(" " if c["style"] == "new_line" else c["text"] for c in note["content"])
+                        fns.append(ntext)
+                        note_list.append([v.strip(), squash(strip_marks(ntext))])
                 last = None
+                glued = False
                 continue
             v = strip_marks(v)
             if leading and t.startswith("subject"):
@@ -633,9 +643,13 @@ class Builder:
             field = srcs if t.startswith("source") else body
             field.append(v if last is field else " " + v)
             last = field
+            printed.append(v if glued else " " + v)
+            glued = True
         hw_text = "".join(head).strip()
+        text = re.sub(r"^[-–־\s]+", "", squash("".join(printed)))
         return dict(sec=sec, page=pi, letter=letter, items=items, hw_text=hw_text, headless=False,
                     head=hw_text, body="".join(body).strip(), src="".join(srcs).strip(), fn=" ".join(fns),
+                    text=text, notes=note_list,
                     hw=re.sub(r"\s+", " ", hw_text).strip(" -:.,") or None)
 
     @staticmethod
@@ -1151,6 +1165,12 @@ class Builder:
         for n in range((len(E) + SNIP_ENTRIES - 1) // SNIP_ENTRIES):
             with open(os.path.join(OUT, "snip", "%03d.json" % n), "wb") as f:
                 f.write(dump([self.snippet(e) for e in E[n * SNIP_ENTRIES:(n + 1) * SNIP_ENTRIES]]))
+        # text/NNN.json (F8, docs/plan-result-text.md): per entry [text as printed after the headword, [[note's
+        # number, note's text], ...]], TEXT_ENTRIES a file; the site fetches only its visible results' files
+        os.makedirs(os.path.join(OUT, "text"))
+        for n in range((len(E) + TEXT_ENTRIES - 1) // TEXT_ENTRIES):
+            with open(os.path.join(OUT, "text", "%03d.json" % n), "wb") as f:
+                f.write(dump([[e["text"], e["notes"]] for e in E[n * TEXT_ENTRIES:(n + 1) * TEXT_ENTRIES]]))
 
     # ---- files ------------------------------------------------------------------------------------------------------
     def write_toc(self):
@@ -1186,7 +1206,7 @@ class Builder:
 
     def sizes(self):
         groups = {}
-        for g in ("chunks", "index", "search", "search/terms", "snip", "pos", "toc.json"):
+        for g in ("chunks", "index", "search", "search/terms", "snip", "text", "pos", "toc.json"):
             path = os.path.join(OUT, g)
             files = [path] if os.path.isfile(path) else [os.path.join(path, n) for n in sorted(os.listdir(path))
                                                          if os.path.isfile(os.path.join(path, n))]

@@ -1,11 +1,15 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from './store';
-import { entryHash, go, parse, route } from './route';
+import { entryHash, go, parse, resultHash, route } from './route';
 import { loadIndex, loadToc } from './data';
-import { addSearch, openEntryInNewTab, searches } from './state';
+import { addSearch, openTab, searches } from './state';
 import { Icon } from './icons';
-import { didYouMean, headsReady, isExact, loadHeads, searchText, suggest, unquote, type Hit, type Sugg } from './search';
+import {
+  didYouMean, headsReady, isExact, loadHeads, markerFor, searchText, shownFor, suggest, unquote, type Hit, type Preds,
+  type Shown,
+  type Sugg,
+} from './search';
 
 // Search as you type (docs/next-phase-web-apps.md 4.4): headwords first, then the text. The query lives in the
 // address (#/search?q=...), and two boxes write it: on phones the page's own box, at the top of the screen
@@ -39,25 +43,27 @@ export function setQuery(v: string) {
   } else go(h);
 }
 
-// the first result, for Enter in either box
-export const firstHit = store<string | null>(null);
-export function openResult(id: string, q: string) {
+// The first result, for Enter in either box. `text`: a hit of the text, opened with its words marked (F8); `num`:
+// its words are in that note, whose card opens.
+export type First = { id: string; text: boolean; num?: string };
+export const firstHit = store<First | null>(null);
+export function openResult(id: string, q: string, text = false, num?: string) {
   addSearch(q);
-  go(entryHash(id));
+  go(text ? resultHash(id, q, num) : entryHash(id));
 }
 export function searchKey(e: KeyboardEvent, q: string) {
   if (e.key === 'Escape') { setQuery(''); return; }
   if (e.key === 'Enter') {
     e.preventDefault();
-    const id = firstHit.get();
-    if (id) openResult(id, q);
+    const f = firstHit.get();
+    if (f) openResult(f.id, q, f.text, f.num);
   }
 }
 
 type Group = { hw: string; sec: string; id: string; n: number; fuzzy?: boolean };
 // `hq`: the query the text's hits are for. While the search for a newer one runs, the older hits stay, dimmed.
 // `dym`: "did you mean" for `hq`, when the text found nothing (#9); emptied at every keystroke.
-type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean; dym: string[] } | null;
+type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean; preds: Preds; dym: string[] } | null;
 
 // the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"), opening the first; quote
 // marks aside ("אמון" and אמון are one headword)
@@ -79,8 +85,10 @@ export const headRows = (t: string) => {
 };
 // What Enter opens: a headword found as typed; else the first hit of the text; else a headword one typo away. A
 // near headword at once would open it before the text's hits came (a word of the text that is no headword).
-const lead = (groups: Group[], hits: Hit[] | null) =>
-  groups[0] && !groups[0].fuzzy ? groups[0].id : !hits ? null : hits[0] ? hits[0].id : groups[0] ? groups[0].id : null;
+const lead = (groups: Group[], hits: Hit[] | null): First | null =>
+  groups[0] && !groups[0].fuzzy ? { id: groups[0].id, text: false } : !hits ? null
+    : hits[0] ? { id: hits[0].id, text: true, num: hits[0].shown && hits[0].shown.note }
+      : groups[0] ? { id: groups[0].id, text: false } : null;
 
 export function SearchView({ q }: { q: string }) {
   const [found, setFound] = useState<Found>(null);
@@ -116,7 +124,7 @@ export function SearchView({ q }: { q: string }) {
     window.clearTimeout(timer.current);
     if (!t) { setFound(null); setBusy(false); firstHit.set(null); return; }
     const groups = headRows(t);
-    setFound((f) => (f ? { ...f, q: t, groups, dym: [] } : { q: t, groups, hits: [], hq: '', total: 0, match: () => false, dym: [] }));
+    setFound((f) => (f ? { ...f, q: t, groups, dym: [] } : { q: t, groups, hits: [], hq: '', total: 0, match: () => false, preds: [], dym: [] }));
     firstHit.set(lead(groups, null));
     setBusy(true);
     timer.current = window.setTimeout(async () => {
@@ -128,7 +136,7 @@ export function SearchView({ q }: { q: string }) {
         dym = await didYouMean(t);
         if (g !== gen.current) return;
       }
-      setFound({ q: t, groups, hits: r.hits, hq: t, total: r.total, match: r.match, dym });
+      setFound({ q: t, groups, hits: r.hits, hq: t, total: r.total, match: r.match, preds: r.preds, dym });
       firstHit.set(lead(groups, r.hits));
       setBusy(false);
     }, found ? 120 : 0);
@@ -144,19 +152,24 @@ export function SearchView({ q }: { q: string }) {
     setQuery(ex ? words : '"' + words + '"');
     if (!wide() && input.current) input.current.focus();
   };
-  // a click opens the entry here; Ctrl/⌘+click or the middle button in a new tab
-  const open = (id: string, hw: string) => ({
-    onClick: (e: MouseEvent) => {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) { addSearch(q); openEntryInNewTab(id, hw); } else openResult(id, q);
-    },
-    onAuxClick: (e: MouseEvent) => {
-      if (e.button !== 1) return;
-      e.preventDefault();
-      addSearch(q);
-      openEntryInNewTab(id, hw);
-    },
-  });
+  // a click opens the entry here; Ctrl/⌘+click or the middle button in a new tab. A hit of the text opens with its
+  // words marked, and its note's card when its words are in a note (F8).
+  const open = (id: string, hw: string, text = false, num?: string) => {
+    const hash = text ? resultHash(id, t, num) : entryHash(id);
+    return {
+      onClick: (e: MouseEvent) => {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) { addSearch(q); openTab(hash, hw || 'קריאה'); } else openResult(id, q, text, num);
+      },
+      onAuxClick: (e: MouseEvent) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        addSearch(q);
+        openTab(hash, hw || 'קריאה');
+      },
+    };
+  };
+  const lazy = useLazyShown(found);
   return (
     <div class="page search">
       <form class="sbox" role="search" onSubmit={(e) => e.preventDefault()}>
@@ -215,10 +228,17 @@ export function SearchView({ q }: { q: string }) {
               <Fragment key={h.id}>
                 {/* where the hits holding every word as written end and the looser ones begin */}
                 {i > 0 && !h.asWritten && found.hits[i - 1].asWritten && <h3 class="tier">גם בצורות אחרות</h3>}
-                <a class="hit" href={entryHash(h.id)} {...open(h.id, h.hw)}>
-                  <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
-                  <span class="p"><Marked text={h.snip} match={found.match} /></span>
-                </a>
+                {(() => {
+                  const s = h.shown || (lazy.hq === found.hq ? lazy.m.get(h.id) : undefined);
+                  return (
+                    <a class="hit" href={resultHash(h.id, found.hq, s && s.note)} ref={s ? undefined : lazy.ref(h.id)}
+                      {...open(h.id, h.hw, true, s && s.note)}>
+                      <span class="h">{h.hw || h.sec}{h.hw ? <span>{h.sec}</span> : null}</span>
+                      {s ? <ShownText s={s} preds={found.preds} />
+                        : <span class="p"><Marked text={h.snip} match={found.match} /></span>}
+                    </a>
+                  );
+                })()}
               </Fragment>))}
           </section>
         )}
@@ -250,6 +270,73 @@ function Head({ hw, q }: { hw: string; q: string }) {
   if (q && hw.startsWith(q) && q.length < hw.length) return <><mark>{q}</mark>{hw.slice(q.length)}</>;
   if (hw === q) return <mark>{hw}</mark>;
   return <>{hw}</>;
+}
+
+// What a hit of the text shows (F8 + #60, docs/plan-result-text.md 5): the entry's opening words, "…", the words
+// found. Words found in a note are a block of their own under the opening, set apart as a note (the user, 19/11:
+// "make a visual note that it's a footnote, also in the search result"): its number, a smaller size, a rule.
+function ShownText({ s, preds }: { s: Shown; preds: Preds }) {
+  const match = markerFor(preds, (s.lead + ' ' + (s.pass || '')).split(/\s+/));
+  const open = s.lead ? <><Marked text={s.lead} match={match} />{s.leadCut ? ' …' : ''}</> : null;
+  if (s.pass === null) return <span class="p">{open}</span>;
+  // one "…" between the opening and the passage (the opening's)
+  const dots = s.cutStart && !(s.note === undefined && open && s.leadCut);
+  const pass = <>{dots ? '… ' : ''}<Marked text={s.pass} match={match} />{s.cutEnd ? ' …' : ''}</>;
+  if (s.note !== undefined) {
+    return (
+      <>
+        {open && <span class="p p-lead">{open}</span>}
+        <span class="p-note"><span class="n-lab">הערה <b>{s.note}</b></span> {pass}</span>
+      </>
+    );
+  }
+  return <span class="p">{open}{open ? ' ' : ''}{pass}</span>;
+}
+
+// Rows past the first FIRST_SHOWN (or whose text came too late): their words found when the row comes within 600 px
+// of the view. One observer for the list; a row is observed while it shows its snippet; what comes for an older
+// query is dropped.
+function useLazyShown(found: Found) {
+  const [got, setGot] = useState<{ hq: string; m: Map<string, Shown> }>({ hq: '', m: new Map() });
+  const cur = useRef(found);
+  cur.current = found;
+  const io = useRef<IntersectionObserver | null>(null);
+  const els = useRef(new Map<string, Element>());
+  const ids = useRef(new WeakMap<Element, string>());
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const o = new IntersectionObserver((es) => {
+      for (const e of es) {
+        if (!e.isIntersecting) continue;
+        o.unobserve(e.target);
+        const f = cur.current;
+        const id = ids.current.get(e.target);
+        const h = f && f.hits.find((x) => x.id === id);
+        if (!f || !h) continue;
+        const hq = f.hq;
+        shownFor([h.idx], f.preds).then(([s]) => {
+          if (!s || !cur.current || cur.current.hq !== hq) return;
+          setGot((g) => {
+            const m = g.hq === hq ? new Map(g.m) : new Map<string, Shown>();
+            m.set(h.id, s);
+            return { hq, m };
+          });
+        });
+      }
+    }, { rootMargin: '600px 0px' });
+    io.current = o;
+    els.current.forEach((el) => o.observe(el));
+    return () => { o.disconnect(); io.current = null; };
+  }, []);
+  const ref = (id: string) => (el: Element | null) => {
+    const prev = els.current.get(id);
+    if (prev && prev !== el && io.current) io.current.unobserve(prev);
+    if (!el) { els.current.delete(id); return; }
+    els.current.set(id, el);
+    ids.current.set(el, id);
+    if (io.current) io.current.observe(el);
+  };
+  return { hq: got.hq, m: got.m, ref };
 }
 
 // a snippet with the words the query matched marked

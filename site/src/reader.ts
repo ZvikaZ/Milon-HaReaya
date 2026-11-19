@@ -19,6 +19,46 @@ const articleOf = (el: Element) => {
   return a ? a.id : undefined;
 };
 
+// Marks the words of `root`'s text that `match` takes, each in <mark class="qm">: in its text nodes only, never
+// across an element (a word Word printed in two runs, <b>ה</b>אידיאה, is matched per piece), never inside a note
+// mark's number. Returns how many.
+function textNodes(root: Element): Text[] {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const p = (t as Text).parentElement;
+    if (p && !p.closest('sup, mark.qm')) nodes.push(t as Text);
+  }
+  return nodes;
+}
+// What to mark, given a stretch's words (search.ts markerFor: per query word its strongest form there)
+export type Marker = (words: string[]) => (word: string) => boolean;
+export function markWith(root: Element, mk: Marker): number {
+  const words: string[] = [];
+  for (const t of textNodes(root)) for (const w of (t.data || '').split(/\s+/)) if (w) words.push(w);
+  return markIn(root, mk(words));
+}
+export function markIn(root: Element, match: (word: string) => boolean): number {
+  const nodes = textNodes(root);
+  let n = 0;
+  for (const t of nodes) {
+    const parts = (t.data || '').split(/(\s+)/);
+    if (!parts.some((w, i) => i % 2 === 0 && w && match(w))) continue;
+    const frag = document.createDocumentFragment();
+    parts.forEach((w, i) => {
+      if (i % 2 === 0 && w && match(w)) {
+        const m = document.createElement('mark');
+        m.className = 'qm';
+        m.textContent = w;
+        frag.appendChild(m);
+        n++;
+      } else if (w) frag.appendChild(document.createTextNode(w));
+    });
+    t.parentNode!.replaceChild(frag, t);
+  }
+  return n;
+}
+
 export type PlaceInfo ={ id: string; n: number; hw: string | null; sec: string; letter: string | null; frac: number };
 export type ReaderEvents = {
   place(p: PlaceInfo): void;
@@ -114,6 +154,7 @@ export class Reader {
   async open(n: number, id?: string, offset = 0, flash = false) {
     this.last = [n, id, offset, flash];
     this.again = null;
+    this.clearMarks();
     const gen = ++this.gen;
     // a load still on its way belongs to the old generation: it will be dropped, so it no longer blocks new ones
     this.busy.up = this.busy.down = false;
@@ -337,16 +378,53 @@ export class Reader {
 
   /** A link to a note (#/e/<id>?n=3): the note numbered `num` in entry `id`, when the entry is in the page, opens
    *  as if its mark were tapped. The entry's own mark first (sup.fn), else a mention of the note (sup.fnr). */
-  openNote(id: string, num: string): boolean {
+  openNote(id: string, num: string, mk?: Marker): boolean {
     const art = document.getElementById(id);
     if (!art || !this.list.contains(art)) return false;
     const marks = Array.from(art.querySelectorAll<HTMLElement>('sup.fn, sup.fnr'))
       .filter((s) => (s.textContent || '').trim() === num);
     const fn = marks.find((s) => s.classList.contains('fn')) || marks[0] || null;
-    const html = this.noteOf(fn);
+    let html = this.noteOf(fn);
     if (!fn || html === null) return false;
+    // opened from a search result: the note's words marked, in a copy (the template is never touched, so a later
+    // tap shows the note clean; the card's own DOM belongs to Preact)
+    if (mk) {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      markWith(div, mk);
+      html = div.innerHTML;
+    }
     this.ev.note(html, num, fn, id);
     return true;
+  }
+
+  /** Opened from a search result (F8, docs/plan-result-text.md 7): the words of entry `id` that count for the query
+   *  marked, and, when the first one is below the screen, the view moved so it stands a third down. The reader's
+   *  pin is then that mark, so the view holds it while neighbouring chunks or the font arrive. */
+  markWords(id: string, mk: Marker): number {
+    const art = document.getElementById(id);
+    if (!art || !this.list.contains(art)) return 0;
+    const n = markWith(art, mk);
+    const first = art.querySelector('mark.qm');
+    if (first) {
+      const r = first.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 8) {
+        window.scrollTo(0, r.top + window.pageYOffset - Math.max(headOffset() + 8, window.innerHeight / 3));
+      }
+      this.pin = { el: first, top: first.getBoundingClientRect().top };
+      this.lastY = window.pageYOffset;
+    }
+    return n;
+  }
+
+  // the marks of an earlier search go when the reader opens anything (unwrapped, the text nodes joined again)
+  private clearMarks() {
+    this.list.querySelectorAll('mark.qm').forEach((m) => {
+      const p = m.parentNode!;
+      while (m.firstChild) p.insertBefore(m.firstChild, m);
+      p.removeChild(m);
+      p.normalize();
+    });
   }
   private hoverOut = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;

@@ -9,6 +9,13 @@
 
 ## Now
 
+- **F8 + #60, a result shows the words it found (19/11 morning; tested, committed, the preview next):** plan `docs/plan-result-text.md` (four review rounds), with your two additions:
+  - a row shows the entry's **opening words, "…", then the words found** (your "both the first lines and the search result, with '...'"); words near the start are one stretch from the start;
+  - words found **in a note** are a block of their own under the opening: "הערה 9", the number in the note marks' blue, 1 pt smaller, the muted ink, a thin rule on its start side. No italic: Hebrew fonts have none, and a slanted fake reads badly;
+  - a click (or Enter) opens the entry with the words marked, and the first one a third down the screen if it was below it; a note's result opens the note's card with them marked. The marks go at the next entry opened;
+  - **the word as typed beats its looser forms:** the search counts שם for לשם (half weight). The first look at the rows showed "ושם ... ושם ... ושם" over the entry's one לשם, and an opened entry's first mark on a bare "שם". Now a row's passage prefers the word itself, and per query word only its strongest form in the row (or the entry) is marked;
+  - data: `text/NNN.json`, each entry's text and notes, 10 entries a file (761 files, 1.56 MB gzip for the book; a search fetches the first ten results' files, about 17 KB, and more as you scroll). `qa/web_check.py` checks every entry's text and notes against its HTML.
+- **The new DOCX (the Rav's, checked by the parser session) is built into the web data:** the stable ids kept all 7607 (7606 the same text, one a close match, `מדרגות אישיות/יסוד-החזיון-של-צדיק-יסוד-עולם`). Not deployed yet: it goes with F8.
 - **F7, stable ids: live on the main site since 20:20** (with #59), the browser suite against it 40 of 40 (4 skipped by design). Commits `1077cbf` (the parser), `da8c813` (the site), `cf47676`, and two e2e tests. **A build from a new DOCX may be deployed again:** its report says which ids it kept, moved or retired. Plan `docs/plan-stable-ids.md` (four review rounds). What it does:
   - an entry keeps its id across rebuilds: a registry, `parser/web_ids.json`, remembers every id ever given and the entry's text; each build matches its entries to it (the same text, else a close one). A new entry gets a number never used before;
   - an id whose entry left the book leads to its entry's new id only when the same text moved (another headword or section); otherwise to nothing (`index/aliases.json`);
@@ -47,9 +54,10 @@
   - webber (`67cd329`): an entry per headword line (6439 → 7612 entries; circle refs linking nowhere 1438 → 1356), punctuation tags (#46), short sources on one line (F2), a wrong link of "שני" fixed;
   - hover previews (#34): hover previews (#34) ✅. The browser test with a real mouse passes: the card opens, stays on the way into it and inside it, and goes when the mouse leaves. It works for a note too; a click keeps the card; phones get nothing on hover. The preview isn't redeployed yet; that waits until you're back, since it may ask for permission.
 - **Next, in order:**
-  1. a search result shows where the words are, in the text or in a note, and the entry opens with them marked (F8 + #60): plan, review, build.
-- **Not committed:** `site/test/notes.test.ts`, the start of F8's tests (note-only words are found).
+  1. F8 + the new DOCX: the preview, its browser suite, then the main site and its suite.
+  2. #25 circle references to zero; F3 keyboard; F4 export and import; F6.
 - **Last commits:**
+  - F8 + #60 (this morning): a result's words found, the entry opened marked;
   - `1077cbf` and the next: stable ids (F7);
   - `3d2abca`: every row of "ועוד N ערכים" names its section (#59);
   - `a6a4fe7`: `qa/web_fixtures.py` no longer leaves behind a debug file the parse made (found by the parser session);
@@ -182,7 +190,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 57 | 18/11 pm | **Light mode by default** | ✅ tested (`25dba07`): the default is light on a dark device; a stored "system" from before is moved to light, an explicit choice kept (unit; browser with a dark device) |
 | 58 | 18/11 pm | A reader's suggestion: **remove a saved entry from the saved list** without opening it (a small ✕). "אני רוצה לעשות את זה" | ✅ tested (`25dba07`): the ✕ removes it, "בטל" puts it back in its place (screens; browser) |
 | 59 | 18/11 19:30 | On "ועוד 13 ערכים בשם קדושה" (a screenshot): **say on each row which section it is from** | ✅ tested (`3d2abca`): every row names its section, the card's own too (screens: fails without it); live 20:20 |
-| 60 | 18/11 19:30 | A reminder: **"the search doesn't work in the notes"**: search the notes too; weight headword high, text medium, note low; **always show the matching text in the result** | Checked: the notes are searched, and weighted so already (headword 10, text 1, note 0.5, source 0.3). A word found only in notes finds its entries on both books (`site/test/notes.test.ts`). What fails is the result: it shows the entry's opening words, never the note, so nothing seems to match. ⬜ = F8 with the notes: the result's text around the words (a note's marked "בהערה"), the entry opened with them marked |
+| 60 | 18/11 19:30 | A reminder: **"the search doesn't work in the notes"**: search the notes too; weight headword high, text medium, note low; **always show the matching text in the result** | Checked: the notes are searched, and weighted so already (headword 10, text 1, note 0.5, source 0.3). A word found only in notes finds its entries on both books (`site/test/notes.test.ts`). What fails is the result: it shows the entry's opening words, never the note, so nothing seems to match. ✅ tested with F8: a word found in a note shows the note in its row, "הערה N", and opens the note's card marked (unit, screens, browser on the full book) |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
 
 ## Found along the way (not requested)
@@ -192,7 +200,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | F1 | **Fonts:** the page waits for Google's font stylesheet before showing anything (5 s on a slow connection tonight). The design's budget is one font file at most, and we load 4 weights from Google. Serve one subset font from the site itself, without blocking | ✅ tested (`25dba07`): one variable font from the site (`@fontsource-variable/frank-ruhl-libre`); a browser test: the page loads nothing from other sites and sets the text in that font |
 | F2 | A short source breaks across lines ("[ר"מ" / "קיז]"). Keep short sources on one line | ✅ tested (`67cd329`): up to 22 characters; a browser test (it found 25 split on one phone screen without the rule) |
 | F7 | **Ids of repeated headwords** (`אהבה~3`) are numbered in book order, so an earlier new entry with the same headword shifts them: tonight's cut moved 21. Before publication nothing is lost; after it, a saved item or a shared link would open another entry of the same headword. Make them stable (e.g. by the entry's first words) before the first public link | ✅ `1077cbf` + the site side (plan `docs/plan-stable-ids.md`) |
-| F8 | **A result shows the entry's beginning, not the place of the words.** In "לשם רמח"ל" 3 of the 4 exact results show neither word, so you can't see why they were found. Show a snippet around the words (from the positions; the text is in the chunks), and mark the words when the entry opens | ⬜ Polish |
+| F8 | **A result shows the entry's beginning, not the place of the words.** In "לשם רמח"ל" 3 of the 4 exact results show neither word, so you can't see why they were found. Show a snippet around the words (from the positions; the text is in the chunks), and mark the words when the entry opens | ✅ tested (plan `docs/plan-result-text.md`): the opening, "…", the words found; the entry opened marked. Unit (the matchers against the index on 200 words of the full book), screens, reader, browser (phone and wide) |
 | F3 | 🆕 **Keyboard:** references and note marks can't be reached with Tab (they are links without an address) | ⬜ Polish |
 | F4 | 🆕 **Export and import of saved items and history.** The design calls for it because iPhone may wipe a PWA's storage after long disuse | ⬜ Polish |
 | F5 | The browser tests against the preview link timed out on tonight's slow connection. Again 18/11 15:30, on the main site too (unchanged since it passed at 10:15): four workers each load the full book's search at once over ~700 KB/s. Remote runs go one worker at a time (`-- --workers=1`) | ⬜ rerun |
@@ -205,7 +213,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [x] **#P2 The glossary** (done in `67cd329`, checked 18/11) (פרושי מילים, one entry of 54 terms): each term its own entry. With #31: an entry is cut where a real headword opens a line, in about 700 blocks of the book. Example: "מגמתם ותעודתם של ישראל" inside the block of ישראל. Its effect on the PDF: none (the print has no entries).
 - [x] #52 exact search (quotes, an "מדויק" switch; typed plainly, the exact hits first).
 - [x] #9 one typo in a headword, "did you mean". Tests both ways: an exact search never shows a fuzzy hit, and a fuzzy one shows exact hits first.
-- [ ] F8 a result's snippet at the words; the entry opens with them marked.
+- [x] F8 a result's snippet at the words; the entry opens with them marked (+ #60, the notes).
 - [ ] #25 circle references.
 - [x] F1 fonts.
 - [ ] F3 keyboard, F4 export and import.

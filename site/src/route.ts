@@ -8,7 +8,7 @@ import { store } from './store';
 // A note is named by the number the reader sees in the entry, not by webber's keys (they hold the DOCX's page
 // numbers, which a new version of the book moves).
 export type Route =
-  | { name: 'home' } | { name: 'read' } | { name: 'entry'; id: string; note?: string } | { name: 'chunk'; n: number }
+  | { name: 'home' } | { name: 'read' } | { name: 'entry'; id: string; note?: string; q?: string } | { name: 'chunk'; n: number }
   | { name: 'search'; q: string } | { name: 'saved' } | { name: 'history' };
 
 export function parse(hash: string): Route {
@@ -19,7 +19,12 @@ export function parse(hash: string): Route {
     const q = rest.indexOf('?');
     const id = decodeURIComponent(q < 0 ? rest : rest.slice(0, q));
     const m = q < 0 ? null : /[?&]n=([^&]+)/.exec(rest.slice(q));
-    return m ? { name: 'entry', id, note: decodeURIComponent(m[1]) } : { name: 'entry', id };
+    // ?q=: opened from a search result, its words to be marked (F8)
+    const s = q < 0 ? null : /[?&]q=([^&]+)/.exec(rest.slice(q));
+    const r: Route = { name: 'entry', id };
+    if (m) r.note = decodeURIComponent(m[1]);
+    if (s) r.q = decodeURIComponent(s[1]);
+    return r;
   }
   if (h.startsWith('/c/')) return { name: 'chunk', n: parseInt(h.slice(3), 10) || 0 };
   if (h.startsWith('/search')) {
@@ -34,6 +39,9 @@ export function parse(hash: string): Route {
 
 export const entryHash = (id: string) => '#/e/' + encodeURIComponent(id).replace(/%2F/g, '/');
 export const noteHash = (id: string, num: string) => entryHash(id) + '?n=' + encodeURIComponent(num);
+// an entry opened from a search result: its words marked, and the note's card when they are in note `num` (F8)
+export const resultHash = (id: string, q: string, num?: string) =>
+  entryHash(id) + '?q=' + encodeURIComponent(q) + (num ? '&n=' + encodeURIComponent(num) : '');
 export const isReader = (r: Route) => r.name === 'read' || r.name === 'entry' || r.name === 'chunk';
 
 export const route = store<Route>(parse(location.hash));

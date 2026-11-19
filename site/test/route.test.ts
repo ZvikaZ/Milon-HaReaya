@@ -50,6 +50,18 @@ describe('entry ids in the address', () => {
     expect(R.isReader(R.parse(R.noteHash('a/b', '1')))).toBe(true);
   });
 
+  // F8: an entry opened from a search result carries the query (and the note its words are in)
+  it('a result\'s link: the entry, the query and the note, for every kind of id and query', async () => {
+    const R = await load();
+    for (const id of IDS) {
+      for (const q of ['אמונה', '"לשם רמח"ל"', 'a&n=5 ?x#y', 'אור  חדש']) {
+        expect(R.parse(R.resultHash(id, q))).toEqual({ name: 'entry', id, q });
+        location.hash = R.resultHash(id, q, '7');
+        expect(R.parse(location.hash)).toEqual({ name: 'entry', id, q, note: '7' });
+      }
+    }
+  });
+
   it('survives a real trip through location.hash', async () => {
     const R = await load();
     for (const id of IDS) {

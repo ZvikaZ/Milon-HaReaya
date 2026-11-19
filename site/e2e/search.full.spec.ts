@@ -118,7 +118,8 @@ test('exact search: "לשם רמח"ל" typed in quotes, then the switch', async 
   const marks = (await page.locator('.hit mark').allTextContents()).map((m) => m.replace(/["'״׳]/g, '').replace(/[^א-ת]/g, ''));
   for (const m of marks) expect(/^[והבלמשכ]{0,2}(לשם|רמחל)$/.test(m), m).toBe(true);
   await page.screenshot({ path: info.outputPath('exact.png') });
-  const hrefs = () => page.locator('a.hit').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  // the entries listed (a hit's link carries its query too: F8)
+  const hrefs = () => page.locator('a.hit').evaluateAll((as) => as.map((a) => (a.getAttribute('href') || '').replace(/\?.*$/, '')));
   const exactHits = await hrefs();
   // the switch off = the query as the user types it, without quotes (18/11): the exact hits first, then a line,
   // then the looser ones
@@ -164,6 +165,142 @@ test('one typo: the headword under "בכתיב קרוב"; "האם התכוונת
   await expect(page).toHaveURL(new RegExp('#/search\\?q=' + encodeURIComponent('גאולה') + '$'));
   await expect(page.locator('a.hit').first()).toBeVisible();
   await expect(dym).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// ---- F8 + #60 (docs/plan-result-text.md 8): a result shows the words found, and opens with them marked ----
+
+async function searchFor(page: Page, wide: boolean, q: string) {
+  await page.goto('/#/search');
+  await expect(page.locator('.results')).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+  const input = wide ? page.locator('.searchpill input') : page.locator('.sbox input');
+  await input.click();
+  await page.keyboard.type(q, { delay: 30 });
+  await expect(page.locator('a.hit').first()).toBeVisible();
+  await expect(page.locator('.results section.hits')).not.toHaveClass(/stale/);
+  await expect(page.locator('.spin')).toHaveCount(0);
+  return input;
+}
+
+// a word the book has in its notes only (its index postings all field 2), found by the page itself so the test
+// runs on any build
+const noteOnly = (page: Page) => page.evaluate(async () => {
+  const get = async (u: string) => (await fetch(u)).json();
+  for (const code of (await get('data/search/manifest.json')) as string[]) {
+    const obj = (await get('data/search/' + code + '.json')) as Record<string, [number, number, number][]>;
+    for (const [t, ps] of Object.entries(obj)) {
+      if (/^[א-ת]{5,}$/.test(t) && ps.length >= 1 && ps.length <= 3 && ps.every((p) => p[1] === 2)) return t;
+    }
+  }
+  return '';
+});
+
+test('a word found in a note: the row shows the note, its number, the word; the click opens the note marked', async ({ page }, info) => {
+  const errors = watch(page);
+  const wide = info.project.name.startsWith('wide');
+  await page.goto('/#/search');
+  const w = await noteOnly(page);
+  expect(w).not.toBe('');
+  await searchFor(page, wide, '"' + w + '"');
+  const row = page.locator('a.hit').first();
+  const note = row.locator('.p-note');
+  await expect(note).toBeVisible();
+  await expect(note.locator('.n-lab')).toHaveText(/^הערה \S+$/);
+  await expect(note.locator('mark').first()).toBeVisible();
+  // set apart: smaller than the text, a rule on its start side
+  const look = await note.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const lead = el.parentElement!.querySelector('.p');
+    return { size: parseFloat(s.fontSize), lead: lead ? parseFloat(getComputedStyle(lead).fontSize) : null, rule: s.borderInlineStartWidth };
+  });
+  if (look.lead !== null) expect(look.size).toBeLessThan(look.lead);
+  expect(look.rule).toBe('2px');
+  await page.screenshot({ path: info.outputPath('note-hit.png') });
+  const num = ((await note.locator('.n-lab b').textContent()) || '').trim();
+  await row.click();
+  // the entry, then its note's card with the word marked; the address back to the entry alone
+  const card = page.locator('.sh-text.note');
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(card.locator('mark.qm').first()).toBeVisible();
+  await expect(page).toHaveURL(/#\/e\/[^?]+$/);
+  await page.screenshot({ path: info.outputPath('note-open.png') });
+  expect(num).not.toBe('');
+  expect(errors).toEqual([]);
+});
+
+test('on a phone (360 px): every row of the first ten shows a word found inside its clamp', async ({ page }, info) => {
+  const errors = watch(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await searchFor(page, false, 'לשם רמח"ל');     // a phone's screen in every project: the page's own box
+  const rows = page.locator('a.hit');
+  const n = Math.min(10, await rows.count());
+  expect(n).toBeGreaterThan(0);
+  for (let k = 0; k < n; k++) {
+    const seen = await rows.nth(k).evaluate((a) => {
+      // the found words: the passage's marks (after the "…" of the opening, or the note block)
+      const boxes = Array.from(a.querySelectorAll('.p, .p-note'));
+      let any = false;
+      for (const b of boxes) {
+        const r = b.getBoundingClientRect();
+        for (const m of Array.from(b.querySelectorAll('mark'))) {
+          const mr = m.getBoundingClientRect();
+          any = any || (mr.top >= r.top - 1 && mr.bottom <= r.bottom + 1);
+        }
+      }
+      return { any, text: a.textContent };
+    });
+    expect(seen.any, seen.text || '').toBe(true);
+    expect(seen.text).not.toMatch(/…\s*…/);        // one "…" between the opening and the words found
+  }
+  // the words as typed, not their looser forms, where the entry has them (19/11: three ושם over the entry's לשם):
+  // in the rows that hold both words as written, the marks of לשם are the word itself
+  const tier = await page.locator('.results section.hits').evaluate((sec) => {
+    const out: string[][] = [];
+    for (const el of Array.from(sec.children)) {
+      if (el.matches('h3.tier')) break;
+      if (el.matches('a.hit')) out.push(Array.from(el.querySelectorAll('mark')).map((m) => m.textContent || ''));
+    }
+    return out;
+  });
+  expect(tier.length).toBeGreaterThan(0);
+  for (const ms of tier) expect(ms.some((m) => /^[והבלמשכ]{0,2}(לשם|רמח"ל)/.test(m.replace(/['׳״]/g, (c) => (c === '״' ? '"' : c)))), ms.join(' ')).toBe(true);
+  await page.screenshot({ path: info.outputPath('phone-rows.png'), fullPage: false });
+  expect(errors).toEqual([]);
+});
+
+test('a text hit opens its entry with the words marked, the first mark in view after the neighbours load', async ({ page }, info) => {
+  const errors = watch(page);
+  const wide = info.project.name.startsWith('wide');
+  await searchFor(page, wide, 'לשם רמח"ל');
+  // the first row whose words are in the text (no note block): the hits holding both words as written come first
+  const row = page.locator('a.hit:not(:has(.p-note))').first();
+  const before = await page.locator('.results section.hits > *').evaluateAll((els) => {
+    const i = els.findIndex((e) => e.matches('a.hit:not(:has(.p-note))'));
+    return els.slice(0, i).some((e) => e.matches('h3.tier'));
+  });
+  expect(before, 'the row is among the hits holding both words as written').toBe(false);
+  await row.click();
+  await expect(page.locator('.reader mark.qm').first()).toBeAttached({ timeout: 10_000 });
+  await expect(page).toHaveURL(/#\/e\/[^?]+$/);
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(400);
+  const r = await page.locator('.reader mark.qm').first().evaluate((m) => {
+    const b = m.getBoundingClientRect();
+    return { top: b.top, bottom: b.bottom, h: window.innerHeight };
+  });
+  expect(r.top).toBeGreaterThanOrEqual(0);
+  expect(r.bottom).toBeLessThanOrEqual(r.h);
+  // the word itself, not a looser form, where the entry has it (19/11: a bare שם came first); this row's entry has
+  // both words as written
+  const firstMark = ((await page.locator('.reader mark.qm').first().textContent()) || '').replace(/״/g, '"');
+  expect(firstMark).toMatch(/לשם|רמח"ל/);
+  await page.screenshot({ path: info.outputPath('opened-marked.png') });
+  // the next search's entry: the old marks are gone
+  await page.goto('/#/search');
+  await searchFor(page, wide, WORD);
+  await page.locator('a.hit').first().click();
+  await expect(page.locator('.reader mark.qm').first()).toBeAttached({ timeout: 10_000 });
+  for (const m of await page.locator('.reader mark.qm').allTextContents()) expect(m).not.toMatch(/לשם|רמח/);
   expect(errors).toEqual([]);
 });
 

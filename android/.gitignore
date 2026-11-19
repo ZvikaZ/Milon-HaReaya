@@ -38,3 +38,7 @@ local.properties
 *.p12
 *.json
 keystore.properties
+
+# The Play store listing (gradlew bootstrapListing / publishReleaseListing): it holds the contact email and the
+# editor's preface (the book's text), and the repo is public
+/app/src/main/play/

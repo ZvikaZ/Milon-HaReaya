@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useStore } from './store';
 import { entryHash, go, isReader, noteHash, parse, quietHash, resultHash, route, type Route } from './route';
-import { byNum, entryIndex, entryRow, loadIndex, loadToc, resolveId, sections, startChunk, type EntryRow } from './data';
+import { byNum, entryIndex, entryRow, loadIndex, loadToc, placeName, resolveId, sections, startChunk, type EntryRow } from './data';
 import { migrate, migrated } from './migrate';
 import { markerFor, predsOf, prepareQuery } from './search';
 import { Reader } from './reader';
@@ -273,7 +273,7 @@ function ReaderView({ r }: { r: Route }) {
         const row = i === undefined ? undefined : entryRow(i);
         if (!live) return;
         if (row) {
-          addVisit({ id: row[0], hw: row[1], sec: sections[row[3]] ? sections[row[3]].short : '' });
+          addVisit({ id: row[0], hw: row[1], sec: placeName(row[3], row[2]) });
           await e.open(row[2], row[0], 0, true);
           await note();
         } else await e.open(startChunk().n);

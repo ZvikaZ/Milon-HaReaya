@@ -1,4 +1,4 @@
-import { byId, byNum, chunkHtml, chunks, letterName, loadToc, sectionOf, totalEntries, type ChunkInfo } from './data';
+import { byId, byNum, chunkHtml, chunks, letterName, loadToc, placeName, sectionOf, totalEntries, type ChunkInfo } from './data';
 
 // The continuous reader: the book's chunks (pre-rendered HTML from the parser) one after another in the page,
 // loaded as the reader nears either end and dropped far from it, so a weak phone holds a few hundred entries at most.
@@ -327,7 +327,7 @@ export class Reader {
     if (!c) return;
     const hw = a.querySelector('.hw');
     this.ev.place({
-      id: a.id, n: c.n, hw: hw ? hw.textContent!.trim() : null, sec: sectionOf(c).short || sectionOf(c).title,
+      id: a.id, n: c.n, hw: hw ? hw.textContent!.trim() : null, sec: placeName(c.sec, c.n) || sectionOf(c).title,
       letter: letterName(c), frac: Number(a.dataset.i || 0) / totalEntries,
     });
   }
@@ -450,7 +450,7 @@ export class Reader {
     const art = t.closest<HTMLElement>('article.e');
     if (hw && art) {
       const c = byNum.get(Number(art.closest<HTMLElement>('.chunk')!.dataset.n));
-      this.ev.entry(art.id, hw.textContent!.trim(), c ? sectionOf(c).short : '');
+      this.ev.entry(art.id, hw.textContent!.trim(), c ? placeName(c.sec, c.n) : '');
       return;
     }
     const sel = window.getSelection();

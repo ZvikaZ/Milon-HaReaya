@@ -10,7 +10,7 @@ export type ChunkInfo = {
 };
 // A section that opens with its own contents (the appendices): its parts, each with its title, its first chunk,
 // the word its letters are named by ("מכתב": "מכתב א") and how many names its list of names has (index/names.json)
-export type Part = { t: string; n: number; lw?: string; names?: number };
+export type Part = { t: string; n: number; lw?: string; short?: string; names?: number };
 export type Section = { sec: number; title: string; short: string; kind: string; chunks: ChunkInfo[]; parts?: Part[] };
 export type EntryRow = [string, string | null, number, number, number];   // id, headword, chunk, section, snippet file
 
@@ -163,6 +163,17 @@ export async function entryArticle(id: string): Promise<{ el: HTMLElement; chunk
 }
 
 export function sectionOf(c: ChunkInfo): Section { return sections[c.sec]; }
+
+// Where an entry is, in a word or two (a search result, the history, a card): its part's short name in a section
+// made of parts that names one (webber's PART_SHORT: "פרושי הרב טאו", not "נספחות"; the user, 20/11/2026), else its
+// section's short name.
+export function placeName(sec: number, chunkN?: number): string {
+  const s = sections[sec];
+  if (!s) return '';
+  const c = chunkN === undefined ? undefined : byNum.get(chunkN);
+  const p = c && c.part !== undefined && s.parts ? s.parts[c.part] : undefined;
+  return (p && p.short) || s.short;
+}
 
 // The book's opening (dedication, approbations, prefaces, abbreviations, signs: webber's sections of kind
 // "front") is one row of the table of contents, "הקדמות", and reading with no saved place starts after it, at

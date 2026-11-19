@@ -1013,7 +1013,7 @@ function partsBook() {
   fs.cpSync(SPEC_DATA, dir, { recursive: true });
   const toc = JSON.parse(fs.readFileSync(path.join(dir, 'toc.json'), 'utf8'));
   const s = toc.sections[1];
-  s.parts = [{ t: 'מחקרים והשוואות', n: 4, names: 3 }, { t: 'שני מכתבים לבירור', n: 5, lw: 'מכתב' }];
+  s.parts = [{ t: 'מחקרים והשוואות', n: 4, names: 3 }, { t: 'שני מכתבים לבירור', n: 5, lw: 'מכתב', short: 'פרושי הרב טאו' }];
   s.chunks[0].part = 0;
   s.chunks[1].part = 1;
   fs.writeFileSync(path.join(dir, 'toc.json'), JSON.stringify(toc));
@@ -1100,6 +1100,19 @@ describe('a section made of parts (the appendices)', () => {
     expect(D.letterName(D.byNum.get(5)!)).toBe('מכתב ב');
     expect(D.letterName(D.byNum.get(4)!)).toBeNull();
     expect(D.letterName(D.byNum.get(1)!)).toBe('ב');        // a letter of a section without parts, as it was
+  });
+
+  // the user, 20/11/2026: a result of Rav Tau's glossary said "נספחות"; it is his part's name (webber's PART_SHORT)
+  // (the search results: search.test.ts, which runs the real engine)
+  it('an entry of a part with a short name is placed by it; other entries by their section', async () => {
+    partsBook();
+    dir = net.root;
+    const D = await import('../src/data');
+    await D.loadToc();
+    expect(D.placeName(1, 5)).toBe('פרושי הרב טאו');
+    expect(D.placeName(1, 4)).toBe(D.sections[1].short);     // a part with no short name
+    expect(D.placeName(0, 1)).toBe(D.sections[0].short);     // a section without parts
+    expect(D.placeName(1)).toBe(D.sections[1].short);
   });
 });
 

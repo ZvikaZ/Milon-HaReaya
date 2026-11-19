@@ -324,3 +324,28 @@ describe('search failures', () => {
     expect(net.log.some((u) => u.indexOf(S.hex2(q)) >= 0)).toBe(false);
   });
 });
+
+// the user, 20/11/2026: a result of Rav Tau's glossary said "נספחות"; a part's short name (webber's PART_SHORT) names
+// its entries' place in the headword rows and the text results. A copy of the spec book whose second section's
+// chunk 5 is such a part.
+describe('the place a result names', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milon-place-'));
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  it('an entry of a part with a short name: the part\'s name; an entry elsewhere: its section\'s', async () => {
+    fs.cpSync(SPEC_DATA, dir, { recursive: true });
+    const toc = JSON.parse(fs.readFileSync(path.join(dir, 'toc.json'), 'utf8'));
+    const sec = toc.sections[1];
+    sec.parts = [{ t: 'מחקרים', n: 4 }, { t: 'פרושי מילים', n: 5, short: 'פרושי הרב טאו' }];
+    sec.chunks.forEach((c: { file: string; part?: number }) => { c.part = c.file === 'chunks/005.html' ? 1 : 0; });
+    fs.writeFileSync(path.join(dir, 'toc.json'), JSON.stringify(toc));
+    const rows: [string, string | null, number, number, number][] = JSON.parse(fs.readFileSync(path.join(dir, 'index', 'entries.json'), 'utf8'));
+    const S = await engine(dir);
+    const one = (r: (typeof rows)[number]) => r[1] && !rows.some((o) => o !== r && o[1] === r[1]);
+    const inPart = rows.find((r) => r[2] === 5 && one(r))!;
+    const outside = rows.find((r) => r[3] === 1 && r[2] !== 5 && one(r))!;
+    expect(S.suggest(inPart[1]!).find((x) => x.id === inPart[0])!.sec).toBe('פרושי הרב טאו');
+    expect(S.suggest(outside[1]!).find((x) => x.id === outside[0])!.sec).toBe(sec.short);
+    const hit = (await S.searchText(inPart[1]!)).hits.find((h) => h.id === inPart[0])!;
+    expect(hit.sec).toBe('פרושי הרב טאו');
+  });
+});

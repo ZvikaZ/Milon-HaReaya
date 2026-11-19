@@ -1,7 +1,7 @@
 // The search engine: headword suggestions (a binary search in search/heads.json) and full text (shards by the first
 // two letters of a term, snippets from snip/). The formats are webber.py's (its docstring, normalize, variants,
 // skeleton, hex2): a query is normalized exactly as the book's text was.
-import { dataFetch, entryRow, loadIndex, loadToc, sections } from './data';
+import { dataFetch, entryRow, loadIndex, loadToc, placeName } from './data';
 import { edit1, letters, shown } from './fuzzy';
 
 const PREF1 = 'והבלמשכ';
@@ -196,7 +196,7 @@ export function suggest(q: string, max = 8): Sugg[] {
   for (const f of found.slice(0, max)) {
     const row = entryRow(f.idx);
     if (!row) continue;
-    out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]) });
+    out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: placeName(row[3], row[2]) });
   }
   return out;
 }
@@ -231,7 +231,7 @@ function fuzzyHeads(k: string, max: number): Sugg[] {
   const out: Sugg[] = [];
   for (const f of all.slice(0, max)) {
     const row = entryRow(f.idx);
-    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), fuzzy: true });
+    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: placeName(row[3], row[2]), fuzzy: true });
   }
   return out;
 }
@@ -249,12 +249,11 @@ function suggestExact(k: string, max: number): Sugg[] {
     if (seen.has(f.idx) || out.length >= max) continue;
     seen.add(f.idx);
     const row = entryRow(f.idx);
-    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: secName(row[3]) });
+    if (row) out.push({ idx: f.idx, id: row[0], hw: row[1] || '', sec: placeName(row[3], row[2]) });
   }
   return out;
 }
 
-const secName = (i: number) => (sections[i] ? sections[i].short : '');
 
 // ---- full text ----
 type Shard = { obj: { [term: string]: number[][] }; keys: string[] };
@@ -669,7 +668,7 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
     const row = entryRow(idx);
     if (!row) return;
     const f = Math.floor(idx / SNIP_ENTRIES);
-    const h: Hit = { idx, id: row[0], hw: row[1] || '', sec: secName(row[3]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score, near: d(idx), asWritten: asWritten.has(idx) };
+    const h: Hit = { idx, id: row[0], hw: row[1] || '', sec: placeName(row[3], row[2]), snip: (files[f] && files[f][idx - f * SNIP_ENTRIES]) || '', score, near: d(idx), asWritten: asWritten.has(idx) };
     if (k < FIRST_SHOWN && shown[k]) h.shown = shown[k]!;
     hits.push(h);
   });

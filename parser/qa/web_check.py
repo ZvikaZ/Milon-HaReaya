@@ -504,11 +504,35 @@ def check_parts(web, toc, events, parted, navs, names_html, parts_html, idset, f
         fail("%d names link to no entry id: %r" % (len(bad), bad[:3]))
     with open(os.path.join(web, "index", "names.json"), encoding="utf-8") as f:
         lists = json.load(f)
-    flat = [(webber.entry_hash(i) if i else None, ws(x), lvl) for rows in lists.values() for x, i, lvl in rows]
+    # a list the web makes (webber.PART_SHORT: Rav Tau's glossary, the user 20/11/2026) is not in the text: it is
+    # its part's headwords, in book order, each linking to its entry
+    with open(os.path.join(web, "index", "entries.json"), encoding="utf-8") as f:
+        rows_ix = json.load(f)
+    made, flat = 0, []
+    for key, rows in lists.items():
+        si, k = map(int, key.split("."))
+        sec = toc["sections"][si]
+        if not webber.part_short(sec["parts"][k]["t"])[1]:
+            flat += [(webber.entry_hash(i) if i else None, ws(x), lvl) for x, i, lvl in rows]
+            continue
+        in_part = {c["file"]: c.get("part") for c in sec["chunks"]}
+        want_rows = [[r[1], r[0], 0] for r in rows_ix
+                     if r[3] == si and r[1] and in_part.get("chunks/%03d.html" % r[2]) == k]
+        if rows != want_rows or not rows:
+            fail("index/names.json %s (%s): %d names, the part has %d headwords" % (
+                key, sec["parts"][k]["t"], len(rows), len(want_rows)))
+        if sec["parts"][k].get("short") != webber.part_short(sec["parts"][k]["t"])[0]:
+            fail("toc.json: part %r has no short name" % sec["parts"][k]["t"])
+        made += len(rows)
+    to_make = ["%d.%d" % (si, k) for si, s in enumerate(toc["sections"]) for k, p in enumerate(s.get("parts", []))
+               if webber.part_short(p["t"])[1]]
+    missing = [key for key in to_make if key not in lists]
+    if missing:
+        fail("index/names.json: no list for %s, a part webber.PART_SHORT makes one for" % missing)
     if flat != names_html:
         fail("index/names.json differs from the names lists in the text")
-    say("parts: %d sections, %d parts; names %d (sub-topics %d)" % (
-        len(parted), nparts, len(names_html), sum(1 for x in names_html if x[2])))
+    say("parts: %d sections, %d parts; names %d (sub-topics %d); made by the web %d" % (
+        len(parted), nparts, len(names_html), sum(1 for x in names_html if x[2]), made))
 
 
 def printed_fields(items, notes):

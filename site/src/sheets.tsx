@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { entryHash, noteHash } from './route';
 import {
   byNum, chunks, entryArticle, entryIndex, FRONT_TITLE, headwordOfId, isFront, loadIndex, loadNames, loadToc, resolveId,
-  sections, entryRow, type ChunkInfo, type EntryRow, type NameRow, type Part, type Section,
+  placeName, sections, entryRow, type ChunkInfo, type EntryRow, type NameRow, type Part, type Section,
 } from './data';
 import {
   activeTab, closeSheet, closeTab, isPeek, isSaved, navigate, openEntryInNewTab, openSheet, openTab, place, saved, settings,
@@ -117,7 +117,7 @@ function Others({ id, hw, anchor }: { id: string; hw: string; anchor?: DOMRect }
       const idx: number[] = [];
       rows.forEach((r, i) => { if (r[1] && r[1].trim() === hw && r[0] !== id) idx.push(i); });
       const snips = await snippetsOf(idx);
-      if (live) setList(idx.map((i, k) => ({ id: rows[i][0], sec: sections[rows[i][3]].short, snip: snips[k] })));
+      if (live) setList(idx.map((i, k) => ({ id: rows[i][0], sec: placeName(rows[i][3], rows[i][2]), snip: snips[k] })));
     });
     return () => { live = false; };
   }, [id, hw]);
@@ -172,7 +172,7 @@ function RefPreview({ id: asked, anchor, hw: knownHw }: { id: string; anchor?: D
       if (hwEl) { const h = clone.querySelector('.hw'); if (h) h.remove(); }
       const ps = Array.from(clone.querySelectorAll('p'));
       ps.slice(3).forEach((p) => p.remove());
-      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: sections[r.chunk.sec].short, id: r.id });
+      if (live) setState({ html: clone.innerHTML.replace(/^\s*-\s*/, ''), hw, sec: placeName(r.chunk.sec, r.chunk.n), id: r.id });
     }, () => { if (live) setState('failed'); });
     return () => { live = false; };
   }, [asked]);

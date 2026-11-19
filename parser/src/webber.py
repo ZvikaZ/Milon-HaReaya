@@ -263,6 +263,20 @@ CONTENTS = "התוכן"
 NAMES = "שמות הערכים"
 LETTER_NAMES = (("מכתבים", "מכתב"),)     # a part whose title holds the plural: its letters, by the singular
 PART_LINK = re.compile(r"@P(\d+)\.(\d+)@")   # a link to a part's chunk, written once the chunks are numbered
+# A part's short name, where the site names an entry's place (a search result, the history; the section's short name
+# otherwise), by words of its title; and whether the web makes its list of names from its headwords (the book has
+# none for it). The user, 20/11/2026: a result of Rav Tau's glossary is "his", not just "נספחות"; and "create a toc
+# (for web only) for all the words there".
+PART_SHORT = (("מחקרים", "מחקרים והשוואות", False),
+              ("כללים להבנה", "כללים בקריאה", False),
+              ("הרב צבי ישראל טאו", "פרושי הרב טאו", True),
+              ("מכתבים", "שני מכתבים", False))
+
+
+def part_short(title):
+    """(short name, make its names list) of a part by its title; (None, False) for a title PART_SHORT doesn't know."""
+    t = pnorm(title)
+    return next(((short, made) for words, short, made in PART_SHORT if pnorm(words) in t), (None, False))
 
 
 def pnorm(text):
@@ -447,7 +461,8 @@ class Builder:
             if not s["parts"]:
                 titles, evs = take_contents(evs)
                 if titles:
-                    s["parts"] = [dict(t=t, lw=letter_word(t)) for t in titles]
+                    s["parts"] = [dict(t=t, lw=letter_word(t), short=part_short(t)[0], made=part_short(t)[1])
+                                  for t in titles]
                     s["pending"] = {pnorm(t): k for k, t in enumerate(titles)}
             if s["pending"]:
                 evs = split_parts(evs, s["pending"])
@@ -527,6 +542,11 @@ class Builder:
         self.unnamed = []
         for si, s in enumerate(self.sections):
             for k, p in enumerate(s["parts"]):
+                if p.get("made") and "names" not in p:
+                    # a list the book has not: its headwords in book order (PART_SHORT), linked already
+                    p["names"] = [[e["hw"], e["id"], 0] for e in self.entries
+                                  if e["sec"] == si and e["part"] == k and e["hw"]]
+                    continue
                 if "names" not in p:
                     continue
                 keys, used = collections.defaultdict(list), collections.Counter()
@@ -1177,8 +1197,10 @@ class Builder:
         def section(i, s):
             d = dict(sec=i, title=s["name"], short=s["short"], kind=s["kind"], chunks=s["chunks"])
             if s["parts"]:
-                # each part: its title, its first chunk, the word for its letters, how many names it lists
+                # each part: its title, its first chunk, the word for its letters, its short name, how many names
+                # it lists
                 d["parts"] = [dict(t=p["t"], n=p.get("n"), **({"lw": p["lw"]} if p["lw"] else {}),
+                                   **({"short": p["short"]} if p.get("short") else {}),
                                    **({"names": len(p["names"])} if "names" in p else {})) for p in s["parts"]]
             return d
         toc = dict(built=self.built, ids=self.ids_state, sections=[section(i, s) for i, s in enumerate(self.sections)])

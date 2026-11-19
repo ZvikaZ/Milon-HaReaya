@@ -2,7 +2,6 @@
 OUTPUT
 output*
 tex/
-OLD
 *~
 *.swp
 *.pyc
@@ -31,7 +30,6 @@ electron_builder/yarn.lock
 
 # per-run artifacts
 parser.log
-unknown_styles.csv
 __pycache__/
 
 # saved runs / extracted DOCX contain the full dictionary text (the DOCX itself is ignored above)

@@ -37,7 +37,7 @@ main.py
  └─ webber.py ────────── pages → webdata/ (chunks, toc, index, search, snippets, texts)
 ```
 
-Dead code deleted 19/11/2026 (its TODO comments in `review/todos-of-deleted-code.md`): `db_updater.py` (the old upload to a MongoDB API), `footnote_fixer.py`, `search_index.py`, `upload_google_play.py`, `misc.py`, `OLD-main.py`, `test_logging.py`; and the legacy classifier (`--legacy-styles`: `styles_table.py`, `styles.py`, `styles.csv`, the heuristics of `fixers.py`; its TODO comments in `review/legacy-styles-todos.md`). Untracked and not in the pipeline: `src/temp.py` (needs `rftokenizer`, not installed), `OLD/`, `DEBUG_TEX/`, `output.*`, `tex.20/`, `tex.30/`, `*.bak` (legacy/saved runs).
+Dead code deleted 19/11/2026 (its TODO comments in `review/todos-of-deleted-code.md`): `db_updater.py` (the old upload to a MongoDB API), `footnote_fixer.py`, `search_index.py`, `upload_google_play.py`, `misc.py`, `OLD-main.py`, `test_logging.py`; and the legacy classifier (`--legacy-styles`: `styles_table.py`, `styles.py`, `styles.csv`, the heuristics of `fixers.py`; its TODO comments in `review/legacy-styles-todos.md`). The old local runs and experiments (`OLD/`, `DEBUG_TEX/`, `tex.20/`, `tex.30/`, `output.30/`, `*.bak`, `src/temp.py`, never in git) were deleted the same day; three 2019 versions of the DOCX and a 2019 reviewers' PDF are kept in `review/history-2019/` (gitignored: the book's text).
 
 ## The semantic type system
 

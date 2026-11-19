@@ -20,8 +20,8 @@ android {
         applicationId "com.haramaty.zvika.milon"
         minSdk 26
         targetSdk 36
-        versionCode 500
-        versionName "3.0"
+        versionCode 501
+        versionName "3.0.1"
     }
 
     signingConfigs {

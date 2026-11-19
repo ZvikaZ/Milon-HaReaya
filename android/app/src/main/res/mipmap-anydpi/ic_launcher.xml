@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the launcher icon: Android 8+ (minSdk 26) draws adaptive icons, so vectors suffice, no PNG per density -->
+<!-- the launcher icon (Android 8+, minSdk 26, adaptive icons): the agreed icon, "מילון הראיה" in the cream circle on
+     the blue. The foreground is one 432-px image (108dp at xxxhdpi, drawable-nodpi), made from site/public/icon-512.png
+     by `npm run store-shots` in site/ (e2e/store.shots.ts, "android icon"): the circle inside the 66dp every
+     launcher mask keeps. The monochrome layer (Android 13 themed icons) stays the letter מ: two words in one colour
+     at that size are a smudge. (Until 19/11 the foreground was the favicon's lone מ too.) -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/icon_blue" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />

@@ -9,6 +9,8 @@
 
 ## Now
 
+- **21/11 night: S1 (a source's books, on tap) on the PREVIEW ONLY: the user: "dont deploy this feature before i test it".** With it the new DOCX (11) (the parser session's, the Rav's answer 26): ids 7607/7607 kept. Plan `docs/plan-source-abbreviations.md` (approved round 2). The main site waits for the user's OK; it still has the 19/11 DOCX.
+- **20/11: 3.0.1 (the new icon) uploaded to Play production** at the user's word ("upload to main track"), with release notes; the en-US and iw-IL listings uploaded. Both in Google's review.
 - **20/11 night:**
   - **F9 (whole book offline) is on the main site** (deployed after its preview suite, 76 passed).
   - **The Android icon** ("why is the android icon just a מ? can we use the agreed upon icon?"): the launcher icon and the splash are now icon-512's "מילון הראיה" in the circle (`a` commit "android: the launcher icon is the agreed one"), version 501 (3.0.1), checked on the emulator. **Not uploaded:** `publishReleaseApk` was blocked by the permission check; it waits for the user (internal track, then production with the user's OK).

@@ -9,6 +9,8 @@
 
 ## Now
 
+- **21/11 ~11:40 LIVE: the install note's ✕ can be undone ("בטל"), and the settings offer the install always**
+  (the user: one who closes it "but later regrets"). Live suite: 86 passed, 10 skipped.
 - **21/11 ~11:00: LIVE on the main site (the user: "and after this you can deploy"):** S1 with all below, "כל
   הקיצורים" in a new tab, the install note, the size fixes, the new DOCX (11). The live suite: 86 passed, 10 skipped.
 - **21/11 morning:** the user's look at S1: the card on hover

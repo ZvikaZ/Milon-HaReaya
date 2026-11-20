@@ -17,8 +17,8 @@
   too ("show it also on hover"), "שם" = the previous source's book, the kind of source ("ראיה, רציה, הרב הנזיר");
   the install note on a computer (the Rav couldn't find the browser's button; `docs/plan-desktop-install.md`);
   sizes: a רצי"ה entry's source printed as large as the text, its headword smaller than a headword (a size class
-  overrode the role's; a browser test checks every class combination in the book). Offered, not asked for:
-  updating a saved book by the files that changed only (now a new build re-downloads all of it).
+  overrode the role's; a browser test checks every class combination in the book). Offered: updating a saved
+  book by the files that changed only. The user's answer: no, a saved book downloads the whole new book (as now).
 - **21/11 night: S1 (a source's books, on tap) on the PREVIEW ONLY: the user: "dont deploy this feature before i test it".** With it the new DOCX (11) (the parser session's, the Rav's answer 26): ids 7607/7607 kept. Plan `docs/plan-source-abbreviations.md` (approved round 2). The main site waits for the user's OK; it still has the 19/11 DOCX.
 - **20/11: 3.0.1 (the new icon) uploaded to Play production** at the user's word ("upload to main track"), with release notes; the en-US and iw-IL listings uploaded. Both in Google's review.
 - **20/11 night:**

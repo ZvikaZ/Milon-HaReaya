@@ -268,7 +268,8 @@ function SourceCard({ text, books }: { text: string; books: Book[] }) {
       {star && <p class="star">{star}</p>}
       {books.length > 0 && (
         <div class="btns">
-          <button onClick={() => navigate(entryHash(books[0].id))}>כל הקיצורים ‹</button>
+          {/* in a new tab: the reading place stays in its own (the user, 21/11/2026) */}
+          <button onClick={() => openEntryInNewTab(books[0].id, 'קיצורים')}>כל הקיצורים ‹</button>
         </div>
       )}
     </div>

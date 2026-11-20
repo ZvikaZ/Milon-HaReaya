@@ -38,7 +38,7 @@ function suite(name: string, root: string) {
       }
       console.log('  ' + name + ': ' + words.length + ' note-only words, not found: ' + missed.length + ' ' + missed.slice(0, 5).join(', '));
       expect(missed).toEqual([]);
-    });
+    }, 20_000);   // the full book's 40 searches: 5.2 s on a busy machine (21/11/2026)
   });
 }
 

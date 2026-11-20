@@ -1660,8 +1660,14 @@ describe('a source\'s card (S1)', () => {
     expect(text('.srcs li .grp')).toBe('הראי"ה');
     expect(text('.sheet-src .sh-sec')).toBe('מקור מכתבי הראי"ה');
     expect(text('.star')).toBe('* ללא ציון שנת הוצאה.');
+    const before = m.S.tabs.get().map((t) => t.key);
     click(button('כל הקיצורים ‹')!);
     expect(location.hash).toBe(m.R.entryHash('פתיחה/קיצורי-הראי״ה/#10'));
+    // in a new tab (the user, 21/11/2026): the reading tab stays where it was
+    const now = m.S.tabs.get();
+    expect(now.length).toBe(before.length + 1);
+    expect(before).not.toContain(m.S.activeTab.get());
+    expect(m.S.currentTab()).toMatchObject({ hash: m.R.entryHash('פתיחה/קיצורי-הראי״ה/#10'), title: 'קיצורים' });
   });
 
   it('inside a note\'s card: a marked source opens its card in place; "שם" the book before; a plain one nothing', async () => {

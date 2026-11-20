@@ -14,6 +14,7 @@ sys.path.insert(0, "src")
 import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
 import docx  # noqa: E402
 import hyperlinks  # noqa: E402
+from parts import Parts  # noqa: E402
 
 # what the pipeline legitimately changes: whitespace, '@' (stripped by analyze_and_fix),
 # footnote numbers (become separate items), bidi.py's left-to-right marks (added)
@@ -30,6 +31,9 @@ def main(docx_name="מילון הראיה.docx", debug_json="debug.json", percen
     paragraphs = document.paragraphs
     limit = (len(paragraphs) * percent) // 100 + 1  # same cut as parse()
     expected = [p.text for p in paragraphs[:limit + 1] if p.text.strip()]
+    # a part's title is a heading without its closing colon (src/parts.py, the Rav's answer 26)
+    titles = Parts()
+    expected = [(titles.heading(t) or (None, t))[1] for t in expected]
     pages = json.load(open(debug_json, encoding="utf-8"))
     flat = norm("".join(text for page in pages for kind, text in page["items"]
                         if "footnote" not in kind and kind != "FootnoteReference"))

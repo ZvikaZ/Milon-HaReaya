@@ -349,6 +349,9 @@ class LatexProcessor:
                     data = self.add_line_to_data(data, "\\mysubsection{%s}" % (text))
                 elif type == "heading_sub-section":
                     data = self.add_line_to_data(data, "\\mysubsection{%s}" % (text))
+                elif type == "heading_sub-section-newpage":
+                    # a part's title that opens a new page (parts.py, the Rav's answer 26)
+                    data = self.add_line_to_data(data, "\\mypartsubsection{%s}" % (text))
                 elif type == "heading_letter":
                     if self.current_section["section"] == "מילון הראיה":
                         data = self.add_line_to_data(

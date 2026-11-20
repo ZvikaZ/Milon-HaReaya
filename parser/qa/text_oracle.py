@@ -170,8 +170,13 @@ def word_tokens(docx_path: str, percent: int) -> Tuple[List[Tok], List[Tok]]:
     paras = list(body.iterchildren(W + "p"))
     limit = (len(paras) * percent) // 100 + 1  # parse.py's cut
     out, notes = [], []
+    import parts
+    titles = parts.Parts()
     for k, p in enumerate(paras[:limit + 1]):
-        for t in reading_tokens(paragraph_runs(p, sup, directions)):
+        toks = reading_tokens(paragraph_runs(p, sup, directions))
+        if toks and toks[-1] == ":" and titles.heading("".join(t.text or "" for t in p.iter(W + "t"))):
+            toks = toks[:-1]  # a part title's colon: the book's heading drops it (src/parts.py, the Rav's answer 26)
+        for t in toks:
             out.append(Tok(t, ("body", k)))
         notes += [int(r.get(W + "id")) for r in p.iter(W + "footnoteReference")]
     fns = {int(fn.get(W + "id")): fn for fn in etree.fromstring(z.read("word/footnotes.xml")).iter(W + "footnote")}

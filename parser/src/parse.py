@@ -11,6 +11,7 @@ import docx  # from aforementioned path
 from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
 from brackets import Brackets  # noqa: E402
 from noterefs import NoteRefs  # noqa: E402
+from parts import Parts  # noqa: E402
 import hyperlinks  # noqa: E402
 import bidi  # noqa: E402
 
@@ -436,6 +437,7 @@ def parse(doc_file_name, percent):
     brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
     noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
     directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
+    parts = Parts()  # the titles of a section's parts that Word sets as 11pt bold (parts.py, part_titles.csv)
 
     # pictures in the body (w:drawing, w:pict, w:object): the book prints none of them, so say where they are (the
     # DOCX of Nov 2026 holds one, a page of "אלימה רבתי" after the entry "אתרא דיראה עילאה"; qa/sanity.py lists it)
@@ -529,6 +531,19 @@ def parse(doc_file_name, percent):
                 para.append(("new_line", "\n"))
                 para = analyze_and_fix(para, brackets, f"para {idx}: {paragraph.text.strip()[:30]}")
 
+                part = parts.heading(paragraph.text)
+                if part and any(it[0] == "footnote" for it in para):
+                    # its notes are already the old page's (numbered above): leave such a title as Word has it
+                    logger.warning(f"a footnote mark in the part title {paragraph.text.strip()!r}: not made a heading")
+                elif part:
+                    # a part's title (the Rav's answer 26): a heading, on a parse page of its own, so its notes are
+                    # numbered from 1. The page is named (section, None): the section's, with no letter (webber
+                    # carries the section's parts and ids across it)
+                    pages.append(cur_page)
+                    section = cur_page["name"] if not isinstance(cur_page["name"], (tuple, list)) else cur_page["name"][0]
+                    cur_page = new_page((section, None), appear_in_toc=False)
+                    para = [part, ("new_line", "\n")]
+
                 op, name = is_need_new_section(para, cur_page["name"])
                 if op == "UPDATE_NAME":
                     cur_page["name"] = name
@@ -553,6 +568,8 @@ def parse(doc_file_name, percent):
 
     brackets.save()
     classifier.report()
+    if parts.found and parts.missing():
+        logger.warning(f"part titles of part_titles.csv not found as a paragraph of their own: {parts.missing()}")
 
     if unknown_list:
         print("\n\nMissing:")

@@ -38,7 +38,7 @@ VISIBLE_CS = {"hebrewmakaf": "־"}  # prints a makaf: part of a word
 BREAKS = {"newpage", "par"}  # end the paragraph
 # end it too, and open a line of their own (texer may write a heading right after an entry's last item)
 HEADS = {"mybookname", "mytitle", "mychapter", "mymotochapter", "myintrochapter", "mysubsection",
-         "mylettertitle", "myletterweaktitle", "myletterslave", "paragraphs", "begin", "end"}
+         "mypartsubsection", "mylettertitle", "myletterweaktitle", "myletterslave", "paragraphs", "begin", "end"}
 
 
 def _cs(tex, i):

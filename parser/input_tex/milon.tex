@@ -305,6 +305,19 @@
     \begin{multicols}{2}
 }
 
+% a part's title that opens a new page: parts 2-4 of the appendices (src/parts.py, part_titles.csv; the Rav's answer
+% 26, 20/11/2026: "נא להתחיל בעמוד חדש"). The running header carries the part's name, as \mysubsection's
+\newcommand{\mypartsubsection}[1]{
+    \end{multicols}
+    \newpage
+
+    \subsection{#1}
+    \setfancyheadtitleboth{#1}
+    \resetfootnotecounter
+
+    \begin{multicols}{2}
+}
+
 \newcommand{\myletterweaktitle}[1]{
     \end{multicols}
     \newpage

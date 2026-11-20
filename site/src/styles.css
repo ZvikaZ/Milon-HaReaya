@@ -119,6 +119,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .reader .src.nb, .sh-text .src.nb { white-space: nowrap; }   /* a short source: one tag, never split over two lines */
 [data-sources="off"] .reader .src { display: none; }
+/* a source that names a book opens its card (sources.ts, S1); one that names none ("[שם …]") stays plain */
+.reader .src.bk, .sh-text .src.bk { cursor: pointer; }
+@media (hover: hover) { .reader .src.bk:hover, .sh-text .src.bk:hover { text-decoration: underline dotted; text-underline-offset: 3px; } }
 .reader .sm { font-size: .95em; }
 .reader .xs { font-size: .85em; }
 .reader .t { font-family: "Miriam Libre", "Miriam", var(--ui); font-size: .92em; }
@@ -186,6 +189,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sheet-body { padding-top: 8px; }
 .sh-hw { font: 700 24px/1.25 var(--text); color: var(--cobalt); margin: 6px 0 0; padding-left: 40px; }
 .sh-sec { font: 13px var(--ui); color: var(--muted); margin: 2px 0 8px; }
+/* a source's card: the source as printed, then each book: its abbreviation, its line in the list, its list */
+.sh-src { font: 600 17px/1.4 var(--ui); color: var(--cobalt); margin: 0 0 10px; padding-left: 40px; }
+.srcs { list-style: none; margin: 0; padding: 0; }
+.srcs li { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; padding: 9px 0; border-top: 1px solid var(--mist); }
+.srcs .ab { font: 700 16px/1.5 var(--text); color: var(--cobalt); }
+.srcs .bt { font: 16px/1.5 var(--text); color: var(--ink); }
+.srcs .rz, .srcs .grp, .star { font: 13px/1.4 var(--ui); color: var(--muted); }
+.srcs .grp { grid-column: 2; }
+.star { margin: 6px 0 0; }
 .sh-text { font-size: 17.5px; line-height: 1.75; }
 .sh-text p { margin: 0 0 .4em; }
 .sh-text .hw { font-weight: 700; color: var(--cobalt); }

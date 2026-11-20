@@ -69,6 +69,7 @@ export type ReaderEvents = {
   hover(h: { kind: 'ref'; id: string; el: HTMLElement }
     | { kind: 'note'; html: string; num: string; el: HTMLElement; entry?: string } | null): void;
   entry(id: string, hw: string | null, sec: string): void;
+  source(text: string, el: HTMLElement): void;   // a source that names a book (sources.ts)
   tap(): void;
   scrollDir(down: boolean): void;
 };
@@ -446,6 +447,8 @@ export class Reader {
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
     const html = this.noteOf(fn);
     if (fn && html !== null) { this.ev.note(html, fn.textContent || '', fn, articleOf(fn)); return; }
+    const src = t.closest<HTMLElement>('span.src.bk');   // a source that names a book (sources.ts, S1)
+    if (src) { this.ev.source(src.textContent || '', src); return; }
     const hw = t.closest<HTMLElement>('.hw');
     const art = t.closest<HTMLElement>('article.e');
     if (hw && art) {

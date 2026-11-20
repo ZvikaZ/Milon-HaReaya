@@ -39,7 +39,7 @@ describe('old ids (resolveId)', () => {
     fs.writeFileSync(path.join(net.root, 'index/aliases.json'), JSON.stringify({ [OLD]: 'ערכים כלליים/אין-כזה' }));
     const D2 = await reimport();
     expect(await D2.resolveId(OLD)).toEqual({ gone: true });
-  });
+  }, 20_000);   // the first test of the file (a cold import) copies the book: under the full run's load it took >5 s
 
   it('a failed fetch is "failed", not gone, and is tried again', async () => {
     const D = await import('../src/data');

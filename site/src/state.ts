@@ -109,6 +109,7 @@ export type SheetState =
   | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean; hw?: string | null }   // hw: for the search, if gone
   | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean; entry?: string }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
+  | { kind: 'src'; text: string; anchor?: DOMRect }          // a source's books (sources.ts)
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
 export const sheet = store<SheetState | null>(null);
 export const isPeek = (s: SheetState | null) => !!s && 'peek' in s && !!s.peek;

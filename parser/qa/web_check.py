@@ -460,6 +460,39 @@ def check_contract(web, toc, rows, fail):
         say("chunks over webber.LIMIT, each a single entry: %s" % ", ".join(big))
 
 
+def check_sources(web, idset, fail, say):
+    """S1 (docs/plan-source-abbreviations.md 6.2): index/sources.json, the abbreviation lists for the source cards.
+    Every abbreviation of sources.csv's rows 2-59 (the two lists' own) is a list abbreviation or the start of one
+    followed by a space ("מא\"ה" -> "מא\"ה א"); every alias leads to one; none twice; every id is an entry; the
+    lists' footnote found."""
+    path = os.path.join(web, "index", "sources.json")
+    if not os.path.exists(path):
+        fail("index/sources.json missing (the book has front matter)")
+        return
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    abbrs = [r[0] for r in d["rows"]]
+    dup = [a for a, n in collections.Counter(abbrs).items() if n > 1]
+    if dup:
+        fail("sources.json: abbreviations twice: %r" % dup)
+    with open("sources.csv", encoding="utf-8-sig", newline="") as f:
+        csv_abbrs = [r["abbreviation"] for r in csv.DictReader(f)][:58]
+    missing = [a for a in csv_abbrs if a not in abbrs and not any(x.startswith(a + " ") for x in abbrs)]
+    if missing:
+        fail("sources.json: sources.csv's list abbreviations not in it: %r" % missing)
+    bad = [a for a, to in d["aliases"].items() if to not in abbrs]
+    if bad:
+        fail("sources.json: aliases leading to no abbreviation: %r" % bad)
+    noid = [r[0] for r in d["rows"] if r[4] not in idset]
+    if noid:
+        fail("sources.json: rows whose entry is not in the book: %r" % noid)
+    if d.get("star") != "* ללא ציון שנת הוצאה.":
+        fail("sources.json: the lists' footnote is %r" % d.get("star"))
+    say("sources: %d abbreviations (%s), %d aliases" % (
+        len(abbrs), ", ".join("%s %d" % (g, n) for g, n in collections.Counter(r[3] for r in d["rows"]).items()),
+        len(d["aliases"])))
+
+
 def check_parts(web, toc, events, parted, navs, names_html, parts_html, idset, fail):
     """The sections made of parts (expected_parts): toc.json lists each part with its title and its chunk, which
     holds the part's heading, and every chunk from there on says it is in that part; the contents in the text link
@@ -817,6 +850,7 @@ def main():
 
     if front is not None:
         check_front(args, front, arts, rows, fail, say)
+        check_sources(args.web, idset, fail, say)
 
     check_xref_cases(arts, fail)
     check_unlinked(arts, args.xref_ceiling, fail)

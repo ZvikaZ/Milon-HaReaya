@@ -46,6 +46,7 @@ import shutil
 import urllib.parse
 
 import webids
+import websources
 
 OUT = "webdata"
 LIMIT = 60000          # raw bytes of a chunk, beyond which it is split at an entry boundary
@@ -1225,6 +1226,21 @@ class Builder:
                  for k, p in enumerate(s["parts"]) if "names" in p}
         with open(os.path.join(OUT, "index", "names.json"), "wb") as f:
             f.write(dump(names))
+        # the abbreviation lists, for the source cards (S1, websources.py); none in a book without front matter
+        lists = []
+        for short, group in websources.LISTS:
+            lines = []
+            for e in self.entries:
+                if e["front"] and self.sections[e["sec"]]["short"] == short:
+                    parts = [(t, v) for t, v in e["items"] if t not in FOOT and t != "new_line" and v.strip()]
+                    lines.append((e["id"], "".join(v for _, v in parts),
+                                  bool(parts) and all(t.startswith("bold") for t, _ in parts)))
+            if lines:
+                lists.append((group, lines))
+        self.sources = websources.parse_lists(lists) if lists else None
+        if self.sources:
+            with open(os.path.join(OUT, "index", "sources.json"), "wb") as f:
+                f.write(dump(self.sources))
 
     def sizes(self):
         groups = {}

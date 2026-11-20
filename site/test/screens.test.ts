@@ -1584,3 +1584,73 @@ it('the screens read only /data/ of the spec book', async () => {
   expect(net.log.every((u) => /\/data\//.test(u))).toBe(true);
   void m;
 });
+
+// S1 (docs/plan-source-abbreviations.md): a source that names a book is marked when the lists arrive (also those
+// shown before), a tap opens its card, "כל הקיצורים" opens the list's line; inside a card too. The spec book has no
+// front matter: a copy of it with a two-row list.
+describe('a source\'s card (S1)', () => {
+  let dir = '';
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = ''; });
+  const LIST = {
+    rows: [['א"ק', 'א־ד', 'אורות הקודש, כרך א, מקום, שנה.', 'כתבי הראי"ה', 'פתיחה/קיצורי-הראי״ה/#10'],
+      ['א"ב', '', 'אפיקים בנגב. *', 'כתבי הראי"ה', 'פתיחה/קיצורי-הראי״ה/#4']],
+    aliases: { 'קובץ': 'ש"ק' }, star: '* ללא ציון שנת הוצאה.',
+  };
+  function bookWithList() {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'milon-src-'));
+    fs.cpSync(SPEC_DATA, dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index', 'sources.json'), JSON.stringify(LIST));
+    reset(dir);
+  }
+  const span = (t: string) => { const s = document.createElement('span'); s.className = 'src nb'; s.textContent = t; return s; };
+
+  it('marked when the lists arrive, those already shown and those shown after; "[שם …]" stays plain', async () => {
+    bookWithList();
+    await app('#/saved');
+    const shown = document.createElement('div');
+    shown.className = 'reader';
+    shown.append(span('[א"ק א קפט]'), span('[שם קעב]'));
+    document.body.appendChild(shown);
+    const Src = await import('../src/sources');
+    Src.startSources();
+    await until(() => shown.firstElementChild!.classList.contains('bk'), 'the source shown before, marked', 1500);
+    expect(shown.lastElementChild!.classList.contains('bk')).toBe(false);
+    const later = span('[עפ"י א"ב יב]');
+    shown.appendChild(later);
+    await until(() => later.classList.contains('bk'), 'a source shown later, marked', 1500);
+    shown.remove();
+  });
+
+  it('the card: the source, each book\'s line and list, the footnote of a "*"; "כל הקיצורים" opens the line', async () => {
+    bookWithList();
+    const m = await app('#/saved');
+    const Src = await import('../src/sources');
+    await Src.loadSources();
+    m.S.openSheet({ kind: 'src', text: '[א"ק א קפט, א"ב יב]' });
+    await until(() => $('.srcs li'), 'the card');
+    expect(text('.sh-src')).toBe('[א"ק א קפט, א"ב יב]');
+    expect($$('.srcs li .ab').map((b) => b.textContent)).toEqual(['א"ק', 'א"ב']);
+    expect(text('.srcs li .bt')).toBe('(א־ד) אורות הקודש, כרך א, מקום, שנה.');
+    expect(text('.srcs li .grp')).toBe('כתבי הראי"ה');
+    expect(text('.star')).toBe('* ללא ציון שנת הוצאה.');
+    click(button('כל הקיצורים ‹')!);
+    expect(location.hash).toBe(m.R.entryHash('פתיחה/קיצורי-הראי״ה/#10'));
+  });
+
+  it('inside a note\'s card: a marked source opens its card in place; a plain one does nothing', async () => {
+    bookWithList();
+    const m = await app('#/saved');
+    const Src = await import('../src/sources');
+    Src.startSources();
+    await Src.loadSources();
+    m.S.openSheet({ kind: 'note', html: 'ראה <span class="src">[א"ק ב ג]</span> ו<span class="src">[שם ד]</span>', num: '3' });
+    await until(() => $('.sh-text .src.bk'), 'the note\'s source, marked');
+    click($$('.sh-text .src').find((s) => !s.classList.contains('bk'))!);
+    await tick(20);
+    expect(m.S.sheet.get()!.kind).toBe('note');
+    click($('.sh-text .src.bk')!);
+    await until(() => $('.srcs li'), 'the source\'s card');
+    expect(m.S.sheet.get()!.kind).toBe('src');
+    expect(text('.srcs li .ab')).toBe('א"ק');
+  });
+});

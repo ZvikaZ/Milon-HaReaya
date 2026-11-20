@@ -13,6 +13,7 @@ import { Icon } from './icons';
 import { OfflineRow } from './offlinerow';
 import { cardEnter, cardLeave, hoverReset } from './peek';
 import { snippetsOf } from './search';
+import { booksIn, sourceData } from './sources';
 
 const wide = () => window.matchMedia('(min-width: 960px)').matches;
 
@@ -83,7 +84,9 @@ export function openRefInNewTab(asked: string) {
 function cardClick(anchor: DOMRect | undefined) {
   return (e: MouseEvent) => {
     if (e.button > 1) return;
+    const src = (e.target as HTMLElement).closest<HTMLElement>('span.src.bk');
     const x = (e.target as HTMLElement).closest<HTMLElement>('a.x');
+    if (src && !x && e.button === 0) { hoverReset(); openSheet({ kind: 'src', text: src.textContent || '', anchor }); return; }
     if (!x || !x.dataset.to) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey || e.button === 1) openRefInNewTab(x.dataset.to);
@@ -96,6 +99,7 @@ function SheetBody({ s }: { s: SheetState }) {
     case 'ref': return <RefPreview id={s.id} anchor={s.anchor} hw={s.hw} />;
     case 'note': return <Note html={s.html} num={s.num} anchor={s.anchor} entry={s.entry} />;
     case 'entry': return <EntryMenu id={s.id} hw={s.hw} sec={s.sec} />;
+    case 'src': return <SourceCard text={s.text} />;
     case 'toc': return <Toc />;
     case 'settings': return <SettingsPanel />;
     case 'tabs': return <TabsPanel />;
@@ -226,6 +230,33 @@ function Note({ html, num, anchor, entry }: { html: string; num: string; anchor?
         <div class="btns">
           <button onClick={share}><Icon n="share" size={18} />שתף</button>
           <button onClick={copy}><Icon n="copy" size={18} />{copied ? 'הועתק' : 'העתק עם קישור'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A source's card (S1, docs/plan-source-abbreviations.md): the source as printed, then each book it cites, by the
+// book's own abbreviation lists; "כל הקיצורים" opens the list at the first book's line
+function SourceCard({ text }: { text: string }) {
+  const d = sourceData();
+  const books = booksIn(text, d);
+  const star = d && d.star && books.some((b) => b.text.includes('*')) ? d.star : null;
+  return (
+    <div class="sheet-body">
+      <div class="sh-sec">מקור</div>
+      <h2 class="sh-src">{text.trim()}</h2>
+      <ul class="srcs">{books.map((b) => (
+        <li key={b.abbr + (b.rz ? '|rz' : '')}>
+          <b class="ab">{b.abbr}</b>
+          <span class="bt">{b.rz && <span class="rz">הרצי"ה על </span>}{b.vols ? '(' + b.vols + ') ' : ''}{b.text}</span>
+          <span class="grp">{b.group}</span>
+        </li>
+      ))}</ul>
+      {star && <p class="star">{star}</p>}
+      {books.length > 0 && (
+        <div class="btns">
+          <button onClick={() => navigate(entryHash(books[0].id))}>כל הקיצורים ‹</button>
         </div>
       )}
     </div>

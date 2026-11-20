@@ -226,6 +226,7 @@ function ReaderView({ r }: { r: Route }) {
           : { kind: 'note', html: h.html, num: h.num, anchor: h.el.getBoundingClientRect(), peek: true, entry: h.entry });
       },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
+      source(text, el) { hoverReset(); openSheet({ kind: 'src', text, anchor: el.getBoundingClientRect() }); },
       // B hid the bars while reading; A keeps them in sight (a tap and the scrolling direction are not used now)
       tap() {},
       scrollDir() {},

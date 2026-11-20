@@ -9,7 +9,9 @@
 
 ## Now
 
-- **21/11 morning, on the PREVIEW too (main waits for the user's OK):** the user's look at S1: the card on hover
+- **21/11 ~11:00: LIVE on the main site (the user: "and after this you can deploy"):** S1 with all below, "כל
+  הקיצורים" in a new tab, the install note, the size fixes, the new DOCX (11). The live suite: 86 passed, 10 skipped.
+- **21/11 morning:** the user's look at S1: the card on hover
   too ("show it also on hover"), "שם" = the previous source's book, the kind of source ("ראיה, רציה, הרב הנזיר");
   the install note on a computer (the Rav couldn't find the browser's button; `docs/plan-desktop-install.md`);
   sizes: a רצי"ה entry's source printed as large as the text, its headword smaller than a headword (a size class

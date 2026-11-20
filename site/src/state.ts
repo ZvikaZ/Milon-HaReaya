@@ -1,5 +1,6 @@
 import { load, persisted, store } from './store';
 import { entryHash, go, parse, route } from './route';
+import type { Book } from './sources';
 
 // ---- reader settings (CSS variables on <html>, no re-render) ----
 // The background is light unless chosen otherwise (the user, 18/11/2026: "make light mode the default"; until then
@@ -109,7 +110,7 @@ export type SheetState =
   | { kind: 'ref'; id: string; anchor?: DOMRect; peek?: boolean; hw?: string | null }   // hw: for the search, if gone
   | { kind: 'note'; html: string; num: string; anchor?: DOMRect; peek?: boolean; entry?: string }
   | { kind: 'entry'; id: string; hw: string | null; sec: string }
-  | { kind: 'src'; text: string; anchor?: DOMRect }          // a source's books (sources.ts)
+  | { kind: 'src'; text: string; books: Book[]; anchor?: DOMRect; peek?: boolean }   // a source's books (sources.ts)
   | { kind: 'toc' } | { kind: 'settings' } | { kind: 'tabs' };
 export const sheet = store<SheetState | null>(null);
 export const isPeek = (s: SheetState | null) => !!s && 'peek' in s && !!s.peek;

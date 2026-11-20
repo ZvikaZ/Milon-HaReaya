@@ -110,3 +110,13 @@ Approved in round 2 (20/11), with these amendments:
   "א"ק א … מבוא הרד"ך" shows א"ק only); a book cited plainly and after "רצי"ה" shows twice, labelled.
 - 5: the prefixes stripped, when the whole word matches nothing: ו, ב, וב ("ובע"ר", "בשי'"; "ב"ר" stays itself).
 - A list abbreviation right after פנקס, סימן, הערה, פרק, אות or עמ' is a number, not a book ("השמטות מפנקס מ"א").
+
+## 7. After the user's look at the preview (21/11)
+
+- **Hover too** ("show it also on hover"): on a wide screen with a mouse, resting on a marked source opens its card
+  as a reference's does (peek.ts); this replaces "no hover card" of section 4.
+- **"שם"** ("שם XX means the same book referenced in previous citation, but page XX. or maybe שם שם X might mean
+  same book, same chapter, Pasuk X"): "שם" / "ושם" (not "בשם", "in the name of") is the last book of the source
+  before it in the same chunk (or card); the card shows "שם", then "המקור הקודם, <abbr>:" and that book's line.
+  A source before that names no listed book (a Bible verse, "שם" a chunk's first source) leaves "שם" plain:
+  "שם שם X" after a verse is that verse, not one of the lists' books. Replaces "[שם …] stays plain" of 6.7.

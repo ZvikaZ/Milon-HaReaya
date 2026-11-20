@@ -13,6 +13,7 @@ import { SheetHost, TocList, firstLetter, openRefInNewTab, railLetters } from '.
 import { Home, SavedView, HistoryView } from './views';
 import { HeaderSearch, SearchView, prepareSearch } from './searchview';
 import { hoverOff, hoverOn, hoverReset } from './peek';
+import { booksOf } from './sources';
 
 // the finger on the way to search: its files start loading before the screen opens
 const warmSearch = () => { prepareSearch().catch(() => undefined); };
@@ -223,10 +224,12 @@ function ReaderView({ r }: { r: Route }) {
         if (!h) { hoverOff(); return; }
         hoverOn(h.el, () => h.kind === 'ref'
           ? { kind: 'ref', id: h.id, anchor: h.el.getBoundingClientRect(), peek: true }
-          : { kind: 'note', html: h.html, num: h.num, anchor: h.el.getBoundingClientRect(), peek: true, entry: h.entry });
+          : h.kind === 'src'
+            ? { kind: 'src', text: h.el.textContent || '', books: booksOf(h.el), anchor: h.el.getBoundingClientRect(), peek: true }
+            : { kind: 'note', html: h.html, num: h.num, anchor: h.el.getBoundingClientRect(), peek: true, entry: h.entry });
       },
       entry(id, hw, sec) { openSheet({ kind: 'entry', id, hw, sec }); },
-      source(text, el) { hoverReset(); openSheet({ kind: 'src', text, anchor: el.getBoundingClientRect() }); },
+      source(text, el) { hoverReset(); openSheet({ kind: 'src', text, books: booksOf(el), anchor: el.getBoundingClientRect() }); },
       // B hid the bars while reading; A keeps them in sight (a tap and the scrolling direction are not used now)
       tap() {},
       scrollDir() {},

@@ -67,6 +67,18 @@ describe('the books a source cites', () => {
     expect(abbrs('[ש\' רד"ך יב]')).toEqual(['ש\' רד"ך']);
     expect(booksIn('[א"ק א עט]', null)).toEqual([]);
   });
+  // the user, 21/11/2026: "שם XX means the same book referenced in previous citation"
+  it('"שם": the last book of the source before, marked; none before (a verse, nothing): nothing', () => {
+    const prev = booksIn('[ע"ר א קכט, א"ק ב תקעג]', D);
+    const same = (s: string, p = prev) => booksIn(s, D, p).map((b) => (b.same ? 'שם:' : '') + b.abbr);
+    expect(same('[שם קעב]')).toEqual(['שם:א"ק']);
+    expect(same('[עפ"י שם קעט]')).toEqual(['שם:א"ק']);
+    expect(same('[שם שם ג]')).toEqual(['שם:א"ק']);
+    expect(same('[ושם קמא, ובע"ר ב נג]')).toEqual(['שם:א"ק', 'ע"ר']);
+    expect(same('[שם קעב]', [])).toEqual([]);
+    expect(booksIn('[שם קעב]', D, prev)[0]).toMatchObject({ abbr: 'א"ק', text: 'אורות הקודש', same: true });
+  });
+
   it('a book\'s line, volumes, list and entry', () => {
     expect(booksIn('[א"ק א עט]', D)[0]).toEqual({ abbr: 'א"ק', vols: 'א־ד', text: 'אורות הקודש', group: 'כתבי הראי"ה', id: 'פתיחה/x/#א"ק', rz: false });
   });

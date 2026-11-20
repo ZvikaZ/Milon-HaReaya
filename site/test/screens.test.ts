@@ -1604,21 +1604,27 @@ describe('a source\'s card (S1)', () => {
   }
   const span = (t: string) => { const s = document.createElement('span'); s.className = 'src nb'; s.textContent = t; return s; };
 
-  it('marked when the lists arrive, those already shown and those shown after; "[שם …]" stays plain', async () => {
+  it('marked when the lists arrive, those already shown and those shown after; "[שם …]" after a book too, alone not', async () => {
     bookWithList();
     await app('#/saved');
     const shown = document.createElement('div');
-    shown.className = 'reader';
-    shown.append(span('[א"ק א קפט]'), span('[שם קעב]'));
-    document.body.appendChild(shown);
+    shown.className = 'chunk';
+    shown.append(span('[א"ק א קפט]'), span('[שם קעב]'), span('[בראשית א ב]'), span('[שם ג]'));
+    const other = document.createElement('div');
+    other.className = 'chunk';
+    other.append(span('[שם קעב]'));              // a chunk's first source: no source before it here
+    document.body.append(shown, other);
     const Src = await import('../src/sources');
     Src.startSources();
     await until(() => shown.firstElementChild!.classList.contains('bk'), 'the source shown before, marked', 1500);
-    expect(shown.lastElementChild!.classList.contains('bk')).toBe(false);
+    const bk = (el: Element) => el.classList.contains('bk');
+    expect(Array.from(shown.children).map(bk)).toEqual([true, true, false, false]);   // שם after a verse: the verse's
+    expect(bk(other.firstElementChild!)).toBe(false);
     const later = span('[עפ"י א"ב יב]');
     shown.appendChild(later);
     await until(() => later.classList.contains('bk'), 'a source shown later, marked', 1500);
     shown.remove();
+    other.remove();
   });
 
   it('the card: the source, each book\'s line and list, the footnote of a "*"; "כל הקיצורים" opens the line', async () => {
@@ -1626,7 +1632,7 @@ describe('a source\'s card (S1)', () => {
     const m = await app('#/saved');
     const Src = await import('../src/sources');
     await Src.loadSources();
-    m.S.openSheet({ kind: 'src', text: '[א"ק א קפט, א"ב יב]' });
+    m.S.openSheet({ kind: 'src', text: '[א"ק א קפט, א"ב יב]', books: Src.booksIn('[א"ק א קפט, א"ב יב]', Src.sourceData()) });
     await until(() => $('.srcs li'), 'the card');
     expect(text('.sh-src')).toBe('[א"ק א קפט, א"ב יב]');
     expect($$('.srcs li .ab').map((b) => b.textContent)).toEqual(['א"ק', 'א"ב']);
@@ -1637,20 +1643,44 @@ describe('a source\'s card (S1)', () => {
     expect(location.hash).toBe(m.R.entryHash('פתיחה/קיצורי-הראי״ה/#10'));
   });
 
-  it('inside a note\'s card: a marked source opens its card in place; a plain one does nothing', async () => {
+  it('inside a note\'s card: a marked source opens its card in place; "שם" the book before; a plain one nothing', async () => {
     bookWithList();
     const m = await app('#/saved');
     const Src = await import('../src/sources');
     Src.startSources();
     await Src.loadSources();
-    m.S.openSheet({ kind: 'note', html: 'ראה <span class="src">[א"ק ב ג]</span> ו<span class="src">[שם ד]</span>', num: '3' });
-    await until(() => $('.sh-text .src.bk'), 'the note\'s source, marked');
+    m.S.openSheet({ kind: 'note', num: '3',
+      html: 'ראה <span class="src">[בראשית א ב]</span> ו<span class="src">[א"ק ב ג]</span> ו<span class="src">[שם ד]</span>' });
+    await until(() => $$('.sh-text .src.bk').length === 2, 'the note\'s sources, marked');
     click($$('.sh-text .src').find((s) => !s.classList.contains('bk'))!);
     await tick(20);
     expect(m.S.sheet.get()!.kind).toBe('note');
+    click($$('.sh-text .src.bk')[1]);
+    await until(() => $('.srcs li'), 'the "שם" card');
+    expect(text('.srcs li .ab')).toBe('שם');
+    expect(text('.srcs li .bt')).toContain('המקור הקודם, א"ק: (א־ד) אורות הקודש');
+    m.S.openSheet({ kind: 'note', num: '3', html: 'ראה <span class="src">[א"ק ב ג]</span>' });
+    await until(() => $('.sh-text .src.bk'), 'the note\'s source, marked');
     click($('.sh-text .src.bk')!);
     await until(() => $('.srcs li'), 'the source\'s card');
     expect(m.S.sheet.get()!.kind).toBe('src');
     expect(text('.srcs li .ab')).toBe('א"ק');
+  });
+
+  // the user, 21/11/2026: "show it also on hover": wide screens with a mouse, as a reference's card (peek.ts)
+  it('on a wide screen, the mouse resting on a marked source opens its card; leaving it, the card goes', async () => {
+    bookWithList();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: /min-width|hover: hover|pointer: fine/.test(q), media: q,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+    const m = await app('#/saved', true);
+    const Src = await import('../src/sources');
+    await Src.loadSources();
+    const P = await import('../src/peek');
+    const s = span('[א"ק א קפט]');
+    document.body.appendChild(s);
+    P.hoverOn(s, () => ({ kind: 'src', text: s.textContent!, books: Src.booksOf(s), peek: true }));
+    await until(() => $('.sheet-src .srcs li'), 'the card on hover', P.OPEN_MS + 1500);
+    expect(m.S.isPeek(m.S.sheet.get())).toBe(true);
+    s.remove();
   });
 });

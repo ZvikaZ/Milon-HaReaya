@@ -67,7 +67,8 @@ export type ReaderEvents = {
   note(html: string, num: string, el: HTMLElement, entry?: string): void;   // entry: the article's id, for a link
   // the mouse resting on a reference or a note mark (null: it left); wide screens open a card (peek.ts)
   hover(h: { kind: 'ref'; id: string; el: HTMLElement }
-    | { kind: 'note'; html: string; num: string; el: HTMLElement; entry?: string } | null): void;
+    | { kind: 'note'; html: string; num: string; el: HTMLElement; entry?: string }
+    | { kind: 'src'; el: HTMLElement } | null): void;
   entry(id: string, hw: string | null, sec: string): void;
   source(text: string, el: HTMLElement): void;   // a source that names a book (sources.ts)
   tap(): void;
@@ -374,7 +375,10 @@ export class Reader {
     if (x && x.dataset.to) { this.ev.hover({ kind: 'ref', id: x.dataset.to, el: x }); return; }
     const fn = t.closest<HTMLElement>('sup.fn, sup.fnr');
     const html = this.noteOf(fn);
-    if (fn && html !== null) this.ev.hover({ kind: 'note', html, num: fn.textContent || '', el: fn, entry: articleOf(fn) });
+    if (fn && html !== null) { this.ev.hover({ kind: 'note', html, num: fn.textContent || '', el: fn, entry: articleOf(fn) }); return; }
+    // a source that names a book (sources.ts; the user, 21/11/2026: "show it also on hover")
+    const src = t.closest<HTMLElement>('span.src.bk');
+    if (src) this.ev.hover({ kind: 'src', el: src });
   };
 
   /** A link to a note (#/e/<id>?n=3): the note numbered `num` in entry `id`, when the entry is in the page, opens
@@ -429,7 +433,7 @@ export class Reader {
   }
   private hoverOut = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
-    const from = (e.target as HTMLElement).closest('a.x, sup.fn, sup.fnr');
+    const from = (e.target as HTMLElement).closest('a.x, sup.fn, sup.fnr, span.src.bk');
     if (!from) return;
     const to = e.relatedTarget as Node | null;
     if (to && from.contains(to)) return;          // still on it (onto a child)

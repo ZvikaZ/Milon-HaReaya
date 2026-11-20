@@ -11,6 +11,7 @@ import {
 } from './state';
 import { Icon } from './icons';
 import { OfflineRow } from './offlinerow';
+import { canInstall, installEvent, installNow } from './install';
 import { cardEnter, cardLeave, hoverReset } from './peek';
 import { snippetsOf } from './search';
 import { booksOf, sourceData, type Book } from './sources';
@@ -505,6 +506,20 @@ function SettingsPanel() {
           <button class={!st.sources ? 'on' : ''} onClick={() => set({ sources: false })}>הסתר</button>
         </div></div>
       <OfflineRow />
+      <InstallRow />
+    </div>
+  );
+}
+
+// on a computer that can install the site: always here, the start page's note closed or not
+function InstallRow() {
+  const how = canInstall(useStore(installEvent));
+  if (!how) return null;
+  return (
+    <div class="row"><span>אפליקציה במחשב</span>
+      {how === 'prompt'
+        ? <div class="btns"><button onClick={() => { installNow(); }}>התקנה במחשב</button></div>
+        : <span class="hint-line">בתפריט <span dir="ltr">File</span> בחרו <span dir="ltr">Add to Dock</span></span>}
     </div>
   );
 }

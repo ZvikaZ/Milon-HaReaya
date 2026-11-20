@@ -58,7 +58,13 @@ const APP_MODES = ['standalone', 'window-controls-overlay', 'minimal-ui', 'fulls
 
 /** What the start page offers: the browser's dialog, Safari's menu item, or nothing. */
 export function desktopInstall(ev: PromptEvent | null): 'prompt' | 'safari' | null {
-  if (typeof navigator === 'undefined' || load('installHint', false)) return null;
+  return load('installHint', false) ? null : canInstall(ev);
+}
+
+/** The same, the start page's note closed or not: the settings offer it always (the user, 21/11/2026: one who
+ *  closed the note "but later regrets"). */
+export function canInstall(ev: PromptEvent | null): 'prompt' | 'safari' | null {
+  if (typeof navigator === 'undefined') return null;
   const nav = navigator as Nav;
   // called through a function: a detached matchMedia throws ("Illegal invocation") in browsers
   const mm = typeof matchMedia === 'function' ? (q: string) => window.matchMedia(q) : null;
@@ -82,3 +88,4 @@ export async function installNow(): Promise<boolean> {
 }
 
 export function closeInstallHint() { save('installHint', true); }
+export function reopenInstallHint() { save('installHint', false); }

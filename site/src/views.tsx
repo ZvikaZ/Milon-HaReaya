@@ -5,7 +5,7 @@ import { byNum, loadToc, sections, startChunk } from './data';
 import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
 import { Icon } from './icons';
-import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, showIosHint } from './install';
+import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, reopenInstallHint, showIosHint } from './install';
 import { OfflineRow } from './offlinerow';
 
 // a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
@@ -97,11 +97,21 @@ function IosHint() {
 
 // On a computer (docs/plan-desktop-install.md): Chrome and Edge's install dialog from a button, Safari's menu item
 // in words; until closed, installed, or (Safari) closed only, as it can't tell the Dock has it.
+// Closed: a line in its place says where it went, with "בטל" (the user, 21/11/2026: one who closes it "but later
+// regrets"); the settings offer the install always.
 function InstallHint() {
   const ev = useStore(installEvent);
   const [closed, setClosed] = useState(false);
   const how = desktopInstall(ev);
-  if (closed || !how) return null;
+  if (closed) {
+    return (
+      <p class="installed-off">
+        ההודעה לא תוצג שוב. אפשר להתקין גם מההגדרות.
+        <button type="button" onClick={() => { reopenInstallHint(); setClosed(false); }}>בטל</button>
+      </p>
+    );
+  }
+  if (!how) return null;
   return (
     <aside class="ioshint">
       <p>

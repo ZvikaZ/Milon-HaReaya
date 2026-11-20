@@ -1407,6 +1407,46 @@ describe('home, saved, history', () => {
     }
   });
 
+  // docs/plan-desktop-install.md; the user, 21/11/2026: one who closes the note "but later regrets"
+  it('home on a computer: the install note; closed: "בטל" brings it back; the settings offer it always', async () => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36' });
+    const I = await import('../src/install');
+    const prompt = vi.fn(() => Promise.resolve());
+    const offer = () => I.installEvent.set(Object.assign(new Event('beforeinstallprompt'),
+      { prompt, userChoice: Promise.resolve({ outcome: 'dismissed' as const }) }) as never);
+    try {
+      const m = await app('#/');
+      await until(() => $('.continue'), 'the start page');
+      expect($('.ioshint'), 'no note before the browser offers it').toBeNull();
+      offer();
+      await until(() => $('.ioshint .install'), 'the note');
+      expect(text('.ioshint b')).toBe('מילון הראיה כאפליקציה במחשב');
+      click($('.ioshint .install') as HTMLElement);
+      expect(prompt).toHaveBeenCalledTimes(1);
+      offer();
+      await until(() => $('.ioshint .install'), 'the note, offered again');
+      click($('.ioshint .close') as HTMLElement);
+      await until(() => $('.installed-off'), 'the line in its place');
+      expect(text('.installed-off')).toContain('אפשר להתקין גם מההגדרות');
+      expect(localStorage.getItem('milon.installHint')).toBe('true');
+      click(button('בטל')!);
+      await until(() => $('.ioshint .install'), 'the note back');
+      expect(localStorage.getItem('milon.installHint')).toBe('false');
+      click($('.ioshint .close') as HTMLElement);
+      await until(() => $('.installed-off'), 'closed again');
+      // the settings: the install, the note closed or not
+      m.S.openSheet({ kind: 'settings' });
+      await until(() => button('התקנה במחשב'), 'the settings\' row');
+      click(button('התקנה במחשב')!);
+      expect(prompt).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).userAgent;
+      localStorage.removeItem('milon.installHint');
+      I.installEvent.set(null);
+    }
+  });
+
   it('home elsewhere (not iOS): no hint', async () => {
     await app('#/');
     await until(() => $('.continue'), 'the start page');

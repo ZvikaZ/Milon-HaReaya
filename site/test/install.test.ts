@@ -147,6 +147,9 @@ describe('install on a computer', () => {
     expect(I.desktopInstall(null)).toBe('safari');
     I.closeInstallHint();
     expect(I.desktopInstall(null)).toBeNull();
+    expect(I.canInstall(null), 'the settings offer it still').toBe('safari');
+    I.reopenInstallHint();
+    expect(I.desktopInstall(null)).toBe('safari');
   });
 });
 

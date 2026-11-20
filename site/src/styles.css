@@ -301,6 +301,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   flex: none; align-self: center; padding: 9px 14px; border-radius: 10px; font: 15px var(--ui);
   background: var(--cobalt); border: 1px solid var(--cobalt); color: var(--on-cobalt);
 }
+/* the install note closed: where it went, and "בטל" */
+.installed-off { margin: 14px 0 0; font: 14px/1.5 var(--ui); color: var(--muted); }
+.installed-off button { margin-inline-start: 8px; padding: 0; border: 0; background: none; color: var(--cobalt);
+  font: 700 14px var(--ui); text-decoration: underline; }
+.settings .row .btns { margin-top: 0; }
+.settings .hint-line { font: 14px var(--ui); color: var(--muted); }
 .ioshint .close { flex: none; width: 44px; height: 44px; margin: -6px 0; border: 0; background: none; color: var(--muted); }
 /* "reading without a connection" (offlinerow.tsx, F9): start page and settings */
 .offline .o-card {

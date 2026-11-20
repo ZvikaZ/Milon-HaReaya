@@ -5,7 +5,7 @@ import { byNum, loadToc, sections, startChunk } from './data';
 import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
 import { Icon } from './icons';
-import { closeIosHint, showIosHint } from './install';
+import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, showIosHint } from './install';
 import { OfflineRow } from './offlinerow';
 
 // a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
@@ -47,6 +47,7 @@ export function Home() {
             {start && start.letter ? <span class="c-sec">מהאות {start.letter}</span> : null}</>}
       </a>
       <IosHint />
+      <InstallHint />
       <OfflineRow />
       {!p && (
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList />}</section>
@@ -88,6 +89,29 @@ function IosHint() {
         לחצו על כפתור השיתוף <Icon n="share" size={16} /> ובחרו בהוספה למסך הבית.
       </p>
       <button type="button" class="close" aria-label="סגירה" onClick={() => { closeIosHint(); setOn(false); }}>
+        <Icon n="x" size={18} />
+      </button>
+    </aside>
+  );
+}
+
+// On a computer (docs/plan-desktop-install.md): Chrome and Edge's install dialog from a button, Safari's menu item
+// in words; until closed, installed, or (Safari) closed only, as it can't tell the Dock has it.
+function InstallHint() {
+  const ev = useStore(installEvent);
+  const [closed, setClosed] = useState(false);
+  const how = desktopInstall(ev);
+  if (closed || !how) return null;
+  return (
+    <aside class="ioshint">
+      <p>
+        <b>מילון הראיה כאפליקציה במחשב</b>
+        {how === 'prompt'
+          ? 'בחלון משלו, ופתיחה מתפריט התחל או משולחן העבודה.'
+          : <>בתפריט <span dir="ltr">File</span> בחרו <span dir="ltr">Add to Dock</span>.</>}
+      </p>
+      {how === 'prompt' && <button type="button" class="install" onClick={() => { installNow(); }}>התקנה במחשב</button>}
+      <button type="button" class="close" aria-label="סגירה" onClick={() => { closeInstallHint(); setClosed(true); }}>
         <Icon n="x" size={18} />
       </button>
     </aside>

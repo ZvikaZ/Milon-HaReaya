@@ -69,3 +69,98 @@ describe('showIosHint', () => {
     expect(() => closeIosHint()).not.toThrow();
   });
 });
+
+// On a computer (docs/plan-desktop-install.md; the Rav couldn't find the browser's install button, 21/11/2026)
+describe('install on a computer', () => {
+  const MAC_SAFARI = (v: number) => `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${v}.0 Safari/605.1.15`;
+  const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+  const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
+  const set = (k: string, v: unknown) => Object.defineProperty(navigator, k, { value: v, configurable: true });
+  const prompt = (outcome: 'accepted' | 'dismissed') => Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+    prompt: vi.fn(() => Promise.resolve()), userChoice: Promise.resolve({ outcome }),
+  });
+  afterEach(async () => {
+    for (const k of ['userAgent', 'maxTouchPoints', 'standalone']) delete (navigator as unknown as Record<string, unknown>)[k];
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    (await import('../src/install')).installEvent.set(null);
+  });
+
+  it('Chrome or Edge: the button once the browser offers it; not before, not on a phone, not in the app', async () => {
+    const I = await import('../src/install');
+    vi.stubGlobal('matchMedia', no);
+    set('userAgent', WINDOWS);
+    expect(I.desktopInstall(null), 'no offer: installed already, or Firefox').toBeNull();
+    const ev = prompt('accepted');
+    expect(I.desktopInstall(ev as never)).toBe('prompt');
+    set('userAgent', ANDROID);
+    expect(I.desktopInstall(ev as never), 'Android has the Play app').toBeNull();
+    set('userAgent', WINDOWS);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('window-controls-overlay') }));
+    expect(I.desktopInstall(ev as never), 'the installed app itself').toBeNull();
+  });
+
+  it('the event is kept from the start (on a computer only); the button runs it once; installed: gone', async () => {
+    const I = await import('../src/install');
+    set('userAgent', WINDOWS);
+    I.startInstall();
+    const ev = prompt('accepted');
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented, 'the browser\'s own bar held back').toBe(true);
+    expect(I.installEvent.get()).toBe(ev);
+    expect(await I.installNow()).toBe(true);
+    expect(ev.prompt).toHaveBeenCalledTimes(1);
+    expect(I.installEvent.get(), 'spent').toBeNull();
+    expect(await I.installNow()).toBe(false);
+    window.dispatchEvent(prompt('dismissed'));
+    window.dispatchEvent(new Event('appinstalled'));
+    expect(I.installEvent.get()).toBeNull();
+    set('userAgent', ANDROID);
+    const phone = prompt('accepted');
+    window.dispatchEvent(phone);
+    expect(phone.defaultPrevented).toBe(false);
+    expect(I.installEvent.get()).toBeNull();
+  });
+
+  it('Safari 17+ on a Mac: the menu item in words; not older Safari, Chrome on a Mac, an iPad or Firefox', async () => {
+    const I = await import('../src/install');
+    vi.stubGlobal('matchMedia', no);
+    set('userAgent', MAC_SAFARI(17));
+    expect(I.desktopInstall(null)).toBe('safari');
+    set('userAgent', MAC_SAFARI(16));
+    expect(I.desktopInstall(null)).toBeNull();
+    set('userAgent', MAC_CHROME);
+    expect(I.desktopInstall(null)).toBeNull();
+    set('userAgent', MAC_SAFARI(18));
+    set('maxTouchPoints', 5);
+    expect(I.desktopInstall(null), 'an iPad').toBeNull();
+    set('maxTouchPoints', 0);
+    set('userAgent', FIREFOX);
+    expect(I.desktopInstall(null)).toBeNull();
+  });
+
+  it('closed: not again (its own key, not the iPhone hint\'s)', async () => {
+    const I = await import('../src/install');
+    vi.stubGlobal('matchMedia', no);
+    set('userAgent', MAC_SAFARI(17));
+    I.closeIosHint();
+    expect(I.desktopInstall(null)).toBe('safari');
+    I.closeInstallHint();
+    expect(I.desktopInstall(null)).toBeNull();
+  });
+});
+
+// 21/11/2026: desktopInstall called a detached matchMedia; a browser throws "Illegal invocation" and the start page
+// broke (the test stubs were plain functions, which don't care)
+describe('install: matchMedia as a browser has it', () => {
+  afterEach(() => { delete (navigator as unknown as Record<string, unknown>).userAgent; vi.unstubAllGlobals(); localStorage.clear(); });
+  it('is called on window', async () => {
+    const I = await import('../src/install');
+    Object.defineProperty(navigator, 'userAgent', { value: WINDOWS, configurable: true });
+    vi.stubGlobal('matchMedia', function (this: unknown) {
+      if (this !== window) throw new TypeError('Illegal invocation');
+      return { matches: false };
+    });
+    expect(() => I.desktopInstall(null)).not.toThrow();
+  });
+});

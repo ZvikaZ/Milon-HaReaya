@@ -10,7 +10,9 @@ import { App } from './app';
 import { prepareSearch } from './searchview';
 import { startOffline } from './offline';
 import { startSources } from './sources';
+import { startInstall } from './install';
 
+startInstall();       // before the first render: Chrome's install event often comes first
 render(<App />, document.getElementById('app')!);
 
 // public/sw.js: the app on a bad connection, and what was read offline (not in dev: it would hide Vite's updates)

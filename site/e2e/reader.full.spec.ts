@@ -310,13 +310,11 @@ test('wide screens: the mouse resting on a reference opens its card, kept while 
   }
   await expect(peek.locator('.sh-hw')).toBeVisible({ timeout: 2000 });
   await expect(page.locator('.scrim')).toHaveCount(0);
-  // across the text into the card, at a hand's pace (20 steps of 15 ms), and resting there
+  // across the text into the card in 20 steps, and resting there. One call: step by step from the test, the
+  // crossing took over 2 s when the machine was busy (21/11/2026), and the card rightly closed on the way
   const card = (await peek.boundingBox())!;
   const to = { x: card.x + card.width / 2, y: card.y + Math.min(60, card.height / 2) };
-  for (let k = 1; k <= 20; k++) {
-    await page.mouse.move(ref.x + (to.x - ref.x) * k / 20, ref.y + (to.y - ref.y) * k / 20);
-    await page.waitForTimeout(15);
-  }
+  await page.mouse.move(to.x, to.y, { steps: 20 });
   await page.waitForTimeout(1000);
   await expect(peek, 'kept while the mouse is in it').toBeVisible();
   // out to the contents column: gone

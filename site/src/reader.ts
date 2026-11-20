@@ -1,3 +1,4 @@
+import { hoverMove } from './peek';
 import { byId, byNum, chunkHtml, chunks, letterName, loadToc, placeName, sectionOf, totalEntries, type ChunkInfo } from './data';
 
 // The continuous reader: the book's chunks (pre-rendered HTML from the parser) one after another in the page,
@@ -111,6 +112,7 @@ export class Reader {
     root.addEventListener('auxclick', this.aux);
     root.addEventListener('pointerover', this.hoverIn);
     root.addEventListener('pointerout', this.hoverOut);
+    root.addEventListener('pointermove', this.hoverMove, { passive: true });
     window.addEventListener('scroll', this.scroll, { passive: true });
     window.addEventListener('online', this.online);
     if (typeof ResizeObserver !== 'undefined') {
@@ -148,6 +150,7 @@ export class Reader {
     this.root.removeEventListener('auxclick', this.aux);
     this.root.removeEventListener('pointerover', this.hoverIn);
     this.root.removeEventListener('pointerout', this.hoverOut);
+    this.root.removeEventListener('pointermove', this.hoverMove);
     window.removeEventListener('scroll', this.scroll);
     window.removeEventListener('online', this.online);
   }
@@ -431,6 +434,7 @@ export class Reader {
       p.normalize();
     });
   }
+  private hoverMove = (e: PointerEvent) => { if (e.pointerType === 'mouse') hoverMove(); };
   private hoverOut = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     const from = (e.target as HTMLElement).closest('a.x, sup.fn, sup.fnr, span.src.bk');

@@ -27,6 +27,19 @@ export function hoverOn(el: Element, make: () => SheetState & { peek: true }) {
   window.clearTimeout(closeT);
   window.clearTimeout(openT);
   if (!canPeek()) return;
+  // a card already open: the way from its link into it crosses other links (a °, a source: 21/11/2026 a source's
+  // card took a reference's place on the way), so another one replaces it only when the mouse stops on it: each
+  // move over it starts the wait again (hoverMove)
+  replacing = isPeek(sheet.get()) ? make : null;
+  openT = window.setTimeout(() => { if (over === el) peekSheet(make()); }, OPEN_MS);
+}
+let replacing: (() => SheetState & { peek: true }) | null = null;
+
+/** The mouse moved over the link it is on: replacing an open card waits for it to rest. */
+export function hoverMove() {
+  const make = replacing, el = over;
+  if (!make || !el) return;
+  window.clearTimeout(openT);
   openT = window.setTimeout(() => { if (over === el) peekSheet(make()); }, OPEN_MS);
 }
 
@@ -38,7 +51,8 @@ export function hoverOff() {
   closeT = window.setTimeout(() => { if (!onCard && !over) unpeek(); }, CLOSE_MS);
 }
 
-export function cardEnter() { onCard = true; window.clearTimeout(closeT); }
+// in the card: a link crossed on the way into it opens nothing
+export function cardEnter() { onCard = true; over = null; window.clearTimeout(closeT); window.clearTimeout(openT); }
 export function cardLeave() { onCard = false; hoverOff(); }
 
 /** Nothing pending (a click, a new page). */

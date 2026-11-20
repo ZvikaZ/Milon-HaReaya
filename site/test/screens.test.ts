@@ -878,6 +878,26 @@ describe('hover cards', () => {
     expect(text('.sheet-note .sh-text')).toBe('גוף ההערה');
   });
 
+  // 21/11/2026: on the way from a reference to its card the mouse rested on a source, whose card took its place
+  it('a card open: a link the mouse moves across doesn\'t replace it, one it rests on does; reaching the card cancels', async () => {
+    const { m, K, mark } = await setup();
+    K.hoverOn(mark, note(mark));
+    await until(() => $('.sheethost.peek'), 'the card');
+    const other = document.createElement('sup');
+    document.body.appendChild(other);
+    const otherCard = () => ({ kind: 'note' as const, html: '<p>אחרת</p>', num: '5', peek: true as const });
+    K.hoverOn(other, otherCard);
+    for (let k = 0; k < 6; k++) { await wait(K.OPEN_MS / 2); K.hoverMove(); }   // moving over it, slowly
+    expect(text('.sheet-note .sh-text'), 'not replaced while the mouse moves').toBe('גוף ההערה');
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseenter'));       // the mouse reaches the card
+    await wait(K.OPEN_MS + 150);
+    expect(text('.sheet-note .sh-text'), 'reaching the card cancelled it').toBe('גוף ההערה');
+    $('.sheet')!.dispatchEvent(new MouseEvent('mouseleave'));
+    K.hoverOn(other, otherCard);                                     // resting on the other link: it replaces the card
+    await until(() => text('.sheet-note .sh-text') === 'אחרת', 'replaced when the mouse rests', K.OPEN_MS + 1000);
+    expect(m.S.isPeek(m.S.sheet.get())).toBe(true);
+  });
+
   it('scrolling the page or going elsewhere takes the card away', async () => {
     const { m, K, mark } = await setup();
     K.hoverOn(mark, note(mark));
@@ -1637,7 +1657,8 @@ describe('a source\'s card (S1)', () => {
     expect(text('.sh-src')).toBe('[א"ק א קפט, א"ב יב]');
     expect($$('.srcs li .ab').map((b) => b.textContent)).toEqual(['א"ק', 'א"ב']);
     expect(text('.srcs li .bt')).toBe('(א־ד) אורות הקודש, כרך א, מקום, שנה.');
-    expect(text('.srcs li .grp')).toBe('כתבי הראי"ה');
+    expect(text('.srcs li .grp')).toBe('הראי"ה');
+    expect(text('.sheet-src .sh-sec')).toBe('מקור מכתבי הראי"ה');
     expect(text('.star')).toBe('* ללא ציון שנת הוצאה.');
     click(button('כל הקיצורים ‹')!);
     expect(location.hash).toBe(m.R.entryHash('פתיחה/קיצורי-הראי״ה/#10'));
@@ -1665,6 +1686,18 @@ describe('a source\'s card (S1)', () => {
     await until(() => $('.srcs li'), 'the source\'s card');
     expect(m.S.sheet.get()!.kind).toBe('src');
     expect(text('.srcs li .ab')).toBe('א"ק');
+  });
+
+  // the user, 21/11/2026: "add the kind of source, ראיה, רציה, הרב הנזיר"
+  it('the kind of source: whose writings; הרד"ך is הרב הנזיר; "הרצי"ה על" a book is his; several joined', async () => {
+    const Sh = await import('../src/sheets');
+    const b = (group: string, rz = false) => ({ abbr: 'x', vols: '', text: '', group, id: '', rz });
+    expect(Sh.sourceKind([b('כתבי הראי"ה')])).toBe('מקור מכתבי הראי"ה');
+    expect(Sh.sourceKind([b('כתבי הרד"ך')])).toBe('מקור מכתבי הרב הנזיר');
+    expect(Sh.sourceKind([b('כתבי הראי"ה', true)])).toBe('מקור מכתבי הרצי"ה');
+    expect(Sh.sourceKind([b('כתבי הראי"ה'), b('כתבי הראי"ה'), b('כתבי הרצי"ה'), b('כתבי הרד"ך')]))
+      .toBe('מקור מכתבי הראי"ה, הרצי"ה והרב הנזיר');
+    expect(Sh.sourceKind([])).toBe('מקור');
   });
 
   // the user, 21/11/2026: "show it also on hover": wide screens with a mouse, as a reference's card (peek.ts)

@@ -11,7 +11,8 @@ test('a source opens its card with the book\'s full name; the list opens from it
   const card = page.locator('.sheet-src');
   await expect(card).toBeVisible();
   await expect(card.locator('.srcs li').first()).toContainText('אורות הקודש');
-  await expect(card.locator('.srcs .grp').first()).toHaveText('כתבי הראי"ה');
+  await expect(card.locator('.srcs .grp').first()).toHaveText('הראי"ה');
+  await expect(card.locator('.sh-sec')).toHaveText(/^מקור מכתבי הראי"ה/);
   await page.screenshot({ path: test.info().outputPath('card.png') });
   await card.getByRole('button', { name: /כל הקיצורים/ }).click();
   await expect(page).toHaveURL(/#\/e\//);

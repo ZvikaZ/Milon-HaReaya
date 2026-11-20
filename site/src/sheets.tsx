@@ -238,18 +238,31 @@ function Note({ html, num, anchor, entry }: { html: string; num: string; anchor?
 
 // A source's card (S1, docs/plan-source-abbreviations.md): the source as printed, then each book it cites, by the
 // book's own abbreviation lists; "כל הקיצורים" opens the list at the first book's line
+// whose words a source's book holds (the user, 21/11/2026: "add the kind of source, ראיה, רציה, הרב הנזיר"): the
+// book's list ("כתבי הרד"ך": הרב הנזיר); "הרצי"ה על" a book: his
+export function authorOf(b: Book): string {
+  if (b.rz) return 'הרצי"ה';
+  const g = b.group.replace(/^כתבי\s+/, '');
+  return g === 'הרד"ך' ? 'הרב הנזיר' : g;
+}
+export function sourceKind(books: Book[]): string {
+  const who = books.map(authorOf).filter((a, i, all) => a && all.indexOf(a) === i);
+  if (!who.length) return 'מקור';
+  return 'מקור מכתבי ' + (who.length === 1 ? who[0] : who.slice(0, -1).join(', ') + ' ו' + who[who.length - 1]);
+}
+
 function SourceCard({ text, books }: { text: string; books: Book[] }) {
   const d = sourceData();
   const star = d && d.star && books.some((b) => b.text.includes('*')) ? d.star : null;
   return (
     <div class="sheet-body">
-      <div class="sh-sec">מקור</div>
+      <div class="sh-sec">{sourceKind(books)}</div>
       <h2 class="sh-src">{text.trim()}</h2>
       <ul class="srcs">{books.map((b) => (
         <li key={b.abbr + (b.rz ? '|rz' : '') + (b.same ? '|same' : '')}>
           <b class="ab">{b.same ? 'שם' : b.abbr}</b>
           <span class="bt">{b.same && <span class="rz">המקור הקודם, {b.abbr}: </span>}{b.rz && <span class="rz">הרצי"ה על </span>}{b.vols ? '(' + b.vols + ') ' : ''}{b.text}</span>
-          <span class="grp">{b.group}</span>
+          <span class="grp">{authorOf(b)}</span>
         </li>
       ))}</ul>
       {star && <p class="star">{star}</p>}

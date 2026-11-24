@@ -18,11 +18,38 @@
 \fancytabsRightColor{black}
 \fancytabsGap{1mm}
 \fancytabsRotate{0}
-\fancytabsTop{1cm}
+% was \fancytabsTop{1cm}, with the first slot never used (the counter's first value is 2): the same place for the
+% first tab, near the header rule (the Rav, rejects1 p9)
+\fancytabsTop{1.6cm}
+\fancytabsFloor{1}
 
 % thumbs counter
 \newcounter{PolythumbCounter}
 \setcounter{PolythumbCounter}{1}
+
+% Nov 2026: the tabs share the page's height, from the first tab's top down to \milonthumbbottom above the paper's
+% bottom edge (the text block's foot), the last tab of the book at the bottom. The number of slots is the counter's
+% last value, written to the .aux and read on the next pass (texer runs xelatex twice; the first pass uses 0.5cm).
+% Until then every tab was 0.5cm (since Sept 2019; 0.7cm before) and the book's 28 tabs filled two thirds of the edge.
+% A name wider than the tab less \milonthumbedge on each side (the paper is trimmed after print: text near its edge
+% may be cut) goes on two lines at 9pt; until Nov 2026 "תיאורים אלהיים" was wider than its tab.
+\newlength{\milonthumbbottom}
+\setlength{\milonthumbbottom}{2cm}
+\newlength{\milonthumbedge}
+\setlength{\milonthumbedge}{3mm}
+\AtEndDocument{\immediate\write\@mainaux{\string\gdef\string\milonthumbslots{\the\numexpr\value{PolythumbCounter}-1\relax}}}
+\AtBeginDocument{\@ifundefined{milonthumbslots}{}{%
+  \fancytabsCount{\milonthumbslots}%
+  \fancytabsHeight{\dimexpr(\paperheight-1.6cm-\milonthumbbottom-1mm*(\milonthumbslots-1))/\milonthumbslots\relax}}}
+
+\newcommand{\polythumbtext}[1]{%
+  \settowidth{\@tempdima}{#1}%
+  \ifdim\@tempdima>\dimexpr\tab@width-2\milonthumbedge\relax
+    \IfSubStr{#1}{ }{%
+      \StrBefore{#1}{ }[\milon@thumba]\StrBehind{#1}{ }[\milon@thumbb]%
+      {\fontsize{9}{10}\selectfont\shortstack{\milon@thumba\\\reversewords{\milon@thumbb}}}}{%
+      \resizebox{\dimexpr\tab@width-2\milonthumbedge\relax}{!}{#1}}%
+  \else\reversewords{#1}\fi}
 
 
 % Custom command to reverse words in a string
@@ -51,10 +78,10 @@
 
 \newcommand{\replacePolythumb}[1]{
     \renewcommand{\PolythumbWrapperLeft}{
-	    \fancytab[LEFT]{\reversewords{#1}}{\value{PolythumbCounter}}
+	    \fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}
 	}
     \renewcommand{\PolythumbWrapperRight}{
-	    \fancytab[RIGHT]{\reversewords{#1}}{\value{PolythumbCounter}}
+	    \fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}
 	}
 }
 

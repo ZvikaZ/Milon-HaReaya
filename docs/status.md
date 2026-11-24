@@ -9,6 +9,10 @@
 
 ## Now
 
+- **24/11 LIVE: the history's days in the Hebrew calendar ("י״ד בכסלו"; the user: "כל מקום שיש תאריכים, צריך שיהיה
+  תאריך עברי", "רק עברי")**; the site's only dates (the PDF prints none). Live suite: 86 passed, 10 skipped. Also
+  the 3.0.1 APK for someone without Google Play, in the user's Downloads (the WebView fallback serves a phone
+  without Chrome).
 - **21/11 ~11:40 LIVE: the install note's ✕ can be undone ("בטל"), and the settings offer the install always**
   (the user: one who closes it "but later regrets"). Live suite: 86 passed, 10 skipped.
 - **21/11 ~11:00: LIVE on the main site (the user: "and after this you can deploy"):** S1 with all below, "כל

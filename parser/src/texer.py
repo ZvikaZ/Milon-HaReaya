@@ -15,6 +15,11 @@ logger = get_logger(__name__)
 
 # a stretch Word prints left to right (bidi.py's marks, never across a command's braces)
 LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + bidi.PDI)
+# A source's last word tied to the word before it ("[עפ״י ע״א א א~ה]"), so a line never opens with a source's
+# lone page number ("ה]." under "[עפ״י ע״א א א", entry אריה; 563 lines of the book of 24/11/2026, 49 of them one
+# letter). Off: the Rav's question 29 of 24/11/2026 (option B) decides it.
+SOURCE_TIE = False
+SOURCE_TAIL = re.compile(r"(\[[^\[\]]*\S) +([^ \[\]]+\][^ \[\]]*)$")
 # a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen
 NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
 
@@ -453,6 +458,8 @@ class LatexProcessor:
             #     subject(html_doc, type, text)
             else:
                 # regular(type, text)
+                if SOURCE_TIE and type.startswith("source"):
+                    text = SOURCE_TAIL.sub(r"\1~\2", text.rstrip()) + text[len(text.rstrip()):]
                 data = self.add_line_to_data(
                     data, "\\%s{%s}" % (self.latex_type(type), text)
                 )

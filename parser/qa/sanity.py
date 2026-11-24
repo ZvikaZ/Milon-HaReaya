@@ -17,7 +17,8 @@ Print (exit 1 on any):
 DOCX, for the Rav (output/sanity.txt holds every case):
   spacing  a space before a closing mark or after an opening bracket ("כלב ,", "( כמו"), a paragraph that ends
            with an opening bracket or opens with a closing mark.
-  brackets a paragraph or a note whose ( ) or [ ] don't pair up ("[עפ"י מ"ר 461-462.[").
+  brackets a paragraph or a note whose ( ) or [ ] don't pair up ("[עפ"י מ"ר 461-462.["); a list's number ("א)",
+           "ב].") is not a bracket.
   sections "במדור X" whose words are in no section or sub-section heading of the book (each name once). Spelled with
            or without ו/י ("תאורים" for "תיאורים", "מות" for "מוות"), a one-word section and the entry without the comma
            ("במדור משה נבואה עליונה") and another book's section in quotes ("במדור 'ארחות הלכה'") are names.
@@ -174,12 +175,17 @@ def docx_checks(paragraphs, headings: List[Tuple[int, Set[str]]], explained: Set
             prev = (where, toks)
         words = tokens_of(clean(text))
         stack, bad = [], False
-        for w in words:
+        for k, w in enumerate(words):
             if w in "([":
                 stack.append(w)
             elif w in ")]":
-                if not stack or stack.pop() != {")": "(", "]": "["}[w]:
-                    bad = True
+                if not stack or stack[-1] != {")": "(", "]": "["}[w]:
+                    # a list's number, "א) ... ב) ..." (ארבע רוחות) or "א]. ... ב]." (a quote of the מלבי"ם in a
+                    # note): a closer after a lone letter that opens nothing. Until Nov 2026 these 3 were listed.
+                    if not (k and re.fullmatch(r"[א-ת]['׳]?", words[k - 1])):
+                        bad = True
+                else:
+                    stack.pop()
         if bad or stack:
             out["brackets"].append(f"{where}: {text.strip()[:110]}")
         for k, w in enumerate(words):

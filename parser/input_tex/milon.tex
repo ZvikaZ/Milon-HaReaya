@@ -230,6 +230,10 @@
     \begin{multicols}{2}
 }
 
+\newif\ifmilonaftertitle
+\newcommand{\mychapterthumb}[1]{%
+  \ifmilonaftertitle\replacePolythumb{#1}\global\milonaftertitlefalse\else\addPolythumb{#1}\fi}
+
 \newcommand{\mytitle}[2]{
     \end{multicols}
 
@@ -241,6 +245,11 @@
 
 % I disabled this, in order to make תורה thumb appear after last letter, otherwise the מדורים just makes empty space w/o appearing
 %    \addPolythumb{#2}
+% Nov 2026: a title gets its own thumb again, and a chapter right after a title takes the title's slot
+% (\mychapterthumb), so מדורים leaves no empty slot before תורה. Without it the appendices (נספחות: a title with
+% no chapter after it) printed the thumb of the chapter before them, "מלאכים ושדים".
+    \addPolythumb{#2}
+    \global\milonaftertitletrue
 
     \setfancyheadtitleboth{#1}
     \resetfootnotecounter
@@ -260,7 +269,7 @@
     \end{multicols}
     \part[#3]{#2\mysubtitle{#1}}
 
-    \addPolythumb{#3}
+    \mychapterthumb{#3}
 
     \setfancyheadtitleboth{#2}
     \resetfootnotecounter
@@ -272,7 +281,7 @@
     \end{multicols}
     \chapter[#3]{#2\mysubtitle{#1}}
 
-    \addPolythumb{#3}
+    \mychapterthumb{#3}
 
     \setfancyheadtitleboth{#2}
     \resetfootnotecounter
@@ -286,7 +295,7 @@
     \chapter[#3]{#2\mysubtitle{#1}}
     \thispagestyle{plain}
 
-    \addPolythumb{#3}
+    \mychapterthumb{#3}
 
     \setfancyheadtitleboth{#2, הגדרות מבוא}
     \resetfootnotecounter

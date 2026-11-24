@@ -7,6 +7,7 @@ import { TocList } from './sheets';
 import { Icon } from './icons';
 import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, reopenInstallHint, showIosHint } from './install';
 import { OfflineRow } from './offlinerow';
+import { hebrewDate } from './hebdate';
 
 // a saved or history row's link; a row whose entry is not in this version of the book says so (migrate.ts, F7): it
 // still opens, and its card offers a search for the headword
@@ -24,7 +25,7 @@ const when = (t: number) => {
   if (d.toDateString() === today.toDateString()) return 'היום';
   const y = new Date(today.getTime() - 864e5);
   if (d.toDateString() === y.toDateString()) return 'אתמול';
-  return d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
+  return hebrewDate(d, today);    // the user, 24/11/2026: dates in the Hebrew calendar (hebdate.ts)
 };
 
 // The home screen is the book's table of contents (the user, 17/11/2026: a first visit shows a clear table of

@@ -1569,7 +1569,9 @@ describe('home, saved, history', () => {
     const m = await app('#/history');
     const heads = $$('.page section h2').map((h) => h.textContent);
     expect(heads.slice(0, 2)).toEqual(['היום', 'אתמול']);
-    expect(heads[2]).toBe(new Date(now - 10 * 864e5).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' }));
+    // an older day: its Hebrew date (the user, 24/11/2026), in letters: "ד׳ בכסלו"
+    expect(heads[2]).toBe((await import('../src/hebdate')).hebrewDate(new Date(now - 10 * 864e5)));
+    expect(heads[2]).toMatch(/^[א-ת]+[׳״][א-ת]? ב[א-ת]/);
     click(button('נקה היסטוריה')!);
     expect(m.S.visits.get()).toEqual([]);
     await until(() => text('.page .empty'), 'the empty text');

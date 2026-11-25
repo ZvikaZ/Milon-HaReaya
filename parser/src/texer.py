@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + bidi.PDI)
 # A source's last word tied to the word before it ("[עפ״י ע״א א א~ה]"), so a line never opens with a source's
 # lone page number ("ה]." under "[עפ״י ע״א א א", entry אריה; 563 lines of the book of 24/11/2026, 49 of them one
-# letter). Off: the Rav's question 29 of 24/11/2026 (option B) decides it.
+# letter). Off: the Rav's question 30 of 24/11/2026 (option B) decides it.
 SOURCE_TIE = False
 SOURCE_TAIL = re.compile(r"(\[[^\[\]]*\S) +([^ \[\]]+\][^ \[\]]*)$")
 # a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen

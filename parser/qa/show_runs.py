@@ -7,10 +7,11 @@ import os
 import sys
 
 sys.path.insert(0, "src")
-import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
+import parse  # noqa: E402,F401  (the parser's modules as it loads them; until 26/11/2026 it also put a 2015 python-docx on sys.path)
 import docx  # noqa: E402
 from docx.oxml.ns import qn  # noqa: E402
 from format_classifier import StyleResolver  # noqa: E402
+import hyperlinks  # noqa: E402
 
 
 def raw(run):
@@ -32,6 +33,7 @@ def main():
     ap.add_argument("starts", nargs="+")
     args = ap.parse_args()
     d = docx.Document(os.path.join("input_dict", args.docx))
+    hyperlinks.unwrap_document(d)  # the runs as the parser reads them (hyperlinks' runs, page breaks as "\n")
     res = StyleResolver(d)
     for p in d.paragraphs:
         t = p.text.strip()

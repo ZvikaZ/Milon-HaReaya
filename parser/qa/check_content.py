@@ -1,7 +1,7 @@
 """Content preservation: every non-empty DOCX paragraph must appear, in order, in the parse output.
 
 Catches text the parser silently loses (the dropped last page, runs typed None that analyze_and_fix
-drops, ...). Run from parser/ after a parse (needs the patched python-docx, so use the project venv):
+drops, ...). Run from parser/ after a parse (use the project venv):
 
     .venv/Scripts/python.exe qa/check_content.py [docx name in input_dict/] [debug.json] [percent]
 """
@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path.insert(0, "src")
-import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
+import parse  # noqa: E402,F401  (the parser's modules as it loads them; until 26/11/2026 it also put a 2015 python-docx on sys.path)
 import docx  # noqa: E402
 import hyperlinks  # noqa: E402
 from parts import Parts  # noqa: E402

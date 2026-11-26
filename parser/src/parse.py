@@ -1,13 +1,9 @@
-# hopefully, I will get a new delivery of python-docx supporting szCs
-# (see https://github.com/python-openxml/python-docx/issues/248 )
-# in the meanwhile, I've hacked it locally
-import sys
-
+# python-docx from PyPI. Until 26/11/2026 a 2015 checkout (v0.8.5, with an unused szCs patch) came first on sys.path;
+# format_classifier reads szCs from the XML itself. The one difference that mattered, a page break's text, is kept
+# as 0.8.5 read it by hyperlinks.unwrap_document (docs/plan-python-upgrade.md).
 import footer
 
-sys.path.insert(0, r"C:\Zvika\PycharmProjects\python-docx")
-sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
-import docx  # from aforementioned path
+import docx
 from format_classifier import FormatClassifier  # noqa: E402  (after the patched docx is on the path)
 from brackets import Brackets  # noqa: E402
 from noterefs import NoteRefs  # noqa: E402
@@ -266,7 +262,7 @@ def analyze_and_fix(para, brackets=None, where=""):
     # make links from circles - °
     para = new_para
     new_para = []
-    pattern = re.compile("([\S־]*\S+°)", re.UNICODE)
+    pattern = re.compile(r"([\S־]*\S+°)", re.UNICODE)
     for type, text in para:
         # don't do this for subjects - it complicates their own link name...
         if "°" in text and "subject" not in type:

@@ -17,11 +17,8 @@ import csv
 import logging
 import os
 import re
-import sys
 
-sys.path.insert(0, r"C:\Zvika\PycharmProjects\python-docx")
-sys.path.insert(0, r"C:\Users\sdaudi\Github\python-docx")
-import docx  # noqa: E402  (the patched python-docx, as parse.py)
+import docx  # noqa: E402  (python-docx from PyPI; page breaks read as parse.py does, hyperlinks.unwrap_document)
 import docx_fork_ludoo  # noqa: E402
 import footer  # noqa: E402
 import hyperlinks  # noqa: E402

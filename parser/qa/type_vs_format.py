@@ -21,6 +21,7 @@ sys.path.insert(0, "src")
 sys.path.insert(0, os.path.dirname(__file__))
 import parse  # noqa: E402
 import docx  # noqa: E402
+import hyperlinks  # noqa: E402
 
 from word_oracle import StyleResolver  # noqa: E402
 
@@ -56,6 +57,7 @@ def main():
     parse.parse(args.docx, args.percent)
 
     document = docx.Document(os.path.join("input_dict", args.docx))
+    hyperlinks.unwrap_document(document)  # the runs as the parser reads them (hyperlinks' runs, page breaks as "\n")
     res = StyleResolver(document)
     paras = [p for p in document.paragraphs if p.text.strip()][:len(calls)]
 

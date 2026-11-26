@@ -36,7 +36,7 @@
 \newlength{\milonthumbbottom}
 \setlength{\milonthumbbottom}{2cm}
 \newlength{\milonthumbedge}
-\setlength{\milonthumbedge}{3mm}
+\setlength{\milonthumbedge}{5mm}
 \AtEndDocument{\immediate\write\@mainaux{\string\gdef\string\milonthumbslots{\the\numexpr\value{PolythumbCounter}-1\relax}}}
 \AtBeginDocument{\@ifundefined{milonthumbslots}{}{%
   \fancytabsCount{\milonthumbslots}%
@@ -47,9 +47,15 @@
   \ifdim\@tempdima>\dimexpr\tab@width-2\milonthumbedge\relax
     \IfSubStr{#1}{ }{%
       \StrBefore{#1}{ }[\milon@thumba]\StrBehind{#1}{ }[\milon@thumbb]%
-      {\fontsize{9}{10}\selectfont\shortstack{\milon@thumba\\\reversewords{\milon@thumbb}}}}{%
+      {\fontsize{9}{10}\selectfont\shortstack{\milon@fitline{\milon@thumba}\\\milon@fitline{\reversewords{\milon@thumbb}}}}}{%
       \resizebox{\dimexpr\tab@width-2\milonthumbedge\relax}{!}{#1}}%
   \else\reversewords{#1}\fi}
+% a line of a two-line name still wider than the tab less the edges is scaled down to fit ("אישיותיות" at 5mm)
+\newcommand{\milon@fitline}[1]{%
+  \settowidth{\@tempdimb}{#1}%
+  \ifdim\@tempdimb>\dimexpr\tab@width-2\milonthumbedge\relax
+    \resizebox{\dimexpr\tab@width-2\milonthumbedge\relax}{!}{#1}%
+  \else#1\fi}
 
 
 % Custom command to reverse words in a string

@@ -15,7 +15,8 @@ import pymupdf
 
 DPI = 144
 TAB = 53.86  # pt: \fancytabsWidth{1.9cm}
-EDGE = 8.0  # pt between the text and the paper's edge (3mm = 8.5pt), less rounding
+EDGE = 13.8  # pt between the text and the paper's edge (5mm = 14.2pt, the Rav's answer 27 of 26/11/2026; 3mm
+             # until then), less rounding
 args = sys.argv[1:]
 show_all = "--all" in args
 args = [a for a in args if a != "--all"]

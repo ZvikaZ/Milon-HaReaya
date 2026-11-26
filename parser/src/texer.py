@@ -209,7 +209,7 @@ class LatexProcessor:
         if r_prev_line is not None:
             name = (
                     r_prev_line.group(2)
-                    + " \protect\\\\ "
+                    + " \\protect\\\\ "
                     + prefix_to_new_line
                     + r_line.group(2)
                     + suffix_to_new_line
@@ -227,7 +227,7 @@ class LatexProcessor:
             line = r"\my%s{%s{%s}}%s" % (
                 r_prev_line.group(1),
                 r_prev_line.group(2),
-                r_prev_line.group(3) + " \protect\\\\ " + r_line.group(2),
+                r_prev_line.group(3) + " \\protect\\\\ " + r_line.group(2),
                 r_prev_line.group(4),
             )
 
@@ -383,7 +383,7 @@ class LatexProcessor:
 
                 data = data.strip() + "\n\n"
                 if text.count("\n") > 1:
-                    data += "\paragraphs\n\n"
+                    data += "\\paragraphs\n\n"
 
                 if (
                         self.next_define_ends_moto

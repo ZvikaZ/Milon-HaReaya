@@ -168,7 +168,7 @@ class XmlString(str):
     #                                                     close
 
     _xml_elm_line_patt = re.compile(
-        '( *</?[\w:]+)(.*?)(/?>)([^<]*</\w+>)?'
+        r'( *</?[\w:]+)(.*?)(/?>)([^<]*</\w+>)?'
     )
 
     def __eq__(self, other):

@@ -266,7 +266,7 @@ def analyze_and_fix(para, brackets=None, where=""):
     # make links from circles - °
     para = new_para
     new_para = []
-    pattern = re.compile("([\S־]*\S+°)", re.UNICODE)
+    pattern = re.compile(r"([\S־]*\S+°)", re.UNICODE)
     for type, text in para:
         # don't do this for subjects - it complicates their own link name...
         if "°" in text and "subject" not in type:

@@ -600,7 +600,7 @@ class Builder:
         reg = webids.Registry.load(path)
         if reg.stamp == stamp:      # two builds in one second: the stamp must tell them apart
             stamp = self.built = stamp + "+1"
-        a = webids.assign(fps, reg)
+        a = webids.assign(fps, reg, webids.section_renames())
         for e, id_ in zip(self.entries, a.ids):
             e["id"] = id_
         work = reg.copy()

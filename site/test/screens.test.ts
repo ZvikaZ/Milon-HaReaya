@@ -967,7 +967,7 @@ describe('the letter rail', () => {
     const rows = await D.loadIndex();
     const by = (short: string) => D.sections.find((s) => s.short === short)!;
     for (const s of ['ערכים כלליים', 'פסוקים', 'קבלה']) expect(railLetters(by(s), rows)[0].byHw, s).toBe(false);
-    for (const s of ['תורה', 'בעלי חיים', 'מדרגות אישיות', 'תיאורים אלהיים']) {
+    for (const s of ['תורה', 'בעלי חיים', 'מדרגות אישיותיות', 'תיאורים אלהיים']) {
       const r = railLetters(by(s), rows);
       expect(r.length, s).toBeGreaterThanOrEqual(8);
       // each letter goes to an entry of the section whose headword starts with it

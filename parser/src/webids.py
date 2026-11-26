@@ -135,6 +135,15 @@ def mode(registry_exists, prev_exists, seed, percent, default_file):
     return "write" if percent == 100 else "read"
 
 
+def section_renames(path="section_renames.csv"):
+    """(old, new) section short names, from the CSV (columns old, new, date); none without it"""
+    import csv
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return [(r["old"], r["new"]) for r in csv.DictReader(f)]
+
+
 def _ratio(a, b):
     m = difflib.SequenceMatcher(None, a, b, autojunk=False)
     if m.real_quick_ratio() < FUZZY_RATIO or m.quick_ratio() < FUZZY_RATIO:
@@ -154,9 +163,11 @@ class Assignment:
         self.fuzzy = []        # (id, its old first words, its new first words, ratio) for an eye check
 
 
-def assign(entries, reg):
+def assign(entries, reg, renames=()):
     """entries: dicts with base, kind, full, bodyhash, bw, bn, in book order. Their ids by the registry `reg` (a
-    Registry, maybe empty). Nothing is written.
+    Registry, maybe empty). Nothing is written. renames: (old, new) section short names (section_renames.csv): a
+    retired id of the old section that its text leads nowhere leads to the same id in the new one, when that is
+    live (the Rav renamed "מדרגות אישיות" on 26/11/2026: 27 of its 255 ids had a text too short or repeated).
 
     The work is per (kind, base): a headword "ד" and the headless entries under the letter ד of the same section
     share the base string ("שמות אלהיים/ד") but are numbered apart, as webber always did."""
@@ -231,6 +242,16 @@ def assign(entries, reg):
     new_here = [i for i in range(n) if out.how[i] in ("fresh", "back", "back-fuzzy")]
     by_full = {entries[i]["full"]: i for i in new_here}
     by_body = {entries[i]["bodyhash"]: i for i in new_here}
+    live_now = set(out.ids)
+    led_to = set()
+
+    def renamed(o):
+        for old, new in renames:
+            if o.startswith(old + "/"):
+                t = new + o[len(old):]
+                if t in live_now and t not in taken and t not in led_to:
+                    return t
+        return None
     for o in sorted(reg.rows):
         if reg.live(o):
             out.prev_live += 1
@@ -243,8 +264,10 @@ def assign(entries, reg):
                 i = by_full[r["full"]]
             elif r["bodyhash"] in by_body and count_body[r["bodyhash"]] == 1 and r["bn"] >= FUZZY_MIN_WORDS:
                 i = by_body[r["bodyhash"]]
-            out.retired[o] = out.ids[i] if i is not None else None
-            if i is not None:
+            t = out.ids[i] if i is not None else renamed(o)
+            out.retired[o] = t
+            if t is not None:
+                led_to.add(t)
                 out.kept += 1
     return out
 

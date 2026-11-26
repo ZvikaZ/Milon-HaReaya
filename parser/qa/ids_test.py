@@ -157,6 +157,16 @@ def cases():
     check(a.retired == {"ערכים/אהבה": "כללי/אהבה", "ערכים/אהבה~2": "כללי/אהבה~2"} and a.kept == 2,
           "section renamed: %r kept %d" % (a.retired, a.kept))
 
+    # section renamed (section_renames.csv): a short entry, whose text proves nothing, led to its id in the new
+    # section; without the rename, to nothing
+    s_old = entry("ערכים/שבת", "hw", "שבת", "ע' במדור תורה.")
+    s_new = entry("כללי/שבת", "hw", "שבת", "ע' במדור תורה ומצוות.")
+    reg = seed([s_old])
+    a = webids.assign([s_new], reg, [("ערכים", "כללי")])
+    check(a.retired == {"ערכים/שבת": "כללי/שבת"} and a.kept == 1, "renamed section, short: %r" % a.retired)
+    a = webids.assign([s_new], reg)
+    check(a.retired == {"ערכים/שבת": None}, "no rename given: %r" % a.retired)
+
     # alias chain: old -> X, X retired with nothing -> old null; X led to Y -> old -> Y
     reg = seed([a1, other])
     step(reg, [renamed, other], "s1")            # אהבה -> האהבה

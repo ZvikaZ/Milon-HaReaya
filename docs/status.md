@@ -9,6 +9,28 @@
 
 ## Now
 
+- **26/11 IN PROGRESS: the parser on Python 3.12** (the user: "upgrade. but be careful not to break anything. i want
+  good tests and verification"; "if the local patch is obsolete, feel free to delete it"; "you CAN download newer
+  3.12"). Plan `docs/plan-python-upgrade.md` (reviewer-approved, 3 rounds). **Where it stands:** worktree
+  `.claude/worktrees/py312` (branch `py312`). Step 0 done: base1 + base2 identical (4426 files, 22 after the
+  normalizers; pagetest only in base1). Step 1 (escapes written out in texer.py:212/230/386, parse.py:269,
+  docx_fork_ludoo/oxml/shared.py:171; `-W error compileall -f` under 3.12 clean) is edited, **not committed**; its
+  runs `lab/py312/step1` were started in the background, maybe unfinished: rerun
+  `uv run --directory .claude/worktrees/py312/parser python lab/scripts/upgrade_runs.py step1`, then from the main
+  `parser/`: `uv run python lab/scripts/compare_runs.py ../.claude/worktrees/py312/parser/lab/py312/base1
+  ../.claude/worktrees/py312/parser/lab/py312/step1` (must say 0 differing), commit in the worktree, then steps 2-7.
+  The runner and the comparer live in the worktree's `parser/lab/scripts/` (gitignored; the comparer is copied to
+  the main `parser/lab/scripts/`, run it from there: one pymupdf for every step).
+- **Then: the Hebrew NLP model for circle links** (the user: "i want the model"; DictaBERT + torch ≈ 1 GB, on
+  3.12; a reminder was set for 14:34 26/11 to ask whether the download can start). The case: "שכלי" in דמיון links to
+  כלי, should be שכל; `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more
+  for the worse). The model chooses among the candidates webber's rules already find; an experiment first, every
+  changed link shown to the user.
+- **Found: pagetest P5 fails in every scenario** (also before the upgrade): "Arithmetic overflow" at
+  `\begin{document}` and each chapter, from `polythumbs.sty:43`, which divides by `\milonthumbslots`, 0 or -1 in a
+  document without thumbs (the synthetic scenarios; the book has thumbs, so it prints right). Fix: only when the
+  slots are > 0; then `qa/pagetest/run.py` must pass. From commit 5e77b1b.
+
 - **24/11 LIVE: the history's days in the Hebrew calendar ("י״ד בכסלו"; the user: "כל מקום שיש תאריכים, צריך שיהיה
   תאריך עברי", "רק עברי")**; the site's only dates (the PDF prints none). Live suite: 86 passed, 10 skipped. Also
   the 3.0.1 APK for someone without Google Play, in the user's Downloads (the WebView fallback serves a phone

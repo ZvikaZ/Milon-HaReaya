@@ -3,7 +3,7 @@ name = "Milon-HaReaya"
 version = "0.1.0"
 description = "Transpiles the Milon HaReaya word file to a Web site and to a PDF"
 #readme = "README.md"
-requires-python = ">=3.8, <3.9"
+requires-python = ">=3.12, <3.13"
 dependencies = [
     "pymupdf>=1.24,<1.25",
     "python-docx>=1.1.2",

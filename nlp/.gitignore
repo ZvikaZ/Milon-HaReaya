@@ -1,0 +1,5 @@
+# the nlp project's outputs hold the book's words and sentences: never commit them (docs/plan-xref-nlp.md)
+*.json
+*.html
+*.txt
+__pycache__/

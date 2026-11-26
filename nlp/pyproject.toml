@@ -1,0 +1,17 @@
+[project]
+name = "milon-nlp"
+version = "0.1.0"
+description = "Build-time Hebrew NLP for the dictionary's circle (°) links: DictaBERT's prefix segmentation and lemmas (docs/plan-xref-nlp.md). Kept apart from parser/ so the parser's venv stays light."
+requires-python = ">=3.12, <3.13"
+dependencies = [
+    "torch>=2.6",
+    "transformers>=4.48",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

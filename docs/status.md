@@ -21,7 +21,12 @@
   two lines of a verse read in the other order; word_oracle pairs 9 fewer words, still PASS). After the merge
   (with parser-c7's commits): check_all ALL PASS, check_web ALL PASS (473 unit, 86 browser). Not changed: the site's
   npm packages (`npm outdated`: preact 11, TypeScript 7, Vite 8 are majors; Playwright 1.65 and preact 10.29 minor).
-- **Next: the Hebrew NLP model for circle links** (the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
+- **26/11 IN PROGRESS: the Hebrew NLP model for circle links.** Plan `docs/plan-xref-nlp.md` approved (3 rounds);
+  `nlp/` installed (torch CPU, transformers 5.24.1, DictaBERT pinned 7b1256fc, its code read). Gate passed: 31 of
+  33 known prefix readings (94%; misses שמשה ×2). The full run (`uv run --directory nlp python xref_experiment.py`)
+  was killed for low memory at 6080 of 6485 strings; its cache (`parser/lab/xref_nlp_cache.json`) keeps the done
+  part, so a rerun (when the user says, other programs closed) does only the rest, then writes
+  `parser/lab/xref_nlp_report.html` for the user. (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
   1-2 GB RAM; the user, 17:41: "in 2 hours"). The case: "שכלי" in דמיון links to כלי, should be שכל;
   `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more for the worse). The
   model chooses among the candidates webber's rules already find; an experiment first, every changed link shown to

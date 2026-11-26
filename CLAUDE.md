@@ -17,7 +17,7 @@ Nearly all content is Hebrew/RTL — expect RTL text inside source files (TeX co
 
 ## Components & commands
 
-### parser/ — Python 3.8 (pinned <3.9), uv-managed
+### parser/ — Python 3.12 (pinned <3.13), uv-managed
 Run from the `parser/` directory (all paths are CWD-relative):
 
 ```bash
@@ -32,7 +32,7 @@ uv run src/main.py --pdf --file dict_check.docx  # parse an alternative DOCX fro
 - PDF output: `parser/tex/milon.pdf` (xelatex runs twice; first pass is allowed to fail).
 - Requires `xelatex` on PATH and installed fonts: Times New Roman, Miriam, Hadassah Friedlaender, Guttman Stam.
 - `--file` is resolved relative to `input_dict/`; the default is the full `מילון הראיה.docx`.
-- `parse.py` prepends `C:\Zvika\PycharmProjects\python-docx` to `sys.path` — a patched python-docx checkout (szCs support) that must exist as a sibling project. Footnotes are read via the bundled `src/docx_fork_ludoo/` fork; the two readers' paragraphs/runs are `zip()`ed together and must stay aligned.
+- python-docx comes from PyPI (until 26/11/2026: a 2015 patched checkout on `sys.path`, and Python 3.8; `docs/plan-python-upgrade.md`). Word page breaks read as line breaks, as before, through `hyperlinks.unwrap_document()` (see `parser/CLAUDE.md`). Footnotes are read via the bundled `src/docx_fork_ludoo/` fork; the two readers' paragraphs/runs are `zip()`ed together and must stay aligned.
 - Logging: console shows INFO+, `parser.log` gets full DEBUG (overwritten each run); `PARSER_DEBUG=1` shows DEBUG on console. Per-run traces: `output/debug.txt` (raw run classification) and `output/debug_fix.txt` (after fixups).
 - `--web` writes the site's data (`webber.py`); check it with `uv run python qa/web_check.py`. It needs the stable-ids registry `parser/web_ids.json` (gitignored; keep it).
 

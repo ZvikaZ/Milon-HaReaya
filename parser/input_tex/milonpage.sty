@@ -100,6 +100,20 @@
 % Until then a two-line paragraph was never parted, and such a page kept its left column the longer one.
 % False: as before. (Needs \ifmilonleftwidow.)
 \newif\ifmilonpartpair  \milonpartpairtrue
+% The last lines of a section or letter alone on their page (E, nothing above them on the page): where the
+% balanced columns would be at most \milonrightonly high (about four lines), all of them go in the right column,
+% the left one empty (the Rav's answer 31, 26/11/2026, on the three lines ending letter ע of פסוקים: "לעשות כאן
+% רק עמודה ימנית"). Until then they were balanced, two lines on the right, one on the left. False: as before.
+\newif\ifmilonrightonly  \milonrightonlytrue
+\newdimen\milonrightonly  \milonrightonly=45pt
+% Only where the next section or letter starts a new page: a heading that goes on on the same page (milon.tex's
+% \myletterslave, \mysubsection) says so with \milonsamepage before it ends the environment, and
+% \milonsamepagedone after (the output routine reads the flag in more than one round: it may not clear it
+% itself). (Without it, the two last lines of a letter of קבלה went alone in the right column above the next
+% letter's heading.)
+\newif\ifmilon@samepage
+\def\milonsamepage{\global\milon@samepagetrue}
+\def\milonsamepagedone{\global\milon@samepagefalse}
 
 % ---------------------------------------------------------------- registers
 \newmarks\milon@fnmarks
@@ -861,6 +875,7 @@
     % A column may be a little higher than the cut (its lines shrink a little to fit): never set it higher
     % than the cut, which is the height that was found to leave room for the footnotes.
     \milon@balance
+    \if E\milon@kind \ifmilon@samepage\else \milon@rightonly \fi \fi
     \milon@heights
     \ifdim\milon@h>\milon@hs \milon@h\milon@hs \fi
     \milon@sumfn\milon@jgood
@@ -1001,6 +1016,19 @@
     \ifdim\dimen@<\csname milon@fb@\the\milon@jgood\endcsname\relax \milon@splitoktrue \fi
   \fi
   \ifmilon@splitok \def\milon@rid{0}\else \edef\milon@rid{\the\milon@jgood}\edef\milon@rroom{\the\dimen@}\fi}
+
+% E alone on its page, low balanced columns: all the lines in the right column (\ifmilonrightonly), kept when
+% they fit the room (\milon@max, from \milon@balance) with the same lines and footnotes.
+\def\milon@rightonly{%
+  \ifmilonrightonly \ifvoid\partial@page \ifvoid\milon@Lgood\else
+    \milon@heights
+    \ifdim\milon@h>\milonrightonly\else
+      \milon@split\milon@max
+      \ifvoid\milon@L \ifvoid\milon@rest \ifmilon@fit \ifnum\milon@jact=\milon@jgood
+        \milon@hs\milon@max \milon@keep
+      \fi\fi\fi\fi
+    \fi
+  \fi\fi\fi}
 
 % E/F/S: the lowest columns that hold the same lines; then the right column must not be the shorter one:
 % it is given more until it is not.

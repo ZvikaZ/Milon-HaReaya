@@ -305,7 +305,9 @@
 
 
 \newcommand{\mysubsection}[1]{
+    \milonsamepage   % what follows goes on on this page (milonpage's \ifmilonrightonly)
     \end{multicols}
+    \milonsamepagedone
 
     \subsection{#1}
     \setfancyheadtitleboth{#1}
@@ -357,7 +359,9 @@
 }
 
 \newcommand{\myletterslave}[1]{
+    \milonsamepage   % what follows goes on on this page (milonpage's \ifmilonrightonly)
     \end{multicols}
+    \milonsamepagedone
     \needspace{3cm}
     \subsubsection{#1}
     \resetfootnotecounter

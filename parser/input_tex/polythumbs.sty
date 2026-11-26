@@ -38,9 +38,10 @@
 \newlength{\milonthumbedge}
 \setlength{\milonthumbedge}{5mm}
 \AtEndDocument{\immediate\write\@mainaux{\string\gdef\string\milonthumbslots{\the\numexpr\value{PolythumbCounter}-1\relax}}}
-\AtBeginDocument{\@ifundefined{milonthumbslots}{}{%
+% (a document without tabs, as qa/pagetest's, writes 0: the default stays)
+\AtBeginDocument{\@ifundefined{milonthumbslots}{}{\ifnum\milonthumbslots>\z@
   \fancytabsCount{\milonthumbslots}%
-  \fancytabsHeight{\dimexpr(\paperheight-1.6cm-\milonthumbbottom-1mm*(\milonthumbslots-1))/\milonthumbslots\relax}}}
+  \fancytabsHeight{\dimexpr(\paperheight-1.6cm-\milonthumbbottom-1mm*(\milonthumbslots-1))/\milonthumbslots\relax}\fi}}
 
 \newcommand{\polythumbtext}[1]{%
   \settowidth{\@tempdima}{#1}%

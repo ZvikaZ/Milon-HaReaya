@@ -59,6 +59,10 @@
 % B), as far as \milonmaxbadness allows (milon.lay gbal = 1); beyond it, or with false, the left column stays
 % the longer one (gbal = 2).
 \newif\ifmilonevenright  \milonevenrighttrue
+% How far that stretch may go: -1 = \milonmaxbadness (as above); 10000 = whatever it takes (lines spread out
+% further than anywhere else in the book). Only the right column's stretch on that page depends on it, not a cut:
+% no other page changes. (For the Rav's question on the pages where his answers 1 and 4 meet, 26/11/2026.)
+\newcount\milonevenrightbadness  \milonevenrightbadness=-1
 % Where the columns would be short (S) or end before their next lines (X) because of a long footnote: true
 % lets the last footnote of the page go on to the next page (kind C, D), at least two of its lines on each
 % page, and the columns are full (C) or balanced (D) - when keeping it whole would leave more than \milonsplitgap of white
@@ -1079,8 +1083,9 @@
         % is within \milonmaxbadness (gbal 1), else the left column stays the longer one (gbal 2)
         \gdef\milon@gbal{2}%
         \ifmilonevenright
+          \count@\milonevenrightbadness \ifnum\count@<\z@ \count@\milonmaxbadness \fi
           \setbox\z@\vbox to\milon@HL{\unvcopy\milon@Rgood}%
-          \ifnum\badness>\milonmaxbadness\else \gdef\milon@gbal{1}\fi
+          \ifnum\badness>\count@\else \gdef\milon@gbal{1}\fi
         \fi
       \fi
     \fi

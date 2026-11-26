@@ -32,7 +32,7 @@ import webber  # noqa: E402  (standard library only: the parser's venv isn't nee
 PKL, IDS, FRONT = "dict_100.pkl", "web_ids.json", "debug_front.json"
 CACHE, REPORT = "lab/xref_nlp_cache.json", "lab/xref_nlp_report.html"
 MAX_PIECES = 400                             # wordpieces sent at once (the model reads at most 512, cuts silently)
-BATCH = 16
+BATCH = 8                                    # 16 ran out of memory near the end (the longest strings), 26/11
 
 # the gate (plan): the first word's prefix letters as the word means it in Hebrew ("" = none). הודאות is left out:
 # both readings (הודאות, ה+ודאות) are Hebrew.
@@ -153,11 +153,24 @@ def fold(t):
     return webber.skeleton(t) or t
 
 
+ORIG_LOOSE_KEYS = webber.Builder.loose_keys
+LATE = 100    # the cost of a form the model's reading speaks against: after every allowed form, never dropped
+#               (an allowed form costs at most 3 a word: 3, as at first, also caught "article off + inflection")
+
+
 def loose_keys_b(self, toks, exact=False, frozen=()):
-    """webber's loose_keys, with the model's reading of the word (self._reading): its first word's prefix letters
-    keep only the forms that take off just those, and a form equal to the model's lemma (ו/י folded) that is a
-    headword goes first. Used by every loose loop of resolve() (as written, +spelling, shortened)."""
+    """webber's loose_keys, the model's reading of the word (self._reading) reordering, never removing, its forms
+    (version 2, 26/11: version 1 dropped the forms against the model and lost 308 links, nearly all good ones:
+    בירושלים, בטל־חיים, באמת, read by the model as one word or an adverb):
+    - the model reads no prefix on the first word: its prefix forms go after the inflected ones;
+    - it reads prefix X: the forms that take off X, or X and the article (ב+הגודל → גודל), cost 1, the other prefix
+      forms and the word as written (only tried shortened) go last;
+    - its lemma (ו/י folded) chooses among the forms only where no form the rules reach without undoing an
+      inflection (as written, a prefix or the article off) is a headword: version 1 took גבור for בגבורה, חכם for
+      בחכמים, though גבורה and חכמים are headwords.
+    Used by every loose loop of resolve() (as written, +spelling, shortened)."""
     rd = getattr(self, "_reading", None)
+    pre = rd["prefix"] if rd else None
     forms = []
     for j, t in enumerate(toks):
         f = [(t, 0, None)]
@@ -165,13 +178,15 @@ def loose_keys_b(self, toks, exact=False, frozen=()):
             forms.append(f)
             continue
         if j == 0:
-            vs = webber.variants(t)
-            if rd and rd["prefix"] is not None:
-                keep = [v for v in vs if rd["prefix"] + v == t]
-                if keep != vs:
-                    self._dec.add("prefix")
-                vs = keep
-            f += [(v, 1, "prefix") for v in vs]
+            if pre and pre != "ה":      # a headword may hold the article (הרשעה, xref_cases.csv), hardly a ב/ל/ו
+                f = [(t, LATE, None)]
+            for v in webber.variants(t):
+                c = 1
+                if pre == "":
+                    c = LATE
+                elif pre and t not in (pre + v, pre + "ה" + v):
+                    c = LATE
+                f.append((v, c, "prefix"))
         elif t.startswith("ה") and len(t) >= 4:
             f.append((t[1:], 1, "article"))
         f += [(m, c + 2, "inflection") for (b, c, _) in list(f) for m in self.lemmas(b)]
@@ -179,27 +194,34 @@ def loose_keys_b(self, toks, exact=False, frozen=()):
     combos = []
     for combo in itertools.islice(itertools.product(*forms), 1500):
         cost = sum(c for _, c, _ in combo)
-        if cost == 0 and not exact:
+        if not exact and all(x == t for (x, _, _), t in zip(combo, toks)):
             continue
         rules = sorted(set(r for _, _, r in combo if r))
         combos.append((cost, " ".join(x for x, _, _ in combo), "+".join(rules) or "exact"))
     combos.sort(key=lambda x: x[0])
     seen, out = set(), []
-    for _, key, rule in combos:
+    for cost, key, rule in combos:
         if key not in seen:
             seen.add(key)
-            out.append((key, rule))
+            out.append((key, rule, cost))
+    if pre is not None and not (toks and toks[0] in frozen):
+        base = ORIG_LOOSE_KEYS(self, toks, exact=exact, frozen=frozen)
+        if [k for k, _ in base] != [k for k, _, _ in out]:
+            self._dec.add("prefix")
     lem = rd["lemmas"] if rd else None
     if lem and any(x is not None for x in lem[:len(toks)]):
         def hits(key):
             kt = key.split()
             pairs = [(kt[j], lem[j]) for j in range(min(len(kt), len(lem))) if lem[j] is not None]
             return pairs and all(fold(a) == fold(b) for a, b in pairs) and key in self.hwmap
-        first = [k for k in out if hits(k[0])]
-        if first and first[0] != out[0]:
-            self._dec.add("lemma")
-        out = first + [k for k in out if k not in first]
-    return out
+        surface = any(k in self.hwmap and "inflection" not in r and c < LATE for k, r, c in out)
+        # only forms the model's own prefix reading allows: for שכלי it reads no prefix but gives the lemma כלי
+        first = [x for x in out if hits(x[0]) and x[2] < LATE]
+        if first and not surface:
+            if first[0] != out[0]:
+                self._dec.add("lemma")
+            out = first + [x for x in out if x not in first]
+    return [(k, r) for k, r, _ in out]
 
 
 def build(pages, ids_hash, readings=None, expect=None):

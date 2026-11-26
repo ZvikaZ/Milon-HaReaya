@@ -24,9 +24,14 @@
 - **26/11 IN PROGRESS: the Hebrew NLP model for circle links.** Plan `docs/plan-xref-nlp.md` approved (3 rounds);
   `nlp/` installed (torch CPU, transformers 5.24.1, DictaBERT pinned 7b1256fc, its code read). Gate passed: 31 of
   33 known prefix readings (94%; misses שמשה ×2). The full run (`uv run --directory nlp python xref_experiment.py`)
-  was killed for low memory at 6080 of 6485 strings; its cache (`parser/lab/xref_nlp_cache.json`) keeps the done
-  part, so a rerun (when the user says, other programs closed) does only the rest, then writes
-  `parser/lab/xref_nlp_report.html` for the user. (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
+  ran (resumed after a low-memory stop; batch 8; all 17,931 words read, 31 without a reading). Rules, version 2
+  (version 1 dropped forms against the model and lost 308 good links: בירושלים, בטל־חיים, באמת; its lemma
+  overrode headwords: בגבורה → גבור): the model only reorders, its lemma only among forms its prefix allows and
+  only where no prefix/article form is a headword; the article ה alone keeps the word as written (הרשעה). Result:
+  182 links change, `parser/lab/xref_nlp_report.html` (local): העולמים → עולם (60, was העולמי), האלהית → אלהי
+  (61, was האלהות), שכלי → שכל, באורו → אור (was באור), ומקדש → מקדש, לבושה → לבוש, שרשה → שורש...; worse:
+  מתקן → מתוק (was תיקון), שמשה → שמש (×2). xref_cases 6 pass. **Waiting for the user's decision**; then a plan
+  to make it a build step (webber reads the model's decisions; the model run after the parse; tests). (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
   1-2 GB RAM; the user, 17:41: "in 2 hours"). The case: "שכלי" in דמיון links to כלי, should be שכל;
   `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more for the worse). The
   model chooses among the candidates webber's rules already find; an experiment first, every changed link shown to

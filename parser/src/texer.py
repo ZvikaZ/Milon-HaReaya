@@ -19,9 +19,47 @@ LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + 
 # lone page number ("ה]." under "[עפ״י ע״א א א", entry אריה; 563 lines of the book of 24/11/2026, 49 of them one
 # letter). The Rav's answer 30 (26/11/2026): option B.
 SOURCE_TIE = True
+# The book in two volumes (the Rav's answer 29, 26/11/2026): volume 2 opens with this section (its short name in
+# sections_info.csv); milon.tex's \milonvolume, before its chapter command. create_pdf cuts milon.pdf there.
+VOLUME2_FIRST = "פסוקים"
 SOURCE_TAIL = re.compile(r"(\[[^\[\]]*\S) +([^ \[\]]+\][^ \[\]]*)$")
 # a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen
 NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
+
+
+VOLUME_PAGE = re.compile(r"\\gdef\s*\\milonvolumepage\{(\d+)\}")
+
+
+def volume_page(aux):
+    """the PDF page (1-based) where volume 2 starts, from milon.tex's \\milonvolume record in the .aux; None
+    without a break (a slice before VOLUME2_FIRST)"""
+    if not os.path.exists(aux):
+        return None
+    with open(aux, encoding="utf-8", errors="replace") as f:
+        m = VOLUME_PAGE.findall(f.read())
+    return int(m[-1]) if m else None
+
+
+def cut_volumes(aux, pdf):
+    """milon.pdf cut into milon-1.pdf and milon-2.pdf at volume 2's first page; milon.pdf stays (the checks read
+    it). Without a break, no cut and no milon-N.pdf (stale ones removed)."""
+    import fitz
+    base = os.path.splitext(pdf)[0]
+    outs = [base + "-1.pdf", base + "-2.pdf"]
+    for o in outs:
+        if os.path.exists(o):
+            os.remove(o)
+    first = volume_page(aux)
+    if first is None:
+        logger.info("one volume: %s has no volume break", pdf)
+        return
+    src = fitz.open(pdf)
+    assert 1 < first <= src.page_count, "volume 2 at page %d of %d" % (first, src.page_count)
+    for o, (a, b) in zip(outs, [(0, first - 2), (first - 1, src.page_count - 1)]):
+        d = fitz.open()
+        d.insert_pdf(src, from_page=a, to_page=b)
+        d.save(o)
+        logger.info("%s: PDF pages %d-%d", o, a + 1, b + 1)
 
 
 def direction_commands(data: str) -> str:
@@ -55,6 +93,7 @@ class LatexProcessor:
         self.latex_data = ""
         self.prev_line = ""
         self.num_of_heading_titles = 0
+        self.volume_break = False
         self.in_section_intro = False
         self.next_define_is_moto = False
         self.next_define_ends_moto = False
@@ -345,6 +384,11 @@ class LatexProcessor:
                         chapter_command = "myintrochapter"
                     else:
                         chapter_command = "mychapter"
+                    if self.current_section["section"] == VOLUME2_FIRST and not self.volume_break:
+                        # volume 2 starts here (milon.tex's \milonvolume): on its own line, outside the chapter
+                        # command's (add_subtitle and unite_lines read that line)
+                        self.volume_break = True
+                        data += "\\milonvolume\n"
                     data = self.add_line_to_data(
                         data,
                         "\\%s{%s}{%s}"
@@ -540,6 +584,7 @@ class LatexProcessor:
         # twice because of thumb-indices
         self.run_xelatex("milon.tex", check=False)
         self.run_xelatex("milon.tex")
+        cut_volumes("milon.aux", "milon.pdf")
         #        os.startfile("milon.pdf")
         #        os.startfile("milon.tex")
         os.chdir("..")

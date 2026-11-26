@@ -28,7 +28,8 @@ The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verif
     line breaks     qa/structure_oracle.py: line breaks, blank lines, widows, clubs at a left-hand page's foot (and
                     in the footnotes), against the DOCX
     page numbers    qa/header_sides.py: the page number and the thumb on the outer edge
-    thumbs          qa/thumbs.py: every thumb's text inside its tab, 3mm from the paper's edge
+    thumbs          qa/thumbs.py: every thumb's text inside its tab, 5mm from the paper's edge
+    volumes         qa/volumes.py: the cut into milon-1.pdf and milon-2.pdf, volume 2's first pages, its tabs
     word look       qa/word_oracle.py: every word's font, size and weight against Word
     footnote bold   qa/word_oracle.py --footnotes: the footnotes' weight against Word
     note refs       qa/footnote_refs.py: every footnote cross reference prints its note's number in the book
@@ -161,6 +162,7 @@ def main(argv=None) -> int:
         Step("layout rules", [py, "qa/rules.py", "tex"], layout_rules),
         Step("page numbers", [py, "qa/header_sides.py"], last_line(r"numbered pages")),
         Step("thumbs", [py, "qa/thumbs.py"], last_line(r"distinct thumbs")),
+        Step("volumes", [py, "qa/volumes.py"], last_line(r"\d+ findings$|nothing to check")),
         Step("sanity", [py, "qa/sanity.py", "--percent", pct], sanity),
     ]
     print(f"  ....  {len(checks)} checks, {args.jobs} at a time", flush=True)

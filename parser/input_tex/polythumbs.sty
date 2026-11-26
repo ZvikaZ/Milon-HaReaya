@@ -37,11 +37,25 @@
 \setlength{\milonthumbbottom}{2cm}
 \newlength{\milonthumbedge}
 \setlength{\milonthumbedge}{5mm}
-\AtEndDocument{\immediate\write\@mainaux{\string\gdef\string\milonthumbslots{\the\numexpr\value{PolythumbCounter}-1\relax}}}
-% (a document without tabs, as qa/pagetest's, writes 0: the default stays)
-\AtBeginDocument{\@ifundefined{milonthumbslots}{}{\ifnum\milonthumbslots>\z@
-  \fancytabsCount{\milonthumbslots}%
-  \fancytabsHeight{\dimexpr(\paperheight-1.6cm-\milonthumbbottom-1mm*(\milonthumbslots-1))/\milonthumbslots\relax}\fi}}
+% Per volume (the Rav, 26/11/2026: "הלשוניות גם הן ראוי שיתחילו שוב מלמעלה"): \milonthumbslotsi is volume 1's
+% count (the whole book's without a volume break), \milonthumbslotsii volume 2's; \milonthumbvolume, at the break
+% (milon.tex's \milonvolume, after volume 1's last page is shipped: \fancytab reads the count, the height and the
+% counter when each page's header is made), writes volume 1's, starts the counter again and sets volume 2's
+% geometry. Global: the break is inside a group of the content's. (A document without tabs, as qa/pagetest's,
+% writes 0: the default stays.)
+\newif\ifmilon@thumbvolii
+\newcommand{\milon@thumbgeom}[1]{\ifnum#1>\z@
+  \xdef\tab@count{\number#1}%
+  \global\tab@height=\dimexpr(\paperheight-1.6cm-\milonthumbbottom-1mm*(#1-1))/#1\relax\fi}
+\newcommand{\milon@thumbslots}[1]{%
+  \immediate\write\@mainaux{\string\gdef\string#1{\the\numexpr\value{PolythumbCounter}-1\relax}}}
+\AtEndDocument{\ifmilon@thumbvolii\milon@thumbslots\milonthumbslotsii\else\milon@thumbslots\milonthumbslotsi\fi}
+\AtBeginDocument{\@ifundefined{milonthumbslotsi}{}{\milon@thumbgeom{\milonthumbslotsi}}}
+\newcommand{\milonthumbvolume}{%
+  \milon@thumbslots\milonthumbslotsi
+  \global\milon@thumbvoliitrue
+  \setcounter{PolythumbCounter}{1}%
+  \@ifundefined{milonthumbslotsii}{}{\milon@thumbgeom{\milonthumbslotsii}}}
 
 \newcommand{\polythumbtext}[1]{%
   \settowidth{\@tempdima}{#1}%

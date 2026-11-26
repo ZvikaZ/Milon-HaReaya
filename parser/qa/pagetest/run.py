@@ -101,7 +101,9 @@ def ref_template(lab, dest):
     tex = (lab / "milon.tex").read_text(encoding="utf-8")
     assert tex.count("\\usepackage{milonpage}") == 1, "the template must load milonpage exactly once"
     # (\milonw: texer's marks for the widow rule do nothing there, so P8 also shows they change no line)
+    # (\milonsamepage, \milonsamepagedone: the package's, called by milon.tex's headings)
     tex = tex.replace("\\usepackage{milonpage}", "\\newcommand\\milonfootnote[1]{#1}\\newcommand\\milonw[1]{}"
+                                                 "\\newcommand\\milonsamepage{}\\newcommand\\milonsamepagedone{}"
                                                  "  % (P8 reference: no milonpage)")
     with open(dest / "milon.tex", "w", encoding="utf-8", newline="\n") as f:
         f.write(tex)

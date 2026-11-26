@@ -215,8 +215,37 @@
   \begingroup\def\\{}#1\endgroup}
 
 
+% The book in two volumes (the Rav's answer 29, 26/11/2026; docs/plan-two-volumes.md). texer writes \milonvolume
+% before the chapter command of volume 2's first section (texer.VOLUME2_FIRST, פסוקים): volume 1's columns end
+% and its last page is shipped (\cleardoublepage: volume 2 starts on a sheet of its own), then the page numbers
+% start again (volume 2's first body page א, a left-hand page, as volume 1's) and the tabs start again at the top
+% (polythumbs' \milonthumbvolume, only now: every page's header reads them when it is made). The PDF page where
+% volume 2 starts goes to the .aux (\milonvolumepage), where texer cuts milon.pdf into milon-1.pdf and
+% milon-2.pdf. The columns stay closed: the structure command after it ends no columns (\milonendcols).
+% \ifmilonvolblank: volume 2's opening page and a blank page after it are unnumbered (-1 and 0, like volume 1's
+% \part page and its blank back), the body starts at א; false: the opening page is א, the body starts at ב.
+% A \part has its blank back already (\milonvolblankdone).
+\makeatletter
+\newif\ifmilonvolblank  \milonvolblanktrue
+\newif\ifmilon@colsclosed
+\newif\ifmilon@volblankdue
+\newcommand{\milonendcols}{\ifmilon@colsclosed\global\milon@colsclosedfalse
+  \expandafter\@gobble\else\expandafter\@firstofone\fi{\end{multicols}}}
+\newcommand{\milonvolume}{%
+  \end{multicols}%
+  \cleardoublepage
+  \immediate\write\@mainaux{\string\gdef\string\milonvolumepage{\the\numexpr\ReadonlyShipoutCounter+1\relax}}%
+  \ifmilonvolblank\setcounter{page}{-1}\global\milon@volblankduetrue\else\setcounter{page}{1}\fi
+  \immediate\write\@mainaux{\string\gdef\string\milonvolumenumber{\the\c@page}}%
+  \milonthumbvolume
+  \global\milon@colsclosedtrue}
+\newcommand{\milonvolblankpage}{\ifmilon@volblankdue\global\milon@volblankduefalse
+  \thispagestyle{empty}\null\clearpage\fi}
+\newcommand{\milonvolblankdone}{\global\milon@volblankduefalse}
+\makeatother
+
 \newcommand{\mybookname}[2]{
-    \end{multicols}
+    \milonendcols
 
     \addtokomafont{part}{\vspace{-3cm}\fontsize{35}{35}\hebrewfonthadassah}
 
@@ -235,11 +264,12 @@
   \ifmilonaftertitle\replacePolythumb{#1}\global\milonaftertitlefalse\else\addPolythumb{#1}\fi}
 
 \newcommand{\mytitle}[2]{
-    \end{multicols}
+    \milonendcols
 
     \addtokomafont{part}{\fontsize{32}{32}}
 
     \part[#2]{#1}
+    \milonvolblankdone
 
     \addtokomafont{part}{\hebrewfont\Huge}
 
@@ -266,8 +296,9 @@
   \par\vspace{14pt}{\mysectiontitlesecondarysize #1\par}\fi}
 
 \newcommand{\mychapter}[3][]{
-    \end{multicols}
+    \milonendcols
     \part[#3]{#2\mysubtitle{#1}}
+    \milonvolblankdone
 
     \mychapterthumb{#3}
 
@@ -278,8 +309,9 @@
 
 
 \newcommand{\mymotochapter}[3][]{
-    \end{multicols}
+    \milonendcols
     \chapter[#3]{#2\mysubtitle{#1}}
+    \milonvolblankdone   % its motto page (texer's begin_moto, unnumbered) is the opening page's back
 
     \mychapterthumb{#3}
 
@@ -290,9 +322,10 @@
 
 
 \newcommand{\myintrochapter}[3][]{
-    \end{multicols}
+    \milonendcols
 
     \chapter[#3]{#2\mysubtitle{#1}}
+    \milonvolblankpage
     \thispagestyle{plain}
 
     \mychapterthumb{#3}
@@ -306,7 +339,7 @@
 
 \newcommand{\mysubsection}[1]{
     \milonsamepage   % what follows goes on on this page (milonpage's \ifmilonrightonly)
-    \end{multicols}
+    \milonendcols
     \milonsamepagedone
 
     \subsection{#1}
@@ -319,7 +352,7 @@
 % a part's title that opens a new page: parts 2-4 of the appendices (src/parts.py, part_titles.csv; the Rav's answer
 % 26, 20/11/2026: "נא להתחיל בעמוד חדש"). The running header carries the part's name, as \mysubsection's
 \newcommand{\mypartsubsection}[1]{
-    \end{multicols}
+    \milonendcols
     \newpage
 
     \subsection{#1}
@@ -330,7 +363,7 @@
 }
 
 \newcommand{\myletterweaktitle}[1]{
-    \end{multicols}
+    \milonendcols
     \newpage
     \thispagestyle{plain}
 
@@ -343,7 +376,7 @@
 
 
 \newcommand{\mylettertitle}[1]{
-    \end{multicols}
+    \milonendcols
     \newpage
     \thispagestyle{plain}
 
@@ -360,7 +393,7 @@
 
 \newcommand{\myletterslave}[1]{
     \milonsamepage   % what follows goes on on this page (milonpage's \ifmilonrightonly)
-    \end{multicols}
+    \milonendcols
     \milonsamepagedone
     \needspace{3cm}
     \subsubsection{#1}

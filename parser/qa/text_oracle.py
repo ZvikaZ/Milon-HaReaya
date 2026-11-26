@@ -37,6 +37,7 @@ from lxml import etree
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import bidi  # noqa: E402
+import pages  # noqa: E402
 import pdfmodel  # noqa: E402
 from footnote_refs import superscript_styles, is_superscript  # noqa: E402
 from word_oracle import align  # noqa: E402
@@ -308,7 +309,7 @@ class Finding:
     def describe(self) -> str:
         page = self.page
         where = self.lost[0].where if self.lost else (self.before[-1].where if self.before else "?")
-        out = (f"{self.part} p{page - 2 if page else '?'} {where} after «{' '.join(t.word for t in self.before)}»: ")
+        out = (f"{self.part} {pages.Book().label(page) if page else 'p?'} {where} after «{' '.join(t.word for t in self.before)}»: ")
         if self.lost:
             out += f"Word only «{' '.join(t.word for t in self.lost[:30])}{' …' if len(self.lost) > 30 else ''}»"
         if self.added:

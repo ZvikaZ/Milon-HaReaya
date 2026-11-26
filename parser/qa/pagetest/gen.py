@@ -213,6 +213,16 @@ class Doc:
     def newpage(self):
         self.tex.append("\\newpage")
 
+    def chapter(self, name, command="mymotochapter"):
+        """a chapter of the book's (milon.tex's \\mymotochapter or \\myintrochapter: its own page, a thumb); name:
+        one letter (P2 reads headings as their letters)"""
+        self.tex.append("\\%s{%s}{%s}" % (command, name, name))
+        self.headings.append(name)
+        self.fnnum = 0
+
+    def volume(self):
+        self.tex.append("\\milonvolume")
+
     # ------------------------------------------------------------------ output
     def write(self, outdir):
         d = os.path.join(outdir, self.name)
@@ -581,6 +591,23 @@ def sc_ends_slave(d):
         d.entry(lines=5, label=f"n{n}-cont")
 
 
+def sc_volume(d):
+    d.notes.append("two volumes (the Rav's answer 29): a chapter with two letters, \\milonvolume, a chapter with "
+                   "two letters; volume 1 ends with a short letter (Q31's right column) and a footnote")
+    d.chapter("ק")
+    d.title()
+    d.run_of_entries(70, fn_every=4)
+    d.slave()
+    d.run_of_entries(30, fn_every=5)
+    d.entry(lines=2, fns={1: [3]}, label="vol1-end")
+    d.volume()
+    d.chapter("ר", "myintrochapter")   # no motto page: the blank page after the opening page (\milonvolblankpage)
+    d.title()
+    d.run_of_entries(60, fn_every=4)
+    d.slave()
+    d.run_of_entries(20, fn_every=5)
+
+
 def sc_orphan(d):
     d.notes.append("a section of n lines (n = 10..70), \\myletterslave, then an entry whose first line has a "
                    "footnote of 30 or 15 lines: as n grows the footnote stops fitting under the heading, which "
@@ -725,6 +752,8 @@ SCENARIOS.update({
     "widow": (sc_widow, 97),
     # the Rav's answers of 18/11/2026 (question 19)
     "pair": (sc_pair, 98),
+    # the Rav's answer 29 (26/11/2026): two volumes
+    "volume": (sc_volume, 99),
 })
 for s in range(1, 6):
     SCENARIOS[f"random{s}"] = (make_random(s), 1000 + s)

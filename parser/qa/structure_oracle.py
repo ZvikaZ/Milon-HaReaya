@@ -47,7 +47,7 @@ from typing import List, Optional
 
 sys.path.insert(0, "src")
 sys.path.insert(0, os.path.dirname(__file__))
-import parse  # noqa: E402,F401  (puts the patched python-docx on sys.path)
+import parse  # noqa: E402,F401  (the parser's modules as it loads them; until 26/11/2026 it also put a 2015 python-docx on sys.path)
 import docx  # noqa: E402
 import hyperlinks  # noqa: E402
 

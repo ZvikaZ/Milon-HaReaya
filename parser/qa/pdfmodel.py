@@ -265,6 +265,20 @@ def load(path: str) -> List[Page]:
             if below:
                 below[0].spans.extend(line.spans)
                 page.lines.remove(line)
+        # a line across the page (it crosses the 17pt gutter: its two halves a word space apart, or one span over
+        # the gutter) is no column's line: it goes with the headings, which cut the page into parts (the line
+        # centered under a part's title, the Rav's round 7, 7.14; a page in one column, a title page's back, 7.3/7.7)
+        across = set()
+        for r in [ln for ln in page.lines if ln.col == "R"]:
+            for l in [ln for ln in page.lines if ln.col == "L" and abs(ln.baseline - r.baseline) < 2]:
+                if r.x0 - l.x1 < 10:
+                    across.update((id(r), id(l)))
+        for ln in page.lines:
+            if ln.x0 < COL_X1["L"] - 2 and ln.x1 > COL_X0["R"] + 2:
+                across.add(id(ln))
+        for ln in [ln for ln in page.lines if id(ln) in across]:
+            page.headings.extend(ln.spans)
+            page.lines.remove(ln)
         for line in page.lines:
             line.spans.sort(key=lambda s: -s.bbox[2])  # RTL reading order: rightmost first
         page.lines.sort(key=lambda ln: (ln.col != "R", ln.baseline))

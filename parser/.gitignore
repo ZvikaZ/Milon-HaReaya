@@ -35,6 +35,10 @@ __pycache__/
 # saved runs / extracted DOCX contain the full dictionary text (the DOCX itself is ignored above)
 tex.*/
 !tex.golden.short/
+# the Rav's annotated rounds of the whole book (from round 7, 26/11/2026): the full text, kept out of git
+tex.golden.short/rejects7.pdf
+tex.golden.short/rejects[8-9].pdf
+tex.golden.short/rejects[1-9][0-9].pdf
 milon-*.pdf
 input_dict/*.xml
 *.orig.csv

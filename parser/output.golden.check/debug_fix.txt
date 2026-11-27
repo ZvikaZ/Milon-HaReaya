@@ -1544,4 +1544,6 @@ definition_normal:האמונה בהשפעתה המעשית .
  source_small:..
  new_line:
 .
- 
+ ---------------
+centered_meuyan:◊◊.
+ footnote:17.

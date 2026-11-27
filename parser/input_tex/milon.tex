@@ -351,16 +351,51 @@
 
 % a part's title that opens a new page: parts 2-4 of the appendices (src/parts.py, part_titles.csv; the Rav's answer
 % 26, 20/11/2026: "נא להתחיל בעמוד חדש"). The running header carries the part's name, as \mysubsection's
-\newcommand{\mypartsubsection}[1]{
+% \mypartsubsection[line]{title}: the optional line is set centered under the title, the columns two lines below it
+% (texer: layout_requests.csv "under"; the Rav, round 7, 26/11/2026, on "ליקט את רובם...": "לעמד שורה זו מתחת
+% לשורה הקודמת במרכז, להתחיל את העמודות בשתי שורות למטה מזה").
+\newcommand{\mypartsubsection}[2][]{
     \milonendcols
     \newpage
 
-    \subsection{#1}
-    \setfancyheadtitleboth{#1}
+    \subsection{#2}
+    \if\relax\detokenize{#1}\relax\else
+        {\centering\mynormalsize #1\par}\vspace{2\baselineskip}%
+    \fi
+    \setfancyheadtitleboth{#2}
     \resetfootnotecounter
 
     \begin{multicols}{2}
 }
+
+% The Rav's round 7 (26/11/2026; texer, layout_requests.csv):
+% \global\milonpartbacktrue before a \part (\mytitle, \mychapter): its blank back is skipped once, the page after it is the
+% text texer puts between \milonbackbegin and \milonbackend (7.3: "רוב ערכי מדור זה נלקטו..." on the back of the
+% title page of בעלי חיים, as in Word; 7.7: the appendices' contents on the back of the נספחות page). \milonbackend
+% leaves the columns closed for the structure command after it (\milonendcols); \milonbackcols opens them when the
+% body goes on.
+\makeatletter
+\newif\ifmilonpartback
+\let\milon@partemptypage\partheademptypage
+\renewcommand*{\partheademptypage}{\ifmilonpartback\global\milonpartbackfalse\else\milon@partemptypage\fi}
+\newcommand{\milonbackbegin}{\milonendcols\thispagestyle{empty}\vspace*{2cm}}
+\newcommand{\milonbackend}{\par\clearpage\global\milon@colsclosedtrue}
+\newcommand{\milonbackcols}{\global\milon@colsclosedfalse\begin{multicols}{2}}
+\makeatother
+% \mypartchapter{title}: a part's title printed as a chapter opens, alone on its page, its back blank, no tab of its
+% own (7.8, on "מחקרים, באורים והשוואות...": "צריך להיות בעמוד בפני עצמו כמו בפתיחת המודרים האחרים").
+\newcommand{\mypartchapter}[1]{
+    \milonendcols
+    \part{#1}
+    \milonvolblankdone
+
+    \setfancyheadtitleboth{#1}
+    \resetfootnotecounter
+    \begin{multicols}{2}
+}
+% \milonnewpage: a new page in mid-section (7.10, the entries of the appendices' first part after the list of their
+% names: "ומכאן להתחיל עמוד בפני עצמו חדש").
+\newcommand{\milonnewpage}{\milonendcols\newpage\begin{multicols}{2}}
 
 \newcommand{\myletterweaktitle}[1]{
     \milonendcols
@@ -458,6 +493,11 @@
      \centerline{\mynormalsize{#1}}
      \vspace{2mm}
 }
+% a centered ◊ with a footnote on it (texer: \מעויןמרכזיהערה{◊◊}\myfootnote{n}{...}\מעויןמרכזיסוף): a centered
+% paragraph, so that the note's mark and text reach the page (in \centerline's box they would be lost). The Rav,
+% round 7 (26/11/2026), on "◊◊" with a note printed at the column's side: "אמור להיות במרכז השורה ולא בצד".
+\newcommand{\מעויןמרכזיהערה}[1]{\par\begingroup\centering\mynormalsize #1}
+\newcommand{\מעויןמרכזיסוף}{\par\endgroup\vspace{2mm}}
 
 % in a group: the old \mystamsize\hebrewfontstam{#1}\hebrewfont left the rest of the paragraph at 14pt, so
 % the spaces between its parts (outside \ערך, \הגדרה...) were 14pt spaces and its leading 14pt's

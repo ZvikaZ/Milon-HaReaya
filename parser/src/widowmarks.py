@@ -27,7 +27,7 @@ WORDS = 4  # the Rav: "ורק בשורה של ארבע מילים לפחות"
 # commands that open a body paragraph (what texer writes for an item: latex_type, the Stam letters)
 ENTRY = {"ערך", "צערך", "תערך", "משנה", "תמשנה", "צמשנה", "צצמשנה", "מודגשגדול", "הגדרהמודגשת",
          "צהגדרהמודגשת", "תהגדרהמודגשת", "הגדרה", "צהגדרה", "תהגדרה", "מקור", "צמקור", "צצמקור", "תמקור",
-         "מעוין", "מעויןמרכזי", "stamletter", "stamletterinline", "footnotemark", "mycircle", "LRE", "mbox"}
+         "מעוין", "מעויןמרכזי", "מעויןמרכזיהערה", "stamletter", "stamletterinline", "footnotemark", "mycircle", "LRE", "mbox"}
 SKIP = {"myfootnote": 2, "setfancyheadtitleboth": 1}  # their arguments are not the paragraph's words
 # commands that print nothing in the paragraph and may stand before its first item (texer's end of an
 # introduction: \newpage\setfancyheadtitleboth{...}\resetfootnotecounter)
@@ -39,7 +39,8 @@ BREAKS = {"newpage", "par"}  # end the paragraph
 # end it too, and open a line of their own (texer may write a heading right after an entry's last item)
 HEADS = {"mybookname", "mytitle", "mychapter", "mymotochapter", "myintrochapter", "mysubsection",
          "mypartsubsection", "mylettertitle", "myletterweaktitle", "myletterslave", "paragraphs", "begin", "end",
-         "milonvolume"}
+         "milonvolume", "mypartchapter", "milonnewpage", "milonbackbegin", "milonbackend", "milonbackcols",
+         "milonpartbacktrue"}
 
 
 def _cs(tex, i):

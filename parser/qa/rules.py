@@ -208,11 +208,13 @@ def makaf_runs(pages: List[Page]) -> List[Finding]:
 
 
 def meuyan_centered(pages: List[Page]) -> List[Finding]:
-    """A line made only of ◊ is centered in its column. Rav: 'אמור להיות במרכז העמודה, ולא בצד'."""
+    """A line made only of ◊ is centered in its column. Rav: 'אמור להיות במרכז העמודה, ולא בצד'. A note's mark on
+    it too (round 7, 26/11/2026, "◊◊" with a note before יראת שמים: "אמור להיות במרכז השורה ולא בצד"; until then
+    the mark made it a line of text, and this rule skipped it)."""
     out = []
     for p in body_pages(pages):
         for ln in p.lines:
-            t = ln.text.strip()
+            t = "".join(s.text for s in ln.spans if not s.is_mark).strip()
             if t and set(t) <= {"◊", " "}:
                 mid = (ln.x0 + ln.x1) / 2
                 cmid = (COL_X0[ln.col] + COL_X1[ln.col]) / 2
@@ -225,9 +227,33 @@ def meuyan_centered(pages: List[Page]) -> List[Finding]:
 # Font size/weight is not checked here: qa/word_oracle.py compares every word's look with Word itself, which
 # is exact. (Size rules on the PDF alone - headword 11pt, sub-headword = text size, source one size down -
 # could not tell a sub-entry from a headword and gave hundreds of false findings; removed Nov 2026.)
-ALL_RULES = [xref_not_bold, footnote_same_page, column_balance, white_hole, page_hole, spacing, makaf_runs,
-             meuyan_centered]
 # (11pt bold in mid-paragraph prints as in Word, the Rav's answer of 16/11/2026: qa/word_oracle.py checks it)
+
+
+RIGHT_ONLY_LINES = 3   # milonpage's \milonrightonly, 45pt balanced: three lines a column
+
+
+def right_only(pages: List[Page]) -> List[Finding]:
+    """The end of a section or letter alone on its page, three lines a column at most: all in the right column.
+    The Rav's answer 31 (26/11/2026, "כך ננהג. א."), and round 7 (the same day, on the end of letter ל, "לשון
+    יונית"): "להעביר לעמודה הימנית. ולהשאיר את השמאלית ריקה". A page of one part with no heading on it, whose
+    columns hold at most three lines each and whose left column holds any: a finding (milon.lay accepts it when
+    the page is not the end of a section, kind E)."""
+    out = []
+    for p in body_pages(pages):
+        parts = list(column_parts(p))
+        if len(parts) != 1 or p.headings:
+            continue
+        _, r, l = parts[0]
+        if l and len(r) <= RIGHT_ONLY_LINES and len(l) <= RIGHT_ONLY_LINES:
+            out.append(Finding("right-only", p.number, (COL_X0["L"], l[0].baseline - 10, COL_X1["L"], l[-1].baseline),
+                               f"the end of a section in two columns ({len(r)} + {len(l)} lines): all in the right "
+                               f"one", l[0].text, 0))
+    return out
+
+
+ALL_RULES = [xref_not_bold, footnote_same_page, column_balance, white_hole, page_hole, spacing, makaf_runs,
+             meuyan_centered, right_only]
 
 
 def run_all(pages: List[Page]) -> List[Finding]:
@@ -293,6 +319,8 @@ def accepted(f: Finding, lay: Dict[int, List[dict]], parts: Dict[int, int] = Non
         if f.rule == "white-hole" and row["kind"] in NATURAL:
             return (f"{KIND_REASON[row['kind']]}: the columns at their natural height, the right one the "
                     f"longer (the most even cut the lines and the widow rule allow)")
+    if f.rule == "right-only" and row["kind"] != "E":
+        return f"not the end of a section: {KIND_REASON.get(row['kind'], 'kind ' + row['kind'])}"
     if f.rule == "page-hole" and any(r["kind"] in KIND_REASON for r in rows):
         return KIND_REASON[next(r["kind"] for r in reversed(rows) if r["kind"] in KIND_REASON)]
     return None

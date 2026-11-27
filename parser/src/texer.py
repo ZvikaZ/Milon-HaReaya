@@ -8,6 +8,7 @@ import subprocess
 import re
 
 import bidi
+import layout_requests
 import widowmarks
 from logger_config import get_logger
 
@@ -26,6 +27,8 @@ SOURCE_TAIL = re.compile(r"(\[[^\[\]]*\S) +([^ \[\]]+\][^ \[\]]*)$")
 # a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen
 NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
 
+
+NOTE_TYPES = ("footnote", "FootnoteReference", "footnote_recurrence")  # a note's mark (parse.NOTE_TYPES)
 
 VOLUME_PAGE = re.compile(r"\\gdef\s*\\milonvolumepage\{(\d+)\}")
 
@@ -99,6 +102,11 @@ class LatexProcessor:
         self.next_define_ends_moto = False
         self.moto_line_is_left = False
         self.moto_line_was_left = False
+        self.meuyan_note_open = False   # a centered ◊ with a note: its paragraph waits for the note
+        self.requests = layout_requests.LayoutRequests()   # the Rav's page requests (layout_requests.csv)
+        self.in_back = False            # printing a title page's back (layout_requests "back")
+        self.heading_as_chapter = False
+        self.skip_items = set()
 
     def is_bold(self, para):
         return "subject" in para["style"]
@@ -350,9 +358,80 @@ class LatexProcessor:
         self.moto_line_is_left = False
         return "}"
 
+    def paragraph_text(self, items, i):
+        """The text of the paragraph that opens at items[i] (a heading: its own text), or None when no paragraph
+        opens there."""
+        if i and items[i - 1][0] != "new_line" and "heading" not in items[i - 1][0]:
+            return None
+        if "heading" in items[i][0]:
+            return items[i][1]
+        out = []
+        for t, x in items[i:]:
+            if t == "new_line" or "heading" in t:
+                break
+            if t not in NOTE_TYPES:
+                out.append(x)
+        return "".join(out)
+
+    def mark_part_back(self, data):
+        """\\milonpartbacktrue before the last \\part-made title (\\mytitle, \\mychapter): its blank back is skipped,
+        the back page holds what texer puts after it (layout_requests "back")."""
+        for where in ("data", "latex"):
+            s = data if where == "data" else self.latex_data
+            at = max(s.rfind(c) for c in ("\\mytitle{", "\\mychapter{", "\\mychapter[", "\\mypartchapter{"))
+            if at >= 0:
+                # (global: it is set inside the columns' group, which the title's command ends)
+                s = s[:at] + "\\global\\milonpartbacktrue\n" + s[at:]
+                if where == "data":
+                    return s
+                self.latex_data = s
+                return data
+        raise AssertionError("a back page with no title page before it")
+
+    def layout_request(self, data, items, i):
+        """The Rav's layout requests (layout_requests.csv) at a paragraph's start: returns data."""
+        type = items[i][0]
+        if self.in_back and ("heading" in type or type in ("subject_normal", "subject_light")):
+            # the back page ends at the next heading (whose command needs the columns closed) or entry
+            data += "\n\\milonbackend\n" + ("" if "heading" in type else "\\milonbackcols\n")
+            self.in_back = False
+        text = self.paragraph_text(items, i)
+        action = self.requests.action(text) if text and text.strip() else None
+        if action == "back":
+            data = self.mark_part_back(data)
+            data += "\n\\milonbackbegin\n"
+            self.in_back = True
+        elif action == "newpage":
+            data = data.rstrip() + "\n\n\\milonnewpage\n"
+        elif action == "chapter":
+            self.heading_as_chapter = True
+        elif action == "under":
+            # the paragraph goes into the part title's optional argument; its items are not printed here
+            line = ""
+            for j in range(i, len(items)):
+                t, x = items[j]
+                if t == "new_line" or "heading" in t:
+                    break
+                self.skip_items.add(j)
+                if t not in NOTE_TYPES:
+                    line += "\\%s{%s}" % (self.latex_type(t), x)
+            m = re.match(r"\\mypartsubsection\{", self.prev_line)
+            assert m, "a line under a part title must follow it: %r, after %r" % (text, self.prev_line)
+            new = "\\mypartsubsection[{%s}]%s" % (line, self.prev_line[len("\\mypartsubsection"):])
+            if self.prev_line in data:
+                data = data.replace(self.prev_line, new)
+            else:
+                self.latex_data = self.latex_data.replace(self.prev_line, new)
+            self.prev_line = new
+        return data
+
     def add_to_latex(self, para):
         data = ""
+        self.skip_items = set()
         for i, (type, text) in enumerate(para["items"]):
+            data = self.layout_request(data, para["items"], i)
+            if i in self.skip_items:
+                continue
             data = self.handle_moto(data, text, type)
             data = self.handle_intro(data, text, type)
 
@@ -394,6 +473,18 @@ class LatexProcessor:
                         "\\%s{%s}{%s}"
                         % (chapter_command, text, self.current_section["section"]),
                     )
+                elif type in ("heading_sub-section", "heading_sub-section-bigger") and self.heading_as_chapter:
+                    # a part's title printed as a chapter opens (layout_requests "chapter")
+                    self.heading_as_chapter = False
+                    data = self.add_line_to_data(data, "\\mypartchapter{%s}" % text.replace(r"\\ ", r"\protect\\ "))
+                elif type in ("heading_sub-section", "heading_sub-section-bigger") \
+                        and re.match(r"\\my\w*chapter\b", self.prev_line):
+                    # right after a chapter's title: its subtitle, on the chapter page under the title, out of the
+                    # running header (as Word has it: "עניינם, ונמשליהם" under "בעלי חיים"). The Rav, round 7
+                    # (26/11/2026): "צריך לעבור לעמוד שנא מתחת לכותרת הראשית", and of the running header "צ"ל:
+                    # בעלי חיים". Until then \mysubsection atop the first body page, and in the header.
+                    data = self.add_subtitle(
+                        data, "\\my_section_title_secondary{%s}" % text.replace(r"\\ ", r"\protect\\ "))
                 elif type == "heading_sub-section-bigger":
                     data = self.add_line_to_data(data, "\\mysubsection{%s}" % (text))
                 elif type == "heading_sub-section":
@@ -500,6 +591,13 @@ class LatexProcessor:
             #         #tags.br()
             #         pass
             #     subject(html_doc, type, text)
+            elif type == "centered_meuyan" and i + 1 < len(para["items"]) \
+                    and para["items"][i + 1][0] in NOTE_TYPES:
+                # a centered ◊ with a note on it (parse.py keeps the note with it): one centered paragraph, closed
+                # after its notes (\מעויןמרכזיסוף, below). The Rav, round 7 (26/11/2026): "במרכז השורה ולא בצד".
+                data = self.add_line_to_data(data, "\\מעויןמרכזיהערה{%s}" % text)
+                self.meuyan_note_open = True
+
             else:
                 # regular(type, text)
                 if SOURCE_TIE and type.startswith("source"):
@@ -507,6 +605,10 @@ class LatexProcessor:
                 data = self.add_line_to_data(
                     data, "\\%s{%s}" % (self.latex_type(type), text)
                 )
+
+            if self.meuyan_note_open and (i + 1 == len(para["items"]) or para["items"][i + 1][0] not in NOTE_TYPES):
+                data += "\\מעויןמרכזיסוף\n"
+                self.meuyan_note_open = False
 
         if self.moto_line_is_left and "leftline" not in data:
             data += self.end_moto_left_line()
@@ -567,6 +669,9 @@ class LatexProcessor:
         )
 
     def close_latex(self):
+        for m in self.requests.missing():
+            logger.warning(f"layout_requests.csv: no paragraph starts with {m!r} (the DOCX changed? the Rav's "
+                           f"request is not applied)")
         self.latex_data = self.latex_data.replace('"', "״")
         self.latex_data = self.latex_data.replace("'", "׳")
         self.latex_data = re.sub(r"־+", r"\\hebrewmakaf ", self.latex_data)

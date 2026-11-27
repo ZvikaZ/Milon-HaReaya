@@ -165,6 +165,11 @@ def main(argv=None) -> int:
         Step("volumes", [py, "qa/volumes.py"], last_line(r"\d+ findings$|nothing to check")),
         Step("sanity", [py, "qa/sanity.py", "--percent", pct], sanity),
     ]
+    if pct == "100":   # Word's pages: the whole book only (a slice ends mid-way)
+        checks += [
+            Step("Word's new pages", [py, "qa/page_breaks.py"], last_line(r"Word breaks before a word")),
+            Step("title pages", [py, "qa/title_pages.py"], last_line(r"Word title pages")),
+        ]
     print(f"  ....  {len(checks)} checks, {args.jobs} at a time", flush=True)
     with ThreadPoolExecutor(args.jobs) as ex:
         for step in ex.map(run, checks):

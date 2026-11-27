@@ -52,6 +52,7 @@ def make_sub_subject(subj):
 
 
 LETTERED = re.compile(r"[א-תA-Za-z0-9]")
+NOTE_TYPES = ("footnote", "FootnoteReference", "footnote_recurrence")  # a note's mark in the text
 
 
 def small_subheading(para):
@@ -307,12 +308,14 @@ def analyze_and_fix(para, brackets=None, where=""):
                 new_para.append((type, text))
 
     # 'centered_meuyan' is legal only if it's the only "heavy" thing in the paragraph, otherwise, it's a regular 'meuyan"
+    # A footnote on the ◊ doesn't count: "◊◊" with a note ("מכאן ועד הסימן ◊◊ הבא...", before יראת שמים) printed
+    # at the column's side until Nov 2026; the Rav, round 7 (26/11/2026): "אמור להיות במרכז השורה ולא בצד".
     found_centered_meuyan = False
     should_replace_centered_meuayn = False
     for type, text in para:
         if type == "centered_meuyan":
             found_centered_meuyan = True
-        elif type != "new_line" and text.strip() != "" and found_centered_meuyan:
+        elif type != "new_line" and type not in NOTE_TYPES and text.strip() != "" and found_centered_meuyan:
             should_replace_centered_meuayn = True
     if found_centered_meuyan:
         para = new_para
@@ -330,6 +333,8 @@ def analyze_and_fix(para, brackets=None, where=""):
                 if type == "centered_meuyan":
                     new_para.append((type, text))
                     seen_meuyan = True
+                elif type in NOTE_TYPES:
+                    new_para.append((type, text))   # its note, printed with it (texer: \מעויןמרכזיהערה)
                 elif type == "new_line" and not seen_meuyan:
                     # a line break before the ◊ ("\n◊◊◊") is the blank line before it: kept, it merges with
                     # the previous paragraph's into the gap between entries, as an empty paragraph would

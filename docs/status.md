@@ -9,6 +9,15 @@
 
 ## Now
 
+- **27/11 IN PROGRESS: the Rav's round 7, his notes on the whole book** (the user: "קבל ביטול. אני לא שולח את זה.
+  הרב שלח קובץ עם תיקונים על המילון. צריך קודם לטפל בו"; "every reject should be remembered! and create a test, TDD
+  style"). Questions file 6 cancelled (not sent; Q32-34 stay open). 14 notes, `review/rav-ledger.md` round 7,
+  `tex.golden.short/rejects7.pdf` (gitignored). Tests first, each red on the book before the fix: `qa/page_breaks.py`
+  (Word's new pages kept), `qa/title_pages.py` (Word's title pages and their backs, subtitles, header, the line
+  under a part title), rules.py `right-only` and ◊ with a note mark, spec #132. Fixes: `layout_requests.csv` +
+  `src/layout_requests.py` (texer: back / chapter / newpage / under), chapter subtitles, centered ◊ with a note.
+  Open: 7.6 (a mark with no comment), 7.9 (an index of sources with its own tab: content to come), 7.11-13 (his
+  black ◊ in Word: the next DOCX), 7.15 (28 Word breaks he didn't mark: a question for him).
 - **26/11 DONE: the parser on Python 3.12** (the user: "upgrade. but be careful not to break anything. i want good
   tests and verification"; "if the local patch is obsolete, feel free to delete it"; "you CAN download newer 3.12").
   Plan `docs/plan-python-upgrade.md` (reviewer-approved, 3 rounds). Python 3.12.10 (the newest uv offers without

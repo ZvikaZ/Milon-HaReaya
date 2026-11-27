@@ -180,6 +180,38 @@ def under_title_lines(pdf_path: str, debug_json: str = "debug.json") -> List[str
     return found
 
 
+INTRO_HEAD = "הגדרות מבוא"
+
+
+def intro_headers(ppages) -> List[str]:
+    """The running header "<chapter>, הגדרות מבוא" (milon.tex \\myintrochapter) is the introduction's: the entries
+    after it carry the section's name alone (texer.handle_intro). Each run of pages with that header must be followed,
+    before the next title page, by a page of body text whose header has no "הגדרות מבוא". Until 27/11/2026 the whole
+    of מונחי קבלה ונסתר (80 pages) carried it: the header was set inside the columns, and the letter heading right after
+    it (\\myletterslave) closed them, which undid it."""
+    found = []
+
+    def intro(head):   # word by word: a header's spans come in either order
+        return all(has(head, w) for w in INTRO_HEAD.split())
+
+    n = 0
+    while n < len(ppages):
+        if not intro(ppages[n][2]):
+            n += 1
+            continue
+        start = n
+        while n < len(ppages) and intro(ppages[n][2]):
+            n += 1
+        last = n - 1
+        nxt = next((m for m in range(last + 1, len(ppages)) if ppages[m][1] and ppages[m][2]), None)
+        title = next((m for m in range(last + 1, len(ppages)) if len(ppages[m][0]) > 3), None)
+        if nxt is None or intro(ppages[nxt][2]) or (title is not None and title < nxt):
+            found.append(f"PDF pages {start + 1}-{last + 1}: the introduction's running header ('{INTRO_HEAD}') "
+                         f"goes on to the end of the section ({last - start + 1} pages)")
+        n = last + 1
+    return found
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--docx", default="מילון הראיה.docx")
@@ -190,6 +222,7 @@ def main(argv=None) -> int:
     ppages = pdf_pages(args.pdf)
     found, accepted = check(wpages, ppages)
     found += under_title_lines(args.pdf)
+    found += intro_headers(ppages)
     for f in accepted if args.all else []:
         print("  " + f)
     for f in found:

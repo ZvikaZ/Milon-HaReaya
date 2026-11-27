@@ -36,7 +36,16 @@
 % Use \hspace* with negative values to shift content, not \fancyheadoffset which extends the box
 \newcommand{\fancyheadlo}{\mynormalsize{\thepage\PolythumbWrapperLeft}\hspace*{-0.5cm}}
 \newcommand{\fancyheadre}{\hspace*{-0.4cm}\mynormalsize{\PolythumbWrapperRight\hspace{-1mm}\thepage}}
-\newcommand{\setfancyheadtitleboth}[1] {\fancyhead[CE,CO]{\mynormalsize\removelinebreaks{#1}}}
+% The running header's title is kept in global macros: texer sets it at the end of an introduction from inside the
+% columns (handle_intro), and a local \fancyhead there was undone when the columns ended (\myletterslave right after
+% it, or the section's end): until 27/11/2026 all of מונחי קבלה ונסתר and the last page of אותיות carried
+% "הגדרות מבוא" (qa/title_pages.py intro_headers).
+\newcommand{\milonheadE}{}
+\newcommand{\milonheadO}{}
+\newcommand{\setfancyheadtitleboth}[1]{\gdef\milonheadE{#1}\gdef\milonheadO{#1}}
+\newcommand{\setfancyheadtitleodd}[1]{\gdef\milonheadO{#1}}
+\fancyhead[CE]{\mynormalsize\removelinebreaks{\milonheadE}}
+\fancyhead[CO]{\mynormalsize\removelinebreaks{\milonheadO}}
 
 \fancyhead[RO]{\fancyheadlo}
 \fancyhead[LE]{\fancyheadre}
@@ -420,7 +429,7 @@
 
     % the following two are the diff between this, and \myletterweaktitle
     \replacePolythumb{#1}
-    \fancyhead[CO]{\mynormalsize{אות #1}}
+    \setfancyheadtitleodd{אות #1}
 
     \resetfootnotecounter
     \begin{multicols}{2}

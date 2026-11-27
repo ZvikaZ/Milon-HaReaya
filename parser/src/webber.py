@@ -733,6 +733,14 @@ class Builder:
         return cands[0]
 
     def resolve(self, word, before, cur):
+        """The entry a circle word names, and the rule that found it (None, None when none does): today's rules
+        (resolve_today), then, only where they find nothing, those of #25 (resolve_more, docs/plan-xref-zero.md)."""
+        r, rule = self.resolve_today(word, before, cur)
+        if r is not None:
+            return r, rule
+        return self.resolve_more(word, before, cur)
+
+    def resolve_today(self, word, before, cur):
         """The entry a circle word names, and the rule that found it (None, None when none does). The rules, from
         the safest: the phrase as written; with the word(s) before it (a headword of 2-3 words whose last word
         carries the circle); with a prefix letter off its first word or the article off a later one, or a word's
@@ -838,6 +846,188 @@ class Builder:
                 seen.add(key)
                 out.append((key, rule))
         return out
+
+    # ---- #25: circle words today's rules don't link (docs/plan-xref-zero.md) -------------------------------------
+    QUOTATION = '"״'          # a quotation's marks; a geresh (׳ ') marks an abbreviation (ד', ושד') and stays
+    ABBREV_FILE = "abbreviations.csv"
+    _abbrev = None
+
+    def abbreviations(self):
+        """abbreviations.csv: the book's general abbreviations (not sources': sources.csv), by the abbreviation's
+        letters (normalized) -> its phrase"""
+        if self._abbrev is None:
+            self._abbrev = {}
+            if os.path.exists(self.ABBREV_FILE):
+                with open(self.ABBREV_FILE, encoding="utf-8") as f:
+                    for row in csv.DictReader(f):
+                        self._abbrev[" ".join(normalize(row["abbreviation"]))] = row["phrase"]
+        return self._abbrev
+
+    @staticmethod
+    def is_abbrev(text):
+        """a quote mark between two letters (יצה"ר, קב"ה): an abbreviation, not a quotation"""
+        return re.search(r"[א-ת][\"'׳״][א-ת]", text) is not None
+
+    @classmethod
+    def edges(cls, word):
+        """rule 1: a quotation's marks at the start or end of a word, or right after its prefix letters when it
+        ends in one too (ה"כל", כ"טביעת־עין"), dropped; brackets inside a word dropped, their letters kept
+        ((כ)חטיבה -> כחטיבה)"""
+        w = re.sub(r"[()\[\]]", "", word)
+        m = re.match("^([והבכלמש]{1,3})[%s](.+)[%s]$" % (cls.QUOTATION, cls.QUOTATION), w)
+        if m:
+            w = m.group(1) + m.group(2)
+        return "".join(p if re.fullmatch(r"[\s־]+", p) else p.strip(cls.QUOTATION)
+                       for p in re.split(r"([\s־]+)", w) if p)
+
+    @staticmethod
+    def quoted_ok(toks, forms):
+        """rule 1: a quoted word's form: as written, the article or ה off, a prefix leaving 3 letters or more, or
+        an inflection leaving 4 or more"""
+        for t, f in zip(toks, forms):
+            if f == t or (t.startswith("ה") and f == t[1:]):
+                continue
+            if t.endswith(f) and t[:len(t) - len(f)] in PREFIXES:
+                if len(f) < 3:
+                    return False
+            elif len(f) < 4:
+                return False
+        return True
+
+    @staticmethod
+    def narrow_spelling(a, b):
+        """rule 3: a and b differ only by ו/י inserted inside the shorter (not as the longer's first or last
+        letter), at most 2, the shorter of 4 letters or more"""
+        s, l = (a, b) if len(a) <= len(b) else (b, a)
+        if len(s) < 4 or not 1 <= len(l) - len(s) <= 2:
+            return False
+        i = j = 0
+        while i < len(l):
+            if j < len(s) and l[i] == s[j]:
+                i += 1
+                j += 1
+            elif l[i] in "וי" and 0 < i < len(l) - 1:
+                i += 1
+            else:
+                return False
+        return j == len(s)
+
+    # rule 5: derivation endings the inflection rules lack, by sub-rule (the result keeps 3 letters or more)
+    @staticmethod
+    def derivations(t):
+        out = []
+        if t.endswith("יות") and len(t) >= 6:
+            out += [("yut", t[:-3] + "י"), ("yut", t[:-3])]           # חומריות -> חומרי, חומר
+        if t.endswith("תית") and len(t) >= 6:
+            out.append(("tit", t[:-3] + "ה"))                          # נשמתית -> נשמה
+        elif t.endswith("תי") and len(t) >= 5:
+            out.append(("ti", t[:-2] + "ה"))
+        if t.endswith("ית") and len(t) >= 5:
+            out.append(("it", t[:-2]))                                 # גשמית -> גשם
+        if t.endswith("א") and len(t) >= 4:
+            out += [("aramaic-a", t[:-1] + "ה"), ("aramaic-a", t[:-1])]  # שכינתא, פלפולא
+        if t.endswith("ה") and len(t) >= 4:
+            out.append(("he-alef", t[:-1] + "א"))                      # הרמוניה -> הרמוניא
+        if "אלק" in t:
+            out.append(("elk", t.replace("אלק", "אלה")))               # האלקות -> האלהות
+        return [(n, f) for n, f in out if f != t and len(f) >= 3]
+
+    def lookup_general(self, key, cur):
+        """rule 5's preference: the general entries, then the circle's own section, then the first"""
+        lst = self.hwmap.get(key)
+        if not lst:
+            return None
+        cands = [i for i in lst if i != cur["idx"]] or lst
+        for pred in (lambda i: self.entries[i]["sec"] == self.general, lambda i: self.entries[i]["sec"] == cur["sec"]):
+            hit = [i for i in cands if pred(i)]
+            if hit:
+                return hit[0]
+        return cands[0]
+
+    def lookup_among(self, ids, cur):
+        """today's preference (own section, general, first) among the given entries"""
+        cands = [i for i in ids if i != cur["idx"]] or list(ids)
+        for pred in (lambda i: self.entries[i]["sec"] == cur["sec"], lambda i: self.entries[i]["sec"] == self.general):
+            hit = [i for i in cands if pred(i)]
+            if hit:
+                return hit[0]
+        return cands[0] if cands else None
+
+    def resolve_more(self, word, before, cur):
+        """#25's rules, in order: 1 a quotation's marks, 2 abbreviations, 3 spelling of the word as written, 4 the
+        article a headword has, 5 derivation endings (docs/plan-xref-zero.md)"""
+        w = self.edges(word)
+        if not normalize(w):
+            return None, None
+        if w != word and not self.is_abbrev(w):                                   # 1
+            toks = normalize(w)
+            r = self.lookup(" ".join(toks), cur)
+            if r is not None:
+                return r, "edge"
+            for key, rule in self.loose_keys(toks):
+                if self.quoted_ok(toks, key.split()):
+                    r = self.lookup(key, cur)
+                    if r is not None:
+                        return r, "edge+" + rule
+            return None, None
+        if self.is_abbrev(w):                                                     # 2
+            k = " ".join(normalize(w))
+            table = self.abbreviations()
+            cands = [(k, "")] + [(v, "+prefix") for v in variants(k)]
+            for cand, how in cands:
+                if cand in table:
+                    r, _ = self.resolve_today(table[cand], before, cur)
+                    if r is not None:
+                        return r, "abbrev" + how
+            for cand, how in cands[1:]:
+                ids = [i for i in self.hwmap.get(cand, ()) if self.is_abbrev(self.entries[i]["hw_text"])]
+                if ids:
+                    return self.lookup_among(ids, cur), "abbrev-prefix"
+            return None, None
+        toks = normalize(w)
+        prev = normalize(before[-80:])
+        # an Aramaic word (a final א) by rule 5's Aramaic step first: its spelling isn't Hebrew's (עקבא -> עקב, not
+        # the name עקיבא by rule 3)
+        if any(t.endswith("א") for t in toks):
+            r, rule = self.derive(toks, prev, cur, only="aramaic-a")
+            if r is not None:
+                return r, rule
+        for i in self.hwskel.get(" ".join(skeleton(t) or t for t in toks), ()):   # 3
+            hk = self.entries[i]["key"].split()
+            if len(hk) == len(toks) and all(a == b or (self.narrow_spelling(a, b) and not (
+                    len(toks) == 1 and a.startswith("ה") and b.startswith("ה"))) for a, b in zip(toks, hk)):
+                # (a one-word circle and a headword both opening with ה: the article on one side may be a root
+                # letter on the other, האצילה ≠ האצלה; in a phrase both carry the article: פרי־השפתיים)
+                r = self.lookup(self.entries[i]["key"], cur)
+                if r is not None:
+                    return r, "spelling"
+        if len(toks) == 1:                                                        # 4
+            r = self.lookup("ה" + toks[0], cur)
+            if r is not None:
+                return r, "add-article"
+        return self.derive(toks, prev, cur)                                       # 5
+
+    def derive(self, toks, prev, cur, only=None):
+        """rule 5 on one word of the phrase: a derivation ending undone (then one inflection; never the spelling
+        skeleton), the phrase tried first with the 1-2 words before it (ההויה האלקית -> ההויה האלהית), as today's
+        context rule"""
+        for j, t in enumerate(toks):
+            bases = [t] + (variants(t) if j == 0 else []) + ([t[1:]] if j > 0 and t.startswith("ה") and len(t) >= 4 else [])
+            for b0 in bases:
+                for sub, f in self.derivations(b0):
+                    if only and sub != only:
+                        continue
+                    for g in [f] + self.lemmas(f):
+                        if len(g) < 3:
+                            continue
+                        key = toks[:j] + [g] + toks[j + 1:]
+                        for n in (2, 1, 0):
+                            if n and (j > 0 or len(prev) < n):
+                                continue
+                            r = self.lookup_general(" ".join(prev[len(prev) - n:] + key if n else key), cur)
+                            if r is not None:
+                                return r, "derivation:" + sub + ("+context" if n else "")
+        return None, None
 
     CIRC = re.compile(r"[^\s°]+°")
 

@@ -372,8 +372,9 @@ def check_front(args, front, arts, rows, fail, say):
 
 
 def check_xref_cases(arts, fail):
-    """qa/xref_cases.csv: circle references that must link to a given entry, or ("-") to none. A case whose entry
-    isn't in this build (the spec book) is skipped and counted."""
+    """qa/xref_cases.csv: circle references that must link to a given entry, or ("-") to none, or ("!X") not to
+    the entry X (a wrong link a rule must not make: docs/plan-xref-zero.md). A case whose entry isn't in this build
+    (the spec book) is skipped and counted."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xref_cases.csv")
     by_id = {a["id"]: a for a in arts}
     ok = skipped = 0
@@ -387,6 +388,12 @@ def check_xref_cases(arts, fail):
             want = None if case["target"] == "-" else case["target"]
             if not got:
                 fail("xref case: %s holds no circle word %r" % (case["entry"], case["word"]))
+            elif want and want.startswith("!"):
+                if want[1:] in got:
+                    fail("xref case: %s: %r links to %s, which it must not (%s)" % (
+                        case["entry"], case["word"], want[1:], case["note"]))
+                else:
+                    ok += 1
             elif any(to != want for to in got):
                 fail("xref case: %s: %r links to %s, should be %s (%s)" % (
                     case["entry"], case["word"], got, want or "nothing", case["note"]))
@@ -394,6 +401,27 @@ def check_xref_cases(arts, fail):
                 ok += 1
     say("circle reference cases (qa/xref_cases.csv): %d pass, %d skipped (their entry isn't in this build)" % (
         ok, skipped))
+
+
+def check_abbreviations(arts, rows, fail):
+    """abbreviations.csv (#25, docs/plan-xref-zero.md): no row whose abbreviation is itself a headword (exact
+    wins), and no row that no linked circle of the book uses (unused, or its phrase links nowhere: dead)"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "abbreviations.csv")
+    norm = webber.normalize
+    # headwords that are abbreviations themselves (ע"ז must not meet the headword עז: quotes fall out in normalizing)
+    heads = {" ".join(norm(r[1])) for r in rows if r[1] and webber.Builder.is_abbrev(r[1])}
+    linked = {" ".join(norm(w)) for a in arts for to, w in a["xrefs"] if to}
+    n = 0
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            n += 1
+            k = " ".join(norm(row["abbreviation"]))
+            if k in heads:
+                fail("abbreviations.csv: %s is a headword itself (exact wins): drop the row" % row["abbreviation"])
+            if not ({k} | {p + k for p in webber.PREFIXES}) & linked:
+                fail("abbreviations.csv: no linked circle uses %s (unused, or %r links nowhere)" % (
+                    row["abbreviation"], row["phrase"]))
+    say("abbreviations.csv: %d rows checked" % n)
 
 
 def check_unlinked(arts, ceiling_file, fail):
@@ -854,6 +882,8 @@ def main():
 
     check_xref_cases(arts, fail)
     check_unlinked(arts, args.xref_ceiling, fail)
+    if args.xref_ceiling:           # the full book: every row of the table is used there
+        check_abbreviations(arts, rows, fail)
     check_contract(args.web, toc, rows, fail)
 
     # text

@@ -32,8 +32,9 @@ def main(docx_name="מילון הראיה.docx", debug_json="debug.json", percen
     limit = (len(paragraphs) * percent) // 100 + 1  # same cut as parse()
     expected = [p.text for p in paragraphs[:limit + 1] if p.text.strip()]
     # a part's title is a heading without its closing colon (src/parts.py, the Rav's answer 26)
+    # (the titles as the section's contents list names them: learned in order, as parse() does)
     titles = Parts()
-    expected = [(titles.heading(t) or (None, t))[1] for t in expected]
+    expected = [titles.learn(t) or (titles.heading(t, []) or (None, t))[1] for t in expected]
     pages = json.load(open(debug_json, encoding="utf-8"))
     flat = norm("".join(text for page in pages for kind, text in page["items"]
                         if "footnote" not in kind and kind != "FootnoteReference"))

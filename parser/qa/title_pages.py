@@ -12,95 +12,37 @@ under the title on Word's title page ("צריך לעבור לעמוד שנא מ�
 7.7 the appendices' contents on a page of their own, the back of the נספחות page ("להעלות אותו לעמוד
 הקודם"); 7.8 the title "מחקרים, באורים והשוואות..." alone on its page ("כמו בפתיחת המדורים האחרים").
 
-Word's pages come from its breaks (qa/page_breaks.py: page breaks, and section breaks but "continuous"). The PDF's
-title page is found by its big text (a span over 11.5pt holding the title's letters); the note page's words by their
-letters on the PDF page after it. Exit 1 on any finding.
+Word's pages come from its breaks (src/word_pages.py, the rules texer applies: page breaks, and section breaks but
+"continuous"). The PDF's title page is found by its big text (a span over 11.5pt holding the title's letters); the
+note page's words by their letters on the PDF page after it. The lines under a part's title by texer's rule, read
+from debug.json. Exit 1 on any finding.
 """
 import argparse
 import collections
 import os
 import re
 import sys
-from dataclasses import dataclass, field
 from typing import List
 
 sys.path.insert(0, "src")
 sys.path.insert(0, os.path.dirname(__file__))
 import parse  # noqa: E402,F401  (the parser's modules as it loads them)
-import docx  # noqa: E402
+import json  # noqa: E402
 import pymupdf  # noqa: E402
-import hyperlinks  # noqa: E402
-from format_classifier import StyleResolver  # noqa: E402
+import word_pages as wp_mod  # noqa: E402
+from word_pages import LET, WPage  # noqa: E402
 
 import pdfmodel  # noqa: E402
-from page_breaks import MARK, mark_breaks  # noqa: E402
 
-LET = re.compile(r"[^א-ת]")
-TITLE_SIZE = 20     # Word: a chapter's title 26pt, a part's 22-30pt (a letter's title, one letter, is left out)
-HEADING_SIZE = 13   # Word: a subtitle 16-18pt; the body 7-12pt
-NOTE_WORDS = 150    # a page of notes, not of entries
-
-# Word's page after a title page that the book prints atop the first body page, on purpose: (the title's first
-# words, why). An introduction alone on its page in Word; the Rav read the whole book (round 7) and marked only the
-# line under בעלי חיים: a question for him (ledger 7.15).
-BACK_ACCEPTED = [
-    ("מספרים", "an introduction, printed atop the body; the Rav did not mark it in round 7 (ledger 7.15)"),
-    ("השגחה", "an introduction, printed atop the body; the Rav did not mark it in round 7 (ledger 7.15)"),
-]
-
-
-@dataclass
-class WPara:
-    text: str
-    size: float          # its biggest lettered run
-    headword: bool       # opens with an 11pt bold run (an entry's headword)
-
-
-@dataclass
-class WPage:
-    paras: List[WPara] = field(default_factory=list)
-
-    @property
-    def text(self) -> str:
-        return " ".join(p.text for p in self.paras)
-
-    @property
-    def is_title(self) -> bool:
-        return bool(self.paras) and all(p.size >= HEADING_SIZE for p in self.paras) and any(
-            p.size >= TITLE_SIZE and len(LET.sub("", p.text)) > 1 for p in self.paras)
-
-    @property
-    def is_note(self) -> bool:
-        return bool(self.paras) and all(p.size < HEADING_SIZE and not p.headword for p in self.paras) and \
-            len(self.text.split()) <= NOTE_WORDS
+# Word's page after a title page that the book prints elsewhere, on purpose: (the title's first words, why). None
+# since 27/11/2026: the rule (src/word_pages.py "back", WPage.is_back) holds for every title page; an introduction
+# (running text: מספרים, השגחה) is not a back page by the rule, and a question for the Rav (ledger 7.15).
+BACK_ACCEPTED: List[tuple] = []
 
 
 def word_pages(docx_path: str) -> List[WPage]:
-    document = docx.Document(docx_path)
-    sections = mark_breaks(document)
-    hyperlinks.unwrap_document(document)
-    res = StyleResolver(document)
-    pages = [WPage()]
-    for idx, p in enumerate(document.paragraphs):
-        pieces = [[]]                      # the runs' (text, size, bold) before and after each page break
-        for r in p.runs:
-            _, size, bold = res.format(r, p)
-            parts = r.text.split(MARK)
-            for k, part in enumerate(parts):
-                if k:
-                    pieces.append([])
-                pieces[-1].append((part, size, bold))
-        for k, runs in enumerate(pieces):
-            if k:
-                pages.append(WPage())
-            text = "".join(t for t, _, _ in runs).strip()
-            if LET.sub("", text):
-                lettered = [(t, s, b) for t, s, b in runs if LET.sub("", t)]
-                pages[-1].paras.append(WPara(text, max(s for _, s, _ in lettered),
-                                             lettered[0][2] and abs(lettered[0][1] - 11) < 0.6))
-        if idx in sections:
-            pages.append(WPage())
-    return [pg for pg in pages if pg.paras]
+    document, sections, _ = wp_mod.read(docx_path)
+    return wp_mod.word_pages(document, sections)
 
 
 def pdf_pages(pdf_path: str):
@@ -154,7 +96,7 @@ def check(wpages: List[WPage], ppages):
         nxt = next((m for m in range(n + 1, min(n + 4, len(ppages))) if ppages[m][1] and ppages[m][2]), None)
         if subs and nxt is not None and not has(ppages[nxt][2], title.text):
             found.append(f"title page '{name}': the running header after it (PDF page {nxt + 1}) is not the title")
-        if k + 1 < len(wpages) and wpages[k + 1].is_note:
+        if k + 1 < len(wpages) and wpages[k + 1].is_back:
             note = wpages[k + 1]
             if n + 1 >= len(ppages):
                 found.append(f"title page '{name}': its back page is missing")
@@ -179,17 +121,34 @@ def check(wpages: List[WPage], ppages):
     return found, accepted
 
 
-def under_title_lines(pdf_path: str) -> List[str]:
-    """layout_requests.csv's "under" lines (7.14, "ליקט את רובם...": "לעמד שורה זו מתחת לשורה הקודמת במרכז,
-    להתחיל את העמודות בשתי שורות למטה מזה"): printed centered across the page, and the next text at least two
-    lines below it."""
-    import layout_requests
+def under_lines(debug_json: str) -> List[str]:
+    """The lines under a part's title by texer's rule (LatexProcessor.under_title: the first paragraph after a
+    part's title, short, no headword, an entry after it), read from the parse (debug.json)."""
+    from texer import LatexProcessor
+    out = []
+    for page in json.load(open(debug_json, encoding="utf-8")):
+        items = page["items"]
+        for i in range(len(items)):
+            if (i == 0 or items[i - 1][0] == "new_line" or "heading" in items[i - 1][0]) \
+                    and items[i][0] != "new_line" and "heading" not in items[i][0] \
+                    and LatexProcessor.under_title(None, items, i):
+                line = []
+                for t, x in items[i:]:
+                    if t == "new_line" or "heading" in t:
+                        break
+                    line.append(x)
+                out.append("".join(line).strip())
+    return out
+
+
+def under_title_lines(pdf_path: str, debug_json: str = "debug.json") -> List[str]:
+    """Every line under a part's title (7.14, "ליקט את רובם...": "לעמד שורה זו מתחת לשורה הקודמת במרכז, להתחיל
+    את העמודות בשתי שורות למטה מזה"): printed centered across the page, and the next text at least two lines below
+    it."""
     found = []
     doc = pymupdf.open(pdf_path)
-    for key, action, written in layout_requests.LayoutRequests().rows:
-        if action != "under":
-            continue
-        want = LET.sub("", key)
+    for written in under_lines(debug_json):
+        want = LET.sub("", written)
         hit = None
         for pg in doc:
             for b in pg.get_text("dict")["blocks"]:
@@ -203,7 +162,7 @@ def under_title_lines(pdf_path: str) -> List[str]:
             if hit:
                 break
         if not hit:
-            found.append(f"under a part title: '{written}' is not in the PDF")
+            found.append(f"under a part title: '{written[:40]}' is not in the PDF")
             continue
         pg, ln = hit
         x0, y0, x1, y1 = ln["bbox"]
@@ -236,7 +195,7 @@ def main(argv=None) -> int:
     for f in found:
         print("  " + f)
     titles = sum(1 for p in wpages if p.is_title)
-    notes = sum(1 for k, p in enumerate(wpages[1:], 1) if p.is_note and wpages[k - 1].is_title)
+    notes = sum(1 for k, p in enumerate(wpages[1:], 1) if p.is_back and wpages[k - 1].is_title)
     print(f"{args.pdf}: {titles} Word title pages, {notes} with a page of notes after them; {len(found)} findings"
           f" ({len(accepted)} accepted)")
     return 1 if found else 0

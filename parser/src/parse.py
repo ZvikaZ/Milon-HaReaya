@@ -438,7 +438,7 @@ def parse(doc_file_name, percent):
     brackets = Brackets()  # is a [...] at text size a source? (sources.csv, brackets.csv)
     noterefs = NoteRefs(word_doc)  # footnote cross references: the note each one names
     directions = bidi.Directions(word_doc.styles.element)  # what Word prints left to right (bidi.py)
-    parts = Parts()  # the titles of a section's parts that Word sets as 11pt bold (parts.py, part_titles.csv)
+    parts = Parts()  # the titles of a section's parts, as its contents list names them (parts.py)
 
     # pictures in the body (w:drawing, w:pict, w:object): the book prints none of them, so say where they are (the
     # DOCX of Nov 2026 holds one, a page of "אלימה רבתי" after the entry "אתרא דיראה עילאה"; qa/sanity.py lists it)
@@ -532,7 +532,8 @@ def parse(doc_file_name, percent):
                 para.append(("new_line", "\n"))
                 para = analyze_and_fix(para, brackets, f"para {idx}: {paragraph.text.strip()[:30]}")
 
-                part = parts.heading(paragraph.text)
+                parts.learn(paragraph.text)
+                part = parts.heading(paragraph.text, para)
                 if part and any(it[0] == "footnote" for it in para):
                     # its notes are already the old page's (numbered above): leave such a title as Word has it
                     logger.warning(f"a footnote mark in the part title {paragraph.text.strip()!r}: not made a heading")
@@ -569,8 +570,8 @@ def parse(doc_file_name, percent):
 
     brackets.save()
     classifier.report()
-    if parts.found and parts.missing():
-        logger.warning(f"part titles of part_titles.csv not found as a paragraph of their own: {parts.missing()}")
+    if parts.missing():
+        logger.warning(f"part titles of the contents not found as a paragraph of their own: {parts.missing()}")
 
     if unknown_list:
         print("\n\nMissing:")

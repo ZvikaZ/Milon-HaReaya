@@ -29,6 +29,7 @@ NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
 
 
 NOTE_TYPES = ("footnote", "FootnoteReference", "footnote_recurrence")  # a note's mark (parse.NOTE_TYPES)
+UNDER_WORDS = 12    # a part title's line (under_title): one printed line at most
 
 VOLUME_PAGE = re.compile(r"\\gdef\s*\\milonvolumepage\{(\d+)\}")
 
@@ -84,7 +85,7 @@ def direction_commands(data: str) -> str:
 
 
 class LatexProcessor:
-    def __init__(self):
+    def __init__(self, rules=()):
         self.sections_csv_file = "sections_info.csv"
         self.current_section = {
             "section": None,
@@ -103,7 +104,9 @@ class LatexProcessor:
         self.moto_line_is_left = False
         self.moto_line_was_left = False
         self.meuyan_note_open = False   # a centered ◊ with a note: its paragraph waits for the note
-        self.requests = layout_requests.LayoutRequests()   # the Rav's page requests (layout_requests.csv)
+        # the layout the book takes from Word's pages (word_pages.layout_rules), and requests no rule covers
+        # (layout_requests.csv, if any)
+        self.requests = layout_requests.LayoutRequests(rules=rules)
         self.in_back = False            # printing a title page's back (layout_requests "back")
         self.heading_as_chapter = False
         self.skip_items = set()
@@ -388,6 +391,27 @@ class LatexProcessor:
                 return data
         raise AssertionError("a back page with no title page before it")
 
+    def under_title(self, items, i):
+        """Is the paragraph at items[i] a part title's line (layout "under")? The first paragraph after a part's title
+        (heading_sub-section-newpage, parts.py), short (UNDER_WORDS), no headword in it, and an entry after it. The
+        Rav's round 7, 7.14, of "ליקט את רובם הרב דוד לנדאו" under the third part's title: "לעמד שורה זו מתחת
+        לשורה הקודמת במרכז, להתחיל את העמודות בשתי שורות למטה מזה"."""
+        before = [t for t, _ in items[:i]]
+        if "heading_sub-section-newpage" not in before or any(
+                t != "new_line" and "heading" not in t for t in before):
+            return False
+        para = []
+        j = i
+        while j < len(items) and items[j][0] != "new_line" and "heading" not in items[j][0]:
+            para.append(items[j])
+            j += 1
+        if any("subject" in t and not t.startswith("fake_") for t, _ in para):
+            return False
+        if len(" ".join(x for t, x in para if t not in NOTE_TYPES).split()) > UNDER_WORDS:
+            return False
+        nxt = next((t for t, x in items[j:] if t != "new_line" and x.strip()), "")
+        return nxt.startswith("subject")
+
     def layout_request(self, data, items, i):
         """The Rav's layout requests (layout_requests.csv) at a paragraph's start: returns data."""
         type = items[i][0]
@@ -396,7 +420,13 @@ class LatexProcessor:
             data += "\n\\milonbackend\n" + ("" if "heading" in type else "\\milonbackcols\n")
             self.in_back = False
         text = self.paragraph_text(items, i)
-        action = self.requests.action(text) if text and text.strip() else None
+        action = self.requests.action(text, heading="heading" in type) if text and text.strip() else None
+        if action == "chapter" and type not in ("heading_sub-section", "heading_sub-section-bigger"):
+            action = None       # a chapter's or a title's own heading: a title page already
+        if action == "back" and (self.next_define_is_moto or self.next_define_ends_moto):
+            action = None       # a motto: its own page already (the motto page)
+        if action is None and text and self.under_title(items, i):
+            action = "under"
         if action == "back":
             data = self.mark_part_back(data)
             data += "\n\\milonbackbegin\n"
@@ -695,8 +725,9 @@ class LatexProcessor:
         os.chdir("..")
 
 
-def create_pdf(parsed_data):
-    processor = LatexProcessor()
+def create_pdf(parsed_data, rules=()):
+    """rules: word_pages.layout_rules of the DOCX (the layout the book takes from Word's pages)."""
+    processor = LatexProcessor(rules)
     processor.open_latex()
     for para in parsed_data:
         processor.add_to_latex(para)

@@ -1,19 +1,20 @@
-"""The titles of a section's parts that Word sets as plain 11pt bold: the appendices (נספחות) have four parts; the
-first one's title is a heading in Word (22pt centered: heading_sub-section), the other three are a line of 11pt bold,
-like a headword that isn't one (fake_subject_normal, printed \\מודגשגדול in mid-column).
+"""The titles of a section's parts: the appendices (נספחות) have four parts; the first one's title is a heading in
+Word (22pt centered: heading_sub-section), the other three are a line of 11pt bold, like a headword that isn't one
+(fake_subject_normal, printed \\מודגשגדול in mid-column).
 
 The Rav's answer 26 (20/11/2026): every part opens with a heading, as the first does, the running header carries the
 part's name, and "כללים להבנה נכונה..." and "פרושי מילים..." each start a new page ("שני מכתבים..." too, as Word has
-it: a new page in the CSV). part_titles.csv lists each title's first words (at most 7: the repo is public and holds no
-8 words of the book in a row, qa/text_guard.py): a paragraph of at most MAX_WORDS words that starts with them (quote
-marks and spaces aside) becomes ("heading_sub-section", its text) or ("heading_sub-section-newpage", its text), without
-a closing colon, and opens a new parse page, so the part's notes are numbered from 1 (Word restarts them there too).
-The contents list's lines ("-  כללים...") and the references in the text ("ע' בנספחות, ...") don't start so.
+it). Which paragraphs are part titles: the section says it in its own contents ("התוכן:", then a line "- <title>" for
+each part; webber reads it the same way, webber.take_contents). A paragraph of at most MAX_WORDS words that is not a
+heading already and starts with a listed title (quote marks and spaces aside) becomes ("heading_sub-section-newpage",
+its text), without a closing colon, and opens a new parse page, so the part's notes are numbered from 1 (Word restarts
+them there too). The contents list's lines ("-  כללים...") and the references in the text ("ע' בנספחות, ...") don't
+start so. Until 27/11/2026 the titles were a list, part_titles.csv: a part the Rav added or renamed would have been
+missed (the user, 27/11: generalize the Rav's notes).
 """
-import csv
 import re
 
-CSV = "part_titles.csv"
+CONTENTS = "התוכן"      # the contents' opening line (webber.CONTENTS)
 NEWPAGE = "heading_sub-section-newpage"
 MAX_WORDS = 14  # a title, not a paragraph of text (the longest title has 11)
 
@@ -23,29 +24,44 @@ def norm(text):
 
 
 class Parts:
-    def __init__(self, path=CSV):
-        self.titles = {}            # a title's first words, normalized -> (as written in the CSV, new page?)
-        try:
-            with open(path, encoding="utf-8-sig", newline="") as f:
-                for row in csv.reader(f):
-                    if row and row[0] != "Title starts with":
-                        self.titles[norm(row[0])] = (row[0].strip(), len(row) > 1 and row[1].strip().lower() == "yes")
-        except FileNotFoundError:
-            pass
+    def __init__(self):
+        self.titles = []            # the listed titles, normalized
+        self.reading = False        # inside a contents list
         self.found = set()
 
-    def heading(self, paragraph_text):
-        """The part heading's (type, text) when the paragraph is a part's title, else None."""
+    def learn(self, paragraph_text):
+        """Read a contents list: its opening line, then its "- <title>" lines (in this paragraph and the next)."""
+        lines = [ln.strip() for ln in paragraph_text.split("\n") if ln.strip()]
+        if not lines:
+            return
+        if norm(lines[0]) == CONTENTS:
+            self.reading = True
+            lines = lines[1:]
+        elif not lines[0].startswith("-"):
+            self.reading = False
+        if self.reading:
+            for ln in lines:
+                if not ln.startswith("-"):
+                    self.reading = False
+                    break
+                self.titles.append(norm(ln.lstrip("-")))
+
+    def heading(self, paragraph_text, para):
+        """The part heading's (type, text) when the paragraph is a part's title, else None (para: its items)."""
         text = norm(paragraph_text)
-        if len(text.split()) > MAX_WORDS:
+        if not text or len(text.split()) > MAX_WORDS:
+            return None
+        if any("heading" in t for t, _ in para):
+            # a heading in Word already (the first part's: Word sets its title over two heading paragraphs)
+            self.found.update(k for k in self.titles if k == text or k.startswith(text + " "))
             return None
         key = next((k for k in self.titles if text == k or text.startswith(k + " ")), None)
         if key is None:
             return None
         self.found.add(key)
-        _, new_page = self.titles[key]
         # the DOCX's own text (its quote marks: texer prints " as ״), without the closing colon
-        return (NEWPAGE if new_page else "heading_sub-section"), re.sub(r"\s*:\s*$", "", paragraph_text.strip())
+        return NEWPAGE, re.sub(r"\s*:\s*$", "", paragraph_text.strip())
 
     def missing(self):
-        return [t for k, (t, _) in self.titles.items() if k not in self.found]
+        """The contents' titles no paragraph started with (the DOCX changed?)."""
+        return [t for t in self.titles if t not in self.found]

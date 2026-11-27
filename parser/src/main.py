@@ -124,7 +124,9 @@ def main():
         # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
         build_web(front + parsed_data, ids=ids)
     if args.pdf:
-        create_pdf(parsed_data)
+        # the layout rules the book takes from Word's pages (title pages, their backs, a change of columns)
+        from word_pages import layout_rules
+        create_pdf(parsed_data, layout_rules(os.path.join("input_dict", args.file)))
 
 
 if __name__ == "__main__":

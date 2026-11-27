@@ -175,7 +175,10 @@ def word_tokens(docx_path: str, percent: int) -> Tuple[List[Tok], List[Tok]]:
     titles = parts.Parts()
     for k, p in enumerate(paras[:limit + 1]):
         toks = reading_tokens(paragraph_runs(p, sup, directions))
-        if toks and toks[-1] == ":" and titles.heading("".join(t.text or "" for t in p.iter(W + "t"))):
+        # (the paragraph's text with its line breaks: parts.Parts learns the titles from the contents list's lines)
+        text = "".join((t.text or "") if t.tag == W + "t" else "\n" for t in p.iter(W + "t", W + "br", W + "cr"))
+        titles.learn(text)
+        if toks and toks[-1] == ":" and titles.heading(text, []):
             toks = toks[:-1]  # a part title's colon: the book's heading drops it (src/parts.py, the Rav's answer 26)
         for t in toks:
             out.append(Tok(t, ("body", k)))

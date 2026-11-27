@@ -9,6 +9,33 @@
 
 ## Now
 
+- **27/11 HANDOFF (tokens ran out mid-work). Two jobs in flight:**
+  1. **DONE 27/11: pushed** (`origin/pdf-revival`, after the rewrite below; history_guard 0 findings; the
+     rewritten tree = the backup's). Was: nothing was ever pushed: the branch held book text in 14
+     old file versions (`lab/scripts/history_guard.py` found them: brackets.csv, design/mockups/index.html,
+     pagetest/gen.py, a parse.py comment, review/todos-of-deleted-code.md). `lab/scripts/redact_history.py` wrote
+     redacted copies (map + index filter in `parser/lab/redact/`; its paths point at the old scratchpad: fix
+     them before a rerun). Backup branch `pdf-revival-backup-2026-11-27`. `git filter-branch --index-filter ...
+     -- origin/master..pdf-revival` was started at the end of the session: check it finished (`git log` shows
+     new hashes; `git diff pdf-revival-backup-2026-11-27 pdf-revival` must be empty: the tree is unchanged), then
+     `uv run python lab/scripts/history_guard.py` (0 findings, needs the full debug.json), then
+     `git push -u origin pdf-revival`. If the rewrite broke: `git reset --hard pdf-revival-backup-2026-11-27`.
+  2. **A new round of questions** (the user: "rebuild the book, collects more questions, and prepare new round of
+     questions. reminder - i didnt sent last round"). File 6 was never sent: rebuild it as the new file, numbered
+     from 32, spec `lab/tradeoffs6/rav6.json` as the start, base build frozen `lab/b7base` (today's book, DOCX 13:
+     no newer DOCX in Downloads). Contents: opening = what was done with round 7 (ledger) + a notice: the
+     subtitles of האבות, הכרה והשכלה, נפשיות, משכן ומקדש also go under their titles; Q32 vol 2 title page
+     (variants: varlab `--preamble` \milonvoltitle / \milonvolparts from lab/b6title|b6parts/milon.tex, `--replace
+     "\milonvolume==>\milonvolume\setcounter{page}{-3}\milonvoltitle"` (-5 + \milonvolparts), `--keep 300`); Q33
+     short right column (re-find the places: milon.lay gbal 2; variant `--set \milonevenrightbadness=10000`); Q34
+     right-only limit (`--set \milonrightonly=60pt`); Q35 his mark on note 1 of בעלי חיים (7.6; rav_notes panel
+     from tex.golden.short/rejects7.pdf p355); Q36+ Word's new pages the book doesn't keep (ledger 7.15,
+     page_breaks.py KEPT_ON_PAGE): entries after an introduction (מוות, מדרגות, מקומות, מלאכים, מספרים, השגחה,
+     and מצוות's "איסור המאכלות" — check: it looks like the end of מצוות' introduction, not a sub-section), the
+     letters of מונחי קבלה + א of שמות כינויים; variant `--newpage PHRASE` per place. Build with
+     `lab/scripts/build.py`, PDF with `lab/scripts/tradeoffs.py`; review it per memory rav-questions-review.
+  Round 7 + the generalization are committed (c6df744); check_all ALL PASS on the full book.
+
 - **27/11 IN PROGRESS: the Rav's round 7, his notes on the whole book** (the user: "קבל ביטול. אני לא שולח את זה.
   הרב שלח קובץ עם תיקונים על המילון. צריך קודם לטפל בו"; "every reject should be remembered! and create a test, TDD
   style"). Questions file 6 cancelled (not sent; Q32-34 stay open). 14 notes, `review/rav-ledger.md` round 7,

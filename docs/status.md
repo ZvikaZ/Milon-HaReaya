@@ -9,7 +9,8 @@
 
 ## Now
 
-- **27/11 READY FOR THE USER: questions file 7 (32-38), not sent yet.** Folder
+- **27/11 SENT TO THE RAV: questions file 7 (32-38); waiting for his answers.** (Four review passes before
+  sending: Q33 has 4 places; Q36 is 5 sections, "פתיחת המדור", since only 3 have Word's "הגדרות מבוא:".) Folder
   `parser/review/2026-11-27-rav-questions-7/` (gitignored: the book's text): "מילון הראיה - שאלות 7.pdf" (28 pages),
   the two volumes of today's book ("כרך א", "כרך ב"), "פתק לרב.txt" (the cover note). Spec
   `parser/lab/tradeoffs7/rav7.json` (built by `lab/scripts/tradeoffs.py`). Opening: what was done with round 7 + the
@@ -329,7 +330,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [x] **iPhone:** "add to home screen" (the PWA), with a short how-to on the site: a card on the start page on iOS, until ✕ (19/11, `docs/plan-iphone-install.md`; tests `install.test.ts`, screens, `e2e/install.full.spec.ts`).
 - [ ] **Retire the old stack:** the 2022 EC2 app (redirect, then shut it down) and the dead site.
 - [ ] **Announcements** (#6).
-- [ ] **🆕 Docs:** `CLAUDE.md` still describes the dead web stack (React `frontend/`, `db_updater.py`). Document `site/`: commands, tests, deploy.
+- [x] **🆕 Docs:** `CLAUDE.md` documents `site/` (commands, tests, deploy); the dead stack is gone from it.
 
 ### After deployment
 - [x] iPhone browser tests (Playwright's WebKit, ~60 MB): the `iphone-full` project runs every full-book test; all pass (19/11).
@@ -353,8 +354,9 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 - [ ] #55 a Windows build: the PWA in the Microsoft Store (PWABuilder, MSIX).
 
 ### Print (with the Rav, alongside)
-- [ ] His answers to batch 3 (sent 17/11), then the real full PDF.
-- [ ] Later, two volumes, the second numbered on its own.
+- [x] Batches 1-5 answered and built; round 7 (his notes on the whole book) built 27/11.
+- [x] Two volumes, the second numbered on its own (answer 29, 26/11).
+- [ ] His answers to questions file 7 (Q32-38, sent 27/11), then his black ◊ in a new DOCX (7.11-13), the index of sources (7.9), the front matter in the PDF.
 
 ### Close
 - [ ] TODO sweep in the .tex and Python files. TODO comments stay; their status goes in a review file.

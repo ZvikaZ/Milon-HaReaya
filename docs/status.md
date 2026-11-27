@@ -9,6 +9,14 @@
 
 ## Now
 
+- **27/11 #25 circle references, step 1 done** (`335d35f`, plan `docs/plan-xref-zero.md`): 1355 → 1040 unlinked,
+  no existing link changed, 46 pinned cases, check_web ALL PASS. Next: (a) **for the user**: today's "+spelling"
+  step makes ~10 wrong links (ויפי/יפיו → פה ×4, וגן → גוון, עניו → עוון, רחמי → רחימו, ויצויר → יוצר, ושב → יושב,
+  חסדיו־העליונים → חסידי עליון); the narrow rule removes them but also ~9 right ones (רוחה־הקדוש, המחשבה־הכללית,
+  מערי־המקלט, וחסון, ענוגי): the NLP model's case. List: `parser/lab/xref_spelling_today.tsv`. (b) the Rav's list:
+  `parser/lab/xref_rav_list.tsv` (651 words, 1040 circles; השי"ת ×65 first; 453 words once): as a questions PDF, the
+  user to see first. (c) Part 2: one circle, several entries. Also 27/11: the TODO sweep (`parser/review/todo-sweep-2026-11-27.md`,
+  `review/todos-of-deleted-code.md`: open: see-also links "ע' במדור X", the index of sources, prints → logger).
 - **27/11 SENT TO THE RAV: questions file 7 (32-38); waiting for his answers.** (Four review passes before
   sending: Q33 has 4 places; Q36 is 5 sections, "פתיחת המדור", since only 3 have Word's "הגדרות מבוא:".) Folder
   `parser/review/2026-11-27-rav-questions-7/` (gitignored: the book's text): "מילון הראיה - שאלות 7.pdf" (28 pages),

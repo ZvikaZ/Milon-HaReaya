@@ -117,9 +117,11 @@ def analyze_and_fix(para, brackets=None, where=""):
     blank_so_far = True  # nothing but whitespace in the paragraph so far
     for raw_type, text_raw in para:
         text = text_raw.replace("@", "")
-        if re.fullmatch(r"◊+", text):
+        if re.fullmatch(r"◊+|♦+", text):
             # (a line break or a space before it is still a new paragraph: "\n◊◊◊\n" printed the ◊ at the
             # column edge until Nov 2026 - 7 places, the Rav's rejects2 p16)
+            # Black diamonds "♦♦" (U+2666) are the same separator: the DOCX of 2/12/2026 has three in the appendices,
+            # where the Rav marked black diamonds in round 7 (ledger 7.11-7.13, 8.18). Until then a 9pt text line.
             if blank_so_far:
                 # new paragraph with meuayn
                 type = "centered_meuyan"

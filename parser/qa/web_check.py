@@ -45,6 +45,7 @@ from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import webber  # noqa: E402  (its hex2 and LIMIT: the site's contract is webber's own)
+import dashes  # noqa: E402
 
 OUT = []
 
@@ -816,6 +817,10 @@ def main():
             return json.load(f)
 
     pages = json.load(open(args.debug, encoding="utf-8"))
+    # the book prints the dash after a headword "-" (src/dashes.py, the Rav's 2/12/2026), the site too: the
+    # expected text is the parse's with that rule
+    for pg in pages:
+        pg["items"] = [list(x) for x in dashes.headword_dashes([tuple(x) for x in pg["items"]])]
     toc = load("toc.json")
     front = None
     if any(s["kind"] == "front" for s in toc["sections"]):

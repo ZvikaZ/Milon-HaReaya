@@ -243,9 +243,10 @@ def print_checks(pages, explained: Set[tuple]) -> Dict[str, List[tuple]]:
             if toks[-1] in OPENERS and ("end", toks[-1], toks[-2] if len(toks) > 1 else "") not in explained:
                 out["edges"].append((page.number, box(spans), f"{where}: ends with «{toks[-1]}»: …{text[-70:]}"))
         for s in [s for ln in page.lines for s in ln.spans] + page.headings:
-            if "◊" in s.text:
+            # (and the black ♦, the same separator: the DOCX of 2/12/2026, ledger 8.18)
+            if "◊" in s.text or "♦" in s.text:
                 size = round(s.size, 1)
-                sizes[size] += s.text.count("◊")
+                sizes[size] += s.text.count("◊") + s.text.count("♦")
                 where_size.setdefault(size, []).append(
                     (page.number, s.bbox, f"p{page.number} y{s.baseline:.0f} «{s.text.strip()[:40]}»"))
     if len(sizes) > 1:

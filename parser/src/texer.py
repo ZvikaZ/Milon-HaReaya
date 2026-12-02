@@ -8,6 +8,7 @@ import subprocess
 import re
 
 import bidi
+import dashes
 import layout_requests
 import widowmarks
 from logger_config import get_logger
@@ -99,6 +100,9 @@ class LatexProcessor:
         self.num_of_heading_titles = 0
         self.volume_break = False
         self.in_section_intro = False
+        self.section_title = ""         # the current section's heading as Word has it
+        self.intro_due = False          # a one-page introduction opens at the section's first paragraph
+        self.in_intro = False           # printing it (on the title page's back)
         self.next_define_is_moto = False
         self.next_define_ends_moto = False
         self.moto_line_is_left = False
@@ -421,6 +425,26 @@ class LatexProcessor:
             self.in_back = False
         text = self.paragraph_text(items, i)
         action = self.requests.action(text, heading="heading" in type) if text and text.strip() else None
+        if self.in_intro and "heading" in type and action != "introend":
+            logger.warning("an introduction ends at a heading, not at its page break: %r", text)
+            action = "introend"
+        if action == "introend":
+            # the entries after an introduction open a page, under the section's title (the Rav, 2/12/2026, ledger
+            # 8.7: "כן כך." to a new page after it; 8.15: "מכאן מתחיל עמוד חדש, והכותרת מעל העמוד: מצוות...")
+            if self.in_intro:
+                data = data.rstrip() + "\n\n\\milonintroend{%s}\n" % self.section_title
+            elif self.in_section_intro:
+                data += "\\newpage\\setfancyheadtitleboth{%s}\\resetfootnotecounter\n" % self.section_title
+            self.in_intro = self.in_section_intro = False
+            action = None
+        elif self.intro_due and text and text.strip() and "heading" not in type \
+                and type != "section_title_secondary":
+            # a one-page introduction: on the title page's back, a clean page in two balanced columns, centered (the
+            # Rav, 2/12/2026, ledger 8.8: "העמודים האלה אמורים להיות נקיים, בלא קווים מעל ובלא מספר לעמוד"; 8.13:
+            # "לעמד את הגדרות המבוא בשני טורים"; 8.16: "לעמד אותו במרכזו. (כמו בעימוד בוורד. כמו בספר המודפס)")
+            data = self.mark_part_back(data)
+            data += "\n\\milonintrobegin{%s}\n" % self.section_title
+            self.intro_due, self.in_intro = False, True
         if action == "chapter" and type not in ("heading_sub-section", "heading_sub-section-bigger"):
             action = None       # a chapter's or a title's own heading: a title page already
         if action == "back" and (self.next_define_is_moto or self.next_define_ends_moto):
@@ -458,6 +482,8 @@ class LatexProcessor:
     def add_to_latex(self, para):
         data = ""
         self.skip_items = set()
+        # the dash after a headword prints "-" (dashes.py, the Rav's 2/12/2026); the same items, one for one
+        para = dict(para, items=dashes.headword_dashes(para["items"]))
         for i, (type, text) in enumerate(para["items"]):
             data = self.layout_request(data, para["items"], i)
             if i in self.skip_items:
@@ -485,13 +511,18 @@ class LatexProcessor:
                     assert not (
                             self.current_section["moto"] and self.current_section["intro"]
                     )
+                    self.section_title = text  # Word's heading, for the running header after an introduction
                     self.next_define_is_moto = self.current_section["moto"]
+                    # the introduction, by Word's pages (word_pages.introductions; until 2/12/2026 by
+                    # sections_info.csv's Intro? and End-of-intro columns, now unused: קבלה and אותיות only)
+                    intro = None if self.next_define_is_moto else self.requests.intro_kind(clean_text)
                     if self.next_define_is_moto:
                         chapter_command = "mymotochapter"
-                    elif self.current_section["intro"]:
+                    elif intro == "introlong":
                         self.in_section_intro = True
                         chapter_command = "myintrochapter"
                     else:
+                        self.intro_due = intro == "intro"
                         chapter_command = "mychapter"
                     if self.current_section["section"] == VOLUME2_FIRST and not self.volume_break:
                         # volume 2 starts here (milon.tex's \milonvolume): on its own line, outside the chapter
@@ -674,16 +705,11 @@ class LatexProcessor:
         return a.strip().replace('"', "") == b.strip().replace('"', "")
 
     def handle_intro(self, data, text, type):
-        if (
-                self.in_section_intro
-                and type == self.current_section["end_of_intro:type"]
-                and self.csv_text_compare(text, self.current_section["end_of_intro:text"])
-        ):
-            # print "end of intro: ", current_section['section']
-            data += r"\newpage"
-            data += r"\setfancyheadtitleboth{%s}" % self.current_section["section"]
-            data += r"\resetfootnotecounter"
-            self.in_section_intro = False
+        # The end of an introduction is layout_request's "introend" (word_pages.introductions, 2/12/2026). Until then
+        # here, by sections_info.csv's End-of-intro columns (קבלה and אותיות only). The header after it is the
+        # section's full title, as the chapter command's own (\setfancyheadtitleboth{#2}): the Rav, 2/12/2026 (ledger
+        # 8.9), of the header after קבלה's introduction: "צ"ל: מונחי קבלה ונסתר". Until then the csv's short name
+        # ("קבלה"), the name of its tab.
         return data
 
     def run_xelatex(self, f, check=True):

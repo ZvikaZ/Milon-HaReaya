@@ -92,9 +92,10 @@ def docx_tokens(docx_path: str, percent: int) -> List[DTok]:
                 blank = True
                 continue
             words = WORD.findall(line)
-            if not words and "◊" in line:
+            if not words and ("◊" in line or "♦" in line):
                 # a ◊ alone on its line (a separator, printed centered): a token of its own on both sides, so
-                # that a blank line before it and one after it are told apart
+                # that a blank line before it and one after it are told apart (the black ♦, DOCX of 2/12/2026,
+                # is the same token)
                 words = ["◊"]
             for w in words:
                 out.append(DTok(w, idx, start, blank and start))
@@ -127,7 +128,7 @@ class PLine:
     @property
     def meuyan(self) -> bool:
         t = self.text.strip()
-        return bool(t) and set(t) <= {"◊", " "}
+        return bool(t) and set(t) <= {"◊", "♦", " "}
 
 
 @dataclass

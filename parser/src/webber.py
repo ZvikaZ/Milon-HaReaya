@@ -45,6 +45,7 @@ import re
 import shutil
 import urllib.parse
 
+import dashes
 import webids
 import websources
 
@@ -458,7 +459,8 @@ class Builder:
                     group = []
 
             dropped = []
-            evs = split_page(page["items"], dropped)
+            # the dash after a headword shows "-", as in print (dashes.py, the Rav's 2/12/2026)
+            evs = split_page(dashes.headword_dashes(page["items"]), dropped)
             if not s["parts"]:
                 titles, evs = take_contents(evs)
                 if titles:

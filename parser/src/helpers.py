@@ -39,7 +39,7 @@ def is_prev_newline(para, i):
 
 def is_prev_meuyan(para, i):
     try:
-        return para[i - 1][0] == "s02Symbol" or uniqify(para[i - 1][1].strip()) == '◊'
+        return para[i - 1][0] == "s02Symbol" or uniqify(para[i - 1][1].strip()) in ('◊', '♦')
     except:
         return False
 

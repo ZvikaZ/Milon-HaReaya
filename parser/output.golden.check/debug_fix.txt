@@ -1547,3 +1547,24 @@ definition_normal:האמונה בהשפעתה המעשית .
  ---------------
 centered_meuyan:◊◊.
  footnote:17.
+ ---------------
+centered_meuyan:♦♦.
+ ---------------
+source_small:* מכאן ועד הסימן .
+ s02Symbol:◊◊.
+ source_small: הבא, רוכזו בחינות היראה השונות על פי סדר ענייני ולא על פי סדר האלפבי"ת. .
+ new_line:
+.
+ ---------------
+subject_normal:נובלות חכמה של מעלה .
+ definition_normal:–.
+ fake_subject_normal: תורה.
+ footnote:18.
+ definition_normal: .
+ definition_normal:- כל המערכה של האורה האלהית החובקת כל וכוללת, הוכרחה לקרא בשם הקטנה נוראה  - "השפעה דתית" .
+ definition_small:.
+ source_normal:[עפ"י קבצ' ג סב].
+ definition_small:..
+ new_line:
+.
+ 

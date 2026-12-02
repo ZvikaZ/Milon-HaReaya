@@ -23,6 +23,7 @@ two pairs by difflib. Exit code 1 on any token left unpaired beyond ACCEPTED.
 import argparse
 import collections
 import difflib
+import json
 import os
 import re
 import sys
@@ -37,6 +38,7 @@ from lxml import etree
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import bidi  # noqa: E402
+import dashes  # noqa: E402
 import pages  # noqa: E402
 import pdfmodel  # noqa: E402
 from footnote_refs import superscript_styles, is_superscript  # noqa: E402
@@ -261,8 +263,16 @@ def pdf_tokens(pdf_path: str, mirror: bool = True) -> Tuple[List[Tok], List[Tok]
 
         if not page.body:
             spans = [s for ln in page.lines for s in ln.spans] + page.headings
-            for ln in group_lines(spans):
-                emit(ln, body)
+            gutter = [s for s in spans if s.bbox[0] < pdfmodel.MIDDLE_X < s.bbox[2]]
+            if not gutter and page.column("R") and page.column("L"):
+                # a page in two columns without a running header: an introduction's clean page (texer
+                # \milonintrobegin, 2/12/2026): the right column, then the left
+                for col in ("R", "L"):
+                    for ln in sorted(page.column(col), key=lambda ln: ln.baseline):
+                        emit(ln.spans, body)
+            else:
+                for ln in group_lines(spans):
+                    emit(ln, body)
         else:
             full = [h for h in page.headings if h.bbox[0] < pdfmodel.COL_X0["R"] - 1 and h.bbox[2] > pdfmodel.COL_X1["L"] + 1]
             for top, bottom in page.segments():
@@ -339,12 +349,26 @@ def findings(part: str, a: List[Tok], b: List[Tok]) -> List[Finding]:
 # (part, Word's tokens, the PDF's tokens) of a difference checked and accepted -> why
 ACCEPTED: Dict[Tuple[str, str, str], str] = {}
 
+# a rule of the book, not a slip: the dash after a headword prints "-" (src/dashes.py, the Rav's 2/12/2026, ledger
+# 8.12). Accepted as many times as the rule changes a dash in the parse (debug.json), no more.
+DASH_RULE = {("body", "–", "-"), ("body", "—", "-")}
+
+
+def dash_rule_count(debug_path: str) -> int:
+    pages_ = json.load(open(debug_path, encoding="utf-8"))
+    n = 0
+    for pg in pages_:
+        items = [tuple(x) for x in pg["items"]]
+        n += sum(a != b for a, b in zip(items, dashes.headword_dashes(items)))
+    return n
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--docx", default="מילון הראיה.docx")
     ap.add_argument("--pdf", default=os.path.join("tex", "milon.pdf"))
     ap.add_argument("--percent", type=int, default=100)
+    ap.add_argument("--debug", default="debug.json", help="the parse of the same DOCX (the dash rule's count)")
     ap.add_argument("--show", type=int, default=40)
     ap.add_argument("--no-mirror", action="store_true", help="read the PDF's brackets as they are")
     args = ap.parse_args(argv)
@@ -359,10 +383,16 @@ def main(argv=None) -> int:
     t2 = time.time()
     found = findings("body", wb, pb) + findings("notes", wn, pn)
     print(f"(Word {t1 - t0:.0f}s, PDF {t2 - t1:.0f}s, pairing {time.time() - t2:.0f}s)")
+    by_rule = [f for f in found if f.key() in DASH_RULE]
+    expected = dash_rule_count(args.debug)
+    if len(by_rule) == expected:
+        found = [f for f in found if f.key() not in DASH_RULE]
     bad = [f for f in found if f.key() not in ACCEPTED]
     ok = [f for f in found if f.key() in ACCEPTED]
     kinds = collections.Counter(("lost" if not f.added else "added" if not f.lost else "changed") for f in bad)
     print(f"Word: body {len(wb)} tokens, notes {len(wn)}; PDF: body {len(pb)}, notes {len(pn)}")
+    print(f"dashes after a headword printed '-' (dashes.py): {len(by_rule)}, the parse's {expected}"
+          + ("" if len(by_rule) == expected else ": they differ, each listed below"))
     for f in ok:
         print("   accepted", f.describe(), "-", ACCEPTED[f.key()])
     print(f"{len(bad)} differences between Word's text and the PDF's {dict(kinds)}; {len(ok)} accepted")

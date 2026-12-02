@@ -130,6 +130,31 @@ def note_texts(docx_path: str) -> Dict[int, str]:
             for fn in root.iter(W + "footnote")}
 
 
+# the commands that open a numbering of the notes (milon.tex: each ends with \resetfootnotecounter): a title, a chapter,
+# a part on a new page, a letter. texer prints the parse's number (\myfootnote{n} = \footnote[n]), counted per parse
+# page, and a parse page opens at these.
+NUMBERING_OPENS = re.compile(r"\\(mybookname|mytitle|my\w*chapter|mypartsubsection|mylettertitle|myletterweaktitle"
+                             r"|myletterslave)\b")
+
+
+def numbering(tex: str) -> List[str]:
+    """The notes run 1, 2, 3... and start again from 1 only after a command that opens a numbering. The Rav,
+    2/12/2026 (ledger 8.11), of the letters he deleted in משיח וגאולה: "ימשיך במספור רציף ויהיה הערה 5 וכו'"."""
+    out, prev, opened = [], 0, True
+    for m in re.finditer(r"\\myfootnote\{(\d+)\}|" + NUMBERING_OPENS.pattern, tex):
+        if not m.group(1):
+            opened = True
+            continue
+        n = int(m.group(1))
+        if n == 1 and not opened and prev:
+            out.append(f"note 1 after note {prev} with no new chapter, part or letter between "
+                       f"(…{tex[max(0, m.start() - 60):m.start()]!r})")
+        elif n != 1 and n != prev + 1:
+            out.append(f"note {n} after note {prev}")
+        prev, opened = n, False
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--docx", default="מילון הראיה.docx")
@@ -149,9 +174,10 @@ def main(argv=None) -> int:
     for k, pg in enumerate(pages):
         for rel, fn in (pg.get("footnotes") or {}).items():
             book[fn["number_abs"]] = (k, str(pg["name"]), int(rel))
-    printed = re.findall(r"\\footnotemark\[(\d+)\]", open(args.tex, encoding="utf-8").read())
+    tex = open(args.tex, encoding="utf-8").read()
+    printed = re.findall(r"\\footnotemark\[(\d+)\]", tex)
 
-    findings: List[str] = []
+    findings: List[str] = numbering(tex)
     if len(printed) != len(refs):
         findings.append(f"the DOCX has {len(refs)} cross references, content.tex {len(printed)} \\footnotemark: "
                         f"they can't be paired")

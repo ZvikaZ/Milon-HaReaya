@@ -16,6 +16,12 @@ whose text opens the title page's text). Actions:
     newpage  the paragraph opens a new page. Round 7, 7.10.
     under    a part title's line: set centered under the title, the columns start two lines below it
              (\\mypartsubsection[line]{title}). Round 7, 7.14.
+Rules only (word_pages.introductions, the Rav's 2/12/2026, ledger 8.7, 8.8, 8.13, 8.15, 8.16):
+    intro      (a section's title) its introduction fits a page: printed on the title page's back, a clean page (no
+               running header, number or rule; the tab stays), in two balanced columns, centered (\\milonintrobegin).
+    introlong  (a section's title) a longer introduction: from the title page's back, under the running header
+               "<title>, הגדרות מבוא" (\\myintrochapter).
+    introend   the paragraph after an introduction: the entries open a new page, under the section's title.
 Checked on the PDF by qa/title_pages.py (back, chapter, under) and qa/page_breaks.py (newpage, and Word's breaks).
 """
 import csv
@@ -23,6 +29,7 @@ import re
 
 CSV = "layout_requests.csv"
 ACTIONS = ("back", "chapter", "newpage", "under")
+INTRO_KINDS = ("intro", "introlong")   # rules only (word_pages.introductions), with "introend"
 SAME_WORDS = 8      # a rule's paragraph: the same first words as Word's
 
 
@@ -56,12 +63,23 @@ class LayoutRequests:
                 return action
         first = text.split()[:SAME_WORDS]
         for key, action in self.rules:
-            if action == "chapter":
+            if action in INTRO_KINDS:
+                continue        # (intro_kind: by the section's title)
+            if action == "introend":
+                if key.split()[:SAME_WORDS] == first:   # a paragraph or a heading (a letter's)
+                    return action
+            elif action == "chapter":
                 if heading and (text == key or key.startswith(text + " ")):
                     return action
             elif not heading and key.split()[:SAME_WORDS] == first:
                 return action
         return None
+
+    def intro_kind(self, title: str):
+        """"intro" (one page: on the title page's back), "introlong", or None: the introduction of the section of
+        this title (word_pages.introductions)."""
+        text = norm(title)
+        return next((a for key, a in self.rules if a in INTRO_KINDS and key == text), None)
 
     def missing(self):
         """The CSV's rows no paragraph matched (a changed DOCX?)."""

@@ -39,17 +39,12 @@ NOT_MARKED = "the book's layout: the Rav did not mark it in round 7 (ledger 7.15
 # an introduction (as \myintrochapter already does for the sections sections_info.csv marks Intro), a sub-section's
 # title, a letter of a section whose letters go on on their page (LETTER_REASON). Until 27/11/2026 the list held 7
 # more: they were this check's error (a title's words paired with the same words in the body).
-KEPT_ON_PAGE: List[tuple] = [(w, NOT_MARKED + f" ({where})") for w, where in [
-    ("מות המיתה יש בה", "after an introduction: מוות ועניינו's"),
-    ("אביר לב שמתקומם", "after an introduction: מדרגות אישיותיות'"),
-    ("ארץ המוריה הארץ", "after an introduction: מקומות וארצות'"),
-    ("אופנים האופנים כל", "after an introduction: מלאכים ושדים'"),
-    ("אחד קדושת החיים", "after an introduction: מספרים' (alone after the title page in Word: word_pages.is_back)"),
-    ("השגחה ההשגחה הצפיה", "after an introduction: השגחה's (alone after the title page in Word: word_pages.is_back)"),
-    ("איסור המאכלות וההנאות", "a sub-section's title: מצוות"),
-]]
-# a one-letter word after the break: a letter's title (מונחי קבלה, שמות כינויים: \myletterslave goes on on its page)
-LETTER_REASON = NOT_MARKED + " (a letter's title that goes on on its page, \\myletterslave)"
+# Emptied 2/12/2026: the Rav's answers 36 and 37 (ledger 8.7, 8.8): the entries after an introduction open a new page
+# (texer "introend", word_pages.introductions). It held the 6 introductions' ends and מצוות's (its introduction's).
+KEPT_ON_PAGE: List[tuple] = []
+# a one-letter word after the break: a letter's title (מונחי קבלה, שמות כינויים: \myletterslave goes on on its page).
+# The Rav's answer 38 (2/12/2026, ledger 8.9): "באותו עמוד".
+LETTER_REASON = "the Rav's answer 38: a letter goes on on its page (\\myletterslave), \"באותו עמוד\""
 
 
 @dataclass

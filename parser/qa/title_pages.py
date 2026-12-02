@@ -183,6 +183,73 @@ def under_title_lines(pdf_path: str, debug_json: str = "debug.json") -> List[str
 INTRO_HEAD = "הגדרות מבוא"
 
 
+def moto_titles() -> set:
+    """The motto sections' long names (sections_info.csv Moto?): their first page is the motto's (texer)."""
+    import csv
+    with open("sections_info.csv", encoding="utf-8-sig", newline="") as f:
+        return {LET.sub("", r[0]) for r in csv.reader(f) if len(r) > 2 and r[2].strip().lower() == "yes"}
+
+
+def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
+    """Every introduction (word_pages.introductions) as the Rav asked, 2/12/2026 (ledger 8.7, 8.8, 8.13, 8.15, 8.16):
+    the entries after it open a new page; a short one (Intro.short) is alone on its title page's back, a clean page
+    (no running header, no page number, no header rule) in two columns, the right one longer by two lines at most;
+    a longer
+    one runs under the header "<title>, הגדרות מבוא" (intro_headers checks the header after it)."""
+    found = []
+    model = pdfmodel.load(pdf_path)
+    doc = pymupdf.open(pdf_path)
+    motos = moto_titles()
+    for it in intros:
+        if LET.sub("", it.title) in motos:
+            continue
+        name = re.sub(r"\s+", " ", it.title)
+        n = next((k for k, (big, _, _) in enumerate(ppages) if has(big, it.title.split()[0]) and has(big, it.title)
+                  ), None)
+        if n is None:
+            found.append(f"introduction of '{name}': its title page is not found")
+            continue
+        # the entries after it: the first page whose right column opens with their first words (each word by
+        # itself: a PDF line's words come in either order)
+        words = [LET.sub("", w) for w in it.after.split() if LET.sub("", w)][:3]
+
+        def opens(k):
+            top = LET.sub("", " ".join(ln.text for ln in sorted(model[k].column("R"), key=lambda ln: ln.baseline)[:2]))
+            return all(has(top, w) for w in words)
+        m = next((k for k in range(n + 1, min(n + 80, len(ppages))) if opens(k)), None)
+        if m is None:
+            found.append(f"introduction of '{name}': the entries after it do not open a page (no page within 80 "
+                         f"of its title page opens with '{' '.join(words)}')")
+            continue
+        if not it.short:
+            continue
+        if m != n + 2:
+            found.append(f"introduction of '{name}' (short): {m - n - 1} pages between its title page (PDF page "
+                         f"{n + 1}) and the entries, not one (its back)")
+            continue
+        back, pg = model[n + 1], doc[n + 1]
+        want = collections.Counter(LET.sub("", " ".join(p.text for p in it.paras)))
+        if want - collections.Counter(ppages[n + 1][1]):
+            found.append(f"introduction of '{name}' (short): not on its title page's back (PDF page {n + 2})")
+        above = [s for b in pg.get_text("dict")["blocks"] for ln in b.get("lines", []) for s in ln["spans"]
+                 if s["bbox"][3] < pdfmodel.HEADER_RULE_Y and s["text"].strip()
+                 and pdfmodel.COL_X0["L"] - 5 < s["bbox"][0] and s["bbox"][2] < pdfmodel.COL_X1["R"] + 5]
+        if above:
+            found.append(f"introduction of '{name}' (short, PDF page {n + 2}): a running header or a page number "
+                         f"({above[0]['text'].strip()[:20]!r})")
+        rule = [d for d in pg.get_drawings() if abs(d["rect"].y0 - d["rect"].y1) < 2
+                and d["rect"].y1 < pdfmodel.HEADER_RULE_Y + 3 and d["rect"].width > 200]
+        if rule:
+            found.append(f"introduction of '{name}' (short, PDF page {n + 2}): a header rule")
+        # (the right column the longer by at most two lines: milonpage's balancing keeps a two-line paragraph whole,
+        # as on the body's pages, rules.py column_balance)
+        r, l = back.column("R"), back.column("L")
+        if not l or not 0 <= len(r) - len(l) <= 2:
+            found.append(f"introduction of '{name}' (short, PDF page {n + 2}): not two balanced columns "
+                         f"({len(r)} and {len(l)} lines)")
+    return found
+
+
 def intro_headers(ppages) -> List[str]:
     """The running header "<chapter>, הגדרות מבוא" (milon.tex \\myintrochapter) is the introduction's: the entries
     after it carry the section's name alone (texer.handle_intro). Each run of pages with that header must be followed,
@@ -208,6 +275,14 @@ def intro_headers(ppages) -> List[str]:
         if nxt is None or intro(ppages[nxt][2]) or (title is not None and title < nxt):
             found.append(f"PDF pages {start + 1}-{last + 1}: the introduction's running header ('{INTRO_HEAD}') "
                          f"goes on to the end of the section ({last - start + 1} pages)")
+        else:
+            # the header after it is the section's full title, the words before "הגדרות מבוא" (the Rav, 2/12/2026,
+            # ledger 8.9: "צ"ל: מונחי קבלה ונסתר", where it printed the tab's short name "קבלה")
+            # (headers are letters only, their spans in either order: compared as letter counts)
+            title = collections.Counter(ppages[start][2]) - collections.Counter(LET.sub("", INTRO_HEAD))
+            if collections.Counter(ppages[nxt][2]) != title:
+                found.append(f"PDF page {nxt + 1}: the header after the introduction is not the section's title "
+                             f"(the introduction's header less '{INTRO_HEAD}')")
         n = last + 1
     return found
 
@@ -223,6 +298,8 @@ def main(argv=None) -> int:
     found, accepted = check(wpages, ppages)
     found += under_title_lines(args.pdf)
     found += intro_headers(ppages)
+    document, sections, _ = wp_mod.read(os.path.join("input_dict", args.docx))
+    found += intro_pages(wp_mod.introductions(wp_mod.word_pages(document, sections)), args.pdf, ppages)
     for f in accepted if args.all else []:
         print("  " + f)
     for f in found:

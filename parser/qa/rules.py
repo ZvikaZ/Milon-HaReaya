@@ -64,6 +64,27 @@ def footnote_number(s: Span):
     return int(m.group(1)) if m else None
 
 
+DIAMOND_LINE = {"◊", "♦", " "}   # a separator line: ◊, or the black ♦ (DOCX of 2/12/2026)
+
+
+def note_number_period(pages: List[Page]) -> List[Finding]:
+    """A footnote's number is printed without a period, as its mark in the text ("1" not "1."). The Rav's answer 35
+    (2/12/2026, ledger 8.6): "כך." for the number without it, and of his round-7 mark on it: "סתם טעות שלי".
+    The number sits at the right edge of the footnote block (footnote_number), right of the notes' text (which ends at
+    x 504.6): a period there, by its position (a span's text is in visual order, and joins a note's own last period
+    to its number: ".13"), is the number's."""
+    out = []
+    for p in pages:
+        for s in p.footnote_spans:
+            if footnote_number(s) is None:
+                continue
+            line = [t for t in p.footnote_spans if abs(t.baseline - s.baseline) < 1]
+            if any(c == "." and x0 > 505 for t in line for c, x0, _ in t.chars):
+                out.append(Finding("note-number-period", p.number, s.bbox, "a footnote's number with a period",
+                                   s.text.strip()[-6:]))
+    return out
+
+
 def footnote_same_page(pages: List[Page]) -> List[Finding]:
     """A footnote is printed on the page of its mark. Rav: 'ההערה שייכת לעמ' הבא'.
     Numbering restarts with each section, and a mark can re-mention an earlier footnote (\\footnotemark[n]):
@@ -182,7 +203,7 @@ def spacing(pages: List[Page]) -> List[Finding]:
             prev = None
             for ln in p.column(col):
                 g = ln.gap_before
-                after_meuyan = prev is not None and prev.text.strip() and set(prev.text.strip()) <= {"◊", " "}
+                after_meuyan = prev is not None and prev.text.strip() and set(prev.text.strip()) <= DIAMOND_LINE
                 prev = ln
                 if g is None:
                     continue
@@ -210,12 +231,13 @@ def makaf_runs(pages: List[Page]) -> List[Finding]:
 def meuyan_centered(pages: List[Page]) -> List[Finding]:
     """A line made only of ◊ is centered in its column. Rav: 'אמור להיות במרכז העמודה, ולא בצד'. A note's mark on
     it too (round 7, 26/11/2026, "◊◊" with a note before יראת שמים: "אמור להיות במרכז השורה ולא בצד"; until then
-    the mark made it a line of text, and this rule skipped it)."""
+    the mark made it a line of text, and this rule skipped it). A line of black diamonds "♦♦" too (the DOCX of
+    2/12/2026, three in the appendices: the Rav's round-7 notes 7.11-7.13, ledger 8.18)."""
     out = []
     for p in body_pages(pages):
         for ln in p.lines:
             t = "".join(s.text for s in ln.spans if not s.is_mark).strip()
-            if t and set(t) <= {"◊", " "}:
+            if t and set(t) <= DIAMOND_LINE:
                 mid = (ln.x0 + ln.x1) / 2
                 cmid = (COL_X0[ln.col] + COL_X1[ln.col]) / 2
                 if abs(mid - cmid) > 6:
@@ -252,7 +274,7 @@ def right_only(pages: List[Page]) -> List[Finding]:
     return out
 
 
-ALL_RULES = [xref_not_bold, footnote_same_page, column_balance, white_hole, page_hole, spacing, makaf_runs,
+ALL_RULES = [xref_not_bold, note_number_period, footnote_same_page, column_balance, white_hole, page_hole, spacing, makaf_runs,
              meuyan_centered, right_only]
 
 

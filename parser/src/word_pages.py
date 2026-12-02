@@ -34,6 +34,10 @@ TITLE_SIZE = 20     # Word: a chapter's title 26pt, a part's 22-30pt (a letter's
 HEADING_SIZE = 13   # Word: a subtitle 16-18pt; the body 7-12pt
 NOTE_WORDS = 150    # a page of notes, not of entries
 LINE_WORDS = 15     # a short line (a credit, a list's item), not running text
+# an introduction of up to this many words fits one page of the book (two columns of 10pt hold about 700; the book's
+# one-page introductions have 59-291 words, the longer ones 648-2962, Dec 2026). qa/title_pages.py checks that a
+# short one is printed on one page.
+INTRO_PAGE_WORDS = 450
 
 
 @dataclass
@@ -142,6 +146,53 @@ def word_pages(document, sections: Dict[int, str]) -> List[WPage]:
     return [pg for pg in pages if pg.paras]
 
 
+@dataclass
+class Intro:
+    title: str              # the section's title, as Word has it
+    paras: List[WPara]      # its paragraphs
+    after: str              # the first paragraph after it (on the page after its page break)
+
+    @property
+    def words(self) -> int:
+        return sum(len(p.text.split()) for p in self.paras)
+
+    @property
+    def short(self) -> bool:
+        """It fits one page of the book: on the title page's back (texer)."""
+        return self.words <= INTRO_PAGE_WORDS
+
+
+def introductions(pages: List[WPage]) -> List[Intro]:
+    """Every section's introduction, read from Word's pages. A section runs from a Word title page to the next one.
+    Its introduction is its text up to its first Word page break, when the section goes on after that break: Word
+    gives the introduction its own page(s), and the entries open a new one. Not an introduction: a page of short lines
+    right after the title page (WPage.is_back: a credit, a contents page; the introduction is looked for after it), a
+    first page that opens with a letter's heading (the letters' pages), a page with no running text (no paragraph
+    of more than LINE_WORDS words: a list), and a first page longer than all the section's pages after it (a whole
+    part, the appendices' first, ends at that break: an introduction opens a longer body). A motto section's first
+    page is found too: texer leaves it to the motto's own page (sections_info.csv Moto?). The Rav, 2/12/2026 (ledger 8.7, 8.8, 8.13, 8.15, 8.16): an
+    introduction's pages are its own."""
+    out = []
+    titles = [k for k, wp in enumerate(pages) if wp.is_title] + [len(pages)]
+    for t, nxt in zip(titles, titles[1:]):
+        body = list(range(t + 1, nxt))
+        if body and pages[body[0]].is_back:
+            body = body[1:]
+        if len(body) < 2:
+            continue
+        first = pages[body[0]]
+        p0 = first.paras[0]
+        if len(LET.sub("", p0.text)) == 1 or p0.size >= HEADING_SIZE:
+            continue
+        if not any(len(p.text.split()) > LINE_WORDS for p in first.paras):
+            continue
+        if len(first.text.split()) >= sum(len(pages[k].text.split()) for k in body[1:]):
+            continue  # it opens the section's body, which is the longer: a whole part ends at that break instead
+        title = " ".join(p.text for p in pages[t].paras if p.size >= TITLE_SIZE)
+        out.append(Intro(title, first.paras, pages[body[1]].paras[0].text))
+    return out
+
+
 def after_changes(document, changes: Set[int]) -> List[Tuple[int, str]]:
     """(index, text) of the first lettered paragraph after each column change."""
     out = []
@@ -171,4 +222,7 @@ def layout_rules(docx_path: str) -> List[Tuple[str, str, str]]:
                         "Word's page of notes after a title page (7.3, 7.7)"))
     for _, text in after_changes(document, changes):
         out.append((first_line(text), "newpage", "after Word changes the number of columns (7.10)"))
+    for it in introductions(pages):
+        out.append((it.title, "intro" if it.short else "introlong", "a section's introduction (8.7, 8.8, 8.15)"))
+        out.append((first_line(it.after), "introend", "the entries after an introduction open a page (8.7, 8.13)"))
     return out

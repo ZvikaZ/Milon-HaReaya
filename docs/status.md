@@ -25,7 +25,7 @@
   (after 43-44), מפתח מקורות (waiting for its PDF), the front matter in the PDF. Site: the front matter of 2/12 in
   `webdata`; `site/test/local/full-heads.json` rewritten (`qa/web_fixtures.py --full dict_100.pkl`: the front
   matter shifts the entries' indices; stale, the parity test failed); the appendices' browser test failed once on
-  phone under load, passed 3/3 alone; check_web ALL PASS. Not deployed (needs the user's OK).
+  phone under load, passed 3/3 alone; check_web ALL PASS. **Deployed 2/12** (the user's OK): preview suite 86 passed, then live, live suite 86 passed. Questions file 8 reviewed three more times (the user: "review again ... and again"): claims re-checked against the DOCX, the build and the ledger; Latin font names set left to right (were scrambled), boxes on their lines, no overfull lines.
 
 - **27/11 #25 circle references, step 1 done** (`335d35f`, plan `docs/plan-xref-zero.md`): 1355 → 1040 unlinked,
   no existing link changed, 46 pinned cases, check_web ALL PASS. Next: (a) **for the user**: today's "+spelling"

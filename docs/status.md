@@ -9,6 +9,24 @@
 
 ## Now
 
+- **2/12 the Rav's round 8 (his answers to file 7 + notes on both volumes + a new DOCX, פתיחה.doc, "שער לכרך ב",
+  "מפתח הערכים"): built, and questions file 8 ready for the user to send.** Plan `docs/plan-round-8.md`; ledger rows
+  8.1-8.27 (`review/rav-ledger.md`). Done, each with its check red first: no period after a note's number (35); the
+  dash after a headword "-" (`src/dashes.py`); introductions by Word's pages (`word_pages.introductions`: one-page ones
+  clean on the title page's back, longer ones under "…, הגדרות מבוא", the entries on a new page; 36-38); "♦♦" the
+  centered separator (`ee4e495`); volume 2 opens as the old print with its contents and page numbers, body from ז, one
+  tab height for the book, a two-line tab name one size (`3fcc08e`); a back's lines at Word's place
+  (`\milonbackline`), the list "שמות הערכים:" over both columns and as its pages' header (`aa48f19`). check_all ALL
+  PASS. **Questions file 8** (39-46): folder `parser/review/2026-12-02-rav-questions-8/` (gitignored): "מילון הראיה -
+  שאלות 8.pdf" (21 pages), both volumes, "פתק לרב.txt"; spec `parser/lab/tradeoffs8/rav8.json`. Q39 the note on the
+  appendices' back (Word's place or the foot), Q40 his mark on a headword line at the right column's foot (clarifies
+  5), Q41 delete the letters of מונחי קבלה too, Q42 two dashes deleted in his DOCX, Q43 מפתח הערכים page size, Q44
+  its tab, Q45 the Monotype Hadassah font, Q46 volume 2's contents / the front pages. Open: מפתח הערכים into volume 1
+  (after 43-44), מפתח מקורות (waiting for its PDF), the front matter in the PDF. Site: the front matter of 2/12 in
+  `webdata`; `site/test/local/full-heads.json` rewritten (`qa/web_fixtures.py --full dict_100.pkl`: the front
+  matter shifts the entries' indices; stale, the parity test failed); the appendices' browser test failed once on
+  phone under load, passed 3/3 alone; check_web ALL PASS. Not deployed (needs the user's OK).
+
 - **27/11 #25 circle references, step 1 done** (`335d35f`, plan `docs/plan-xref-zero.md`): 1355 → 1040 unlinked,
   no existing link changed, 46 pinned cases, check_web ALL PASS. Next: (a) **for the user**: today's "+spelling"
   step makes ~10 wrong links (ויפי/יפיו → פה ×4, וגן → גוון, עניו → עוון, רחמי → רחימו, ויצויר → יוצר, ושב → יושב,

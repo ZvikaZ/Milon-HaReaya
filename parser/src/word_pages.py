@@ -15,6 +15,13 @@ But where Word's pages say something about the book's structure, the Rav wants i
     newpage  where Word changes the number of columns (a continuous section break between sections of different
              column counts: the list of the entries' names in two columns, in a one-column DOCX), the text after
              the change opens a page. 7.10: "זה צריך לרדת למטה ומכאן להתחיל עמוד בפני עצמו חדש".
+    backline a back page's line at Word's place: its height and start indent as fractions of Word's text area, or
+             centered, read from the DOCX (back_layouts: empty lines, line spacing, w:ind, w:jc; confirmed within a
+             line against Word's own PDF, Dec 2026). 8.20: "לעמד את זה בשליש האחרון של העמוד"; 8.22: "להסיט את כל זה
+             יותר למרכז הרוחב של העמוד".
+    colheading  the first line of a Word section with more columns than the one before it (the list of the entries'
+             names, "שמות הערכים:") prints above both columns, which start level under it, and is the running
+             header of its pages up to the next newpage (column_headings). 8.23, 8.24.
 A short line under a part's title (7.14) is texer's rule (texer.UNDER_WORDS): Word has no sign of it.
 """
 import re
@@ -113,6 +120,30 @@ def column_changes(document) -> Set[int]:
     return out
 
 
+def column_headings(document) -> List[str]:
+    """The first line of every Word section with more columns than the section before it, when it is a short line
+    (LINE_WORDS) that is no entry (no "-" after its first words): the list's heading ("שמות הערכים:", the appendices'
+    first part). The Rav, 2/12/2026 (ledger 8.23: "להנמיך לגובה השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24:
+    "רק כאן צ"ל: שמות הערכים"): the heading above both columns, which start level under it, and the running header of
+    the section's pages."""
+    paras = document.paragraphs
+    ends = [i for i, p in enumerate(paras) if p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None]
+    sects = [paras[i]._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) for i in ends]
+    sects.append(document.element.body.find(qn("w:sectPr")))
+    starts = [0] + [i + 1 for i in ends]
+    out = []
+    for k in range(1, len(starts)):
+        if _cols(sects[k]) <= _cols(sects[k - 1]):
+            continue
+        end = ends[k] if k < len(ends) else len(paras)
+        first = next((paras[j].text.replace(MARK, "").strip() for j in range(starts[k], end)
+                      if LET.sub("", paras[j].text)), "")
+        line = next((ln for ln in first.split("\n") if LET.sub("", ln)), "")
+        if line and len(line.split()) <= LINE_WORDS and not re.search(r"\s[-–]\s", line):
+            out.append(line.strip())
+    return out
+
+
 def read(docx_path: str):
     """(the document with MARKs and hyperlinks unwrapped, its new-page section breaks, its column changes)."""
     document = docx.Document(docx_path)
@@ -205,8 +236,117 @@ def after_changes(document, changes: Set[int]) -> List[Tuple[int, str]]:
     return out
 
 
-def layout_rules(docx_path: str) -> List[Tuple[str, str, str]]:
-    """(a paragraph's text, action, why) for every place the rules above apply in the DOCX."""
+LINE_GAP = 1.15     # Word's single line: the font's size times this (Times New Roman's ascent, descent and gap)
+
+
+@dataclass
+class WLine:
+    text: str
+    top: float           # from the text area's top, a fraction of its height
+    indent: float        # the start (right) indent, a fraction of the text area's width
+    centered: bool
+
+
+def _line_height(p, size: float) -> float:
+    pf, st = p.paragraph_format, p.style
+    rule, value = pf.line_spacing_rule, pf.line_spacing
+    while value is None and st is not None:
+        rule, value, st = st.paragraph_format.line_spacing_rule, st.paragraph_format.line_spacing, st.base_style
+    single = size * LINE_GAP
+    if value is None:
+        return single
+    if hasattr(value, "pt"):                       # exactly / at least, in pt
+        return value.pt if "EXACT" in str(rule) else max(value.pt, single)
+    return single * value                          # a multiple of a single line
+
+
+def _pformat(p, attr):
+    v, st = getattr(p.paragraph_format, attr), p.style
+    while v is None and st is not None:
+        v, st = getattr(st.paragraph_format, attr), st.base_style
+    return v
+
+
+def _area(sect) -> Tuple[float, float]:
+    """(the text area's height, its width) in pt, from a section's page size and margins."""
+    sz, mar = sect.find(qn("w:pgSz")), sect.find(qn("w:pgMar"))
+
+    def tw(el, name, default):
+        v = el.get(qn(name)) if el is not None else None
+        return int(v) / 20 if v is not None else default
+    h = tw(sz, "w:h", 792) - tw(mar, "w:top", 72) - tw(mar, "w:bottom", 72)
+    w = tw(sz, "w:w", 612) - tw(mar, "w:left", 90) - tw(mar, "w:right", 90) - tw(mar, "w:gutter", 0)
+    return h, w
+
+
+def back_layouts(document, sections: Dict[int, str], pages: List[WPage]) -> Dict[int, List[WLine]]:
+    """{the first DOCX paragraph of a back page (WPage.is_back after a title page): its lines as Word lays them}:
+    each lettered line's top and start indent as fractions of Word's text area, read from the DOCX (empty lines, line
+    spacing, spacing before/after, w:ind, w:jc). The Rav, 2/12/2026 (ledger 8.20, 8.22): a back keeps Word's layout,
+    "לעמד את זה בשליש האחרון של העמוד", "להסיט את כל זה יותר למרכז הרוחב של העמוד", "להוריד את ההערה הזו לתחתית
+    העמוד". Our page is not Word's (margins, line heights): the places are fractions of the text area."""
+    res = StyleResolver(document)
+    paras = document.paragraphs
+    sects = [(i, p._p.find(qn("w:pPr") + "/" + qn("w:sectPr"))) for i, p in enumerate(paras)]
+    sects = [(i, s) for i, s in sects if s is not None] + [(len(paras), document.element.body.find(qn("w:sectPr")))]
+    out = {}
+    for k, wp in enumerate(pages):
+        if not (wp.is_back and k and pages[k - 1].is_title):
+            continue
+        first, last = wp.paras[0].index, wp.paras[-1].index
+        # the page starts after the title page's page break (a MARK in the runs of its last paragraph or of an empty
+        # one after it) or, after a section break, at the next paragraph; it ends at the next page break
+        j = pages[k - 1].paras[-1].index
+        while j < first and MARK not in paras[j].text and j not in sections:
+            j += 1
+        begun = MARK not in paras[j].text
+        if begun:
+            j += 1
+        height, width = _area(next(s for i, s in sects if i >= first))
+        y, lines = 0.0, []
+        ended = False
+        while j < len(paras) and j <= last and not ended:
+            p = paras[j]
+            # the lines: the runs cut at line breaks; a MARK (a page break) starts the back or ends it
+            pieces = [[]]
+            for r in p.runs:
+                _, size, _ = res.format(r, p)
+                for part in re.split("(\n|" + MARK + ")", r.text):
+                    if part in ("\n", MARK):
+                        pieces.append([part])
+                    elif part:
+                        pieces[-1].append((part, size))
+            ind_el = p._p.find(qn("w:pPr") + "/" + qn("w:ind"))
+            v = ind_el.get(qn("w:left")) or ind_el.get(qn("w:start")) if ind_el is not None else None
+            start_ind = int(v) / 20 if v else 0.0       # an RTL paragraph's start (right) indent
+            centered = "CENTER" in str(_pformat(p, "alignment"))
+            before, after = _pformat(p, "space_before"), _pformat(p, "space_after")
+            if begun and before is not None and lines:
+                y += before.pt
+            for piece in pieces:
+                if piece and piece[0] == MARK:
+                    if begun:
+                        ended = True
+                        break
+                    begun = True
+                if not begun:
+                    continue
+                runs = [x for x in piece if x not in ("\n", MARK)]
+                size = max((s for _, s in runs), default=10.0)
+                text = "".join(t for t, _ in runs).strip()
+                if LET.sub("", text):
+                    lines.append(WLine(text, y / height, start_ind / width, centered))
+                y += _line_height(p, size)
+            if begun and after is not None:
+                y += after.pt
+            j += 1
+        out[first] = lines
+    return out
+
+
+def layout_rules(docx_path: str) -> List[tuple]:
+    """(a paragraph's text, action, why) for every place the rules above apply in the DOCX; a "backline" has its
+    WLine fourth."""
     document, sections, changes = read(docx_path)
     pages = word_pages(document, sections)
     def first_line(text):       # texer's paragraph ends at a line break (parse makes it a new_line)
@@ -225,4 +365,9 @@ def layout_rules(docx_path: str) -> List[Tuple[str, str, str]]:
     for it in introductions(pages):
         out.append((it.title, "intro" if it.short else "introlong", "a section's introduction (8.7, 8.8, 8.15)"))
         out.append((first_line(it.after), "introend", "the entries after an introduction open a page (8.7, 8.13)"))
+    for text in column_headings(document):
+        out.append((text, "colheading", "a list's heading over its two columns, its pages' header (8.23, 8.24)"))
+    for lines in back_layouts(document, sections, pages).values():
+        for ln in lines:
+            out.append((ln.text, "backline", "a back page's line at Word's place (8.20, 8.22)", ln))
     return out

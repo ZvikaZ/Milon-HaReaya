@@ -460,6 +460,22 @@ class LatexProcessor:
             data = data.rstrip() + "\n\n\\milonnewpage\n"
         elif action == "chapter":
             self.heading_as_chapter = True
+        elif action == "colheading":
+            # the heading of Word's two-column list: above both columns, which start level under it, and the
+            # running header of its pages up to the next newpage (the Rav, 2/12/2026, ledger 8.23: "להנמיך לגובה
+            # השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24: "רק כאן צ"ל: שמות הערכים")
+            line = ""
+            for j in range(i, len(items)):
+                t, x = items[j]
+                if t == "new_line" or "heading" in t:
+                    break
+                self.skip_items.add(j)
+                if t not in NOTE_TYPES:
+                    line += "\\%s{%s}" % (self.latex_type(t), x)
+            while j < len(items) and items[j][0] == "new_line":
+                self.skip_items.add(j)      # its blank lines: the command's own space (both columns start level)
+                j += 1
+            data = data.rstrip() + "\n\n\\miloncolheading{%s}{%s}\n\n" % (line, text.strip().rstrip(":").strip())
         elif action == "under":
             # the paragraph goes into the part title's optional argument; its items are not printed here
             line = ""
@@ -478,6 +494,12 @@ class LatexProcessor:
             else:
                 self.latex_data = self.latex_data.replace(self.prev_line, new)
             self.prev_line = new
+        if self.in_back and text and text.strip():
+            # a back page's line at Word's place (word_pages.back_layouts; the Rav, 2/12/2026, ledger 8.20, 8.22)
+            line = self.requests.back_line(text)
+            if line is not None:
+                data = data.rstrip() + "\n\n\\milonbackline{%.4f}{%.4f}{%d}" % (line.top, line.indent,
+                                                                                line.centered)
         return data
 
     def add_to_latex(self, para):

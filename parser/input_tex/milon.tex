@@ -423,7 +423,20 @@
 \let\milon@partemptypage\partheademptypage
 \renewcommand*{\partheademptypage}{\ifmilonpartback\global\milonpartbackfalse\else\milon@partemptypage\fi}
 \newcommand{\milonbackbegin}{\milonendcols\thispagestyle{empty}\vspace*{2cm}}
-\newcommand{\milonbackend}{\par\clearpage\global\milon@colsclosedtrue}
+\newcommand{\milonbackend}{\par\clearpage\global\milon@colsclosedtrue
+  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\relax}
+% \milonbackline{top}{indent}{centered 1/0} before a back page's line (texer, word_pages.back_layouts; the Rav,
+% 2/12/2026, ledger 8.20: "לעמד את זה בשליש האחרון של העמוד"; 8.22: "להסיט את כל זה יותר למרכז הרוחב של העמוד"):
+% the line at Word's place, top and start (right) indent as fractions of the text area; never higher than the text
+% before it. (\penalty\@M: the page builder takes what came before, so \pagetotal is the page so far.)
+% (its own register: \vspace* sets \dimen@ to \prevdepth before it reads its argument)
+\newdimen\milon@backdim
+\newcommand{\milonbackline}[3]{\par\penalty\@M
+  \milon@backdim=\dimexpr#1\textheight-\pagetotal-\pagedepth\relax
+  \ifdim\milon@backdim>\z@\vspace*{\milon@backdim}\fi
+  \ifnum#3=\@ne\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\relax
+  \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\relax\fi
+  \noindent\ifnum#3=\@ne\else\hspace*{#2\textwidth}\fi\ignorespaces}
 \newcommand{\milonbackcols}{\global\milon@colsclosedfalse\begin{multicols}{2}}
 % A one-page introduction (texer, word_pages.introductions; the Rav, 2/12/2026, ledger 8.8, 8.13, 8.16): on the title
 % page's back (\global\milonpartbacktrue before the title), a clean page (milonclean: no running header, number or
@@ -447,7 +460,21 @@
 }
 % \milonnewpage: a new page in mid-section (7.10, the entries of the appendices' first part after the list of their
 % names: "ומכאן להתחיל עמוד בפני עצמו חדש").
-\newcommand{\milonnewpage}{\milonendcols\newpage\begin{multicols}{2}}
+\makeatletter
+\newcommand{\milonnewpage}{\milonendcols\newpage\milon@restorehead\begin{multicols}{2}}
+% \miloncolheading{heading}{header}: the heading of Word's two-column list (texer, word_pages.column_headings; the
+% Rav, 2/12/2026, ledger 8.23: "להנמיך לגובה השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24: "רק כאן צ"ל:
+% שמות הערכים"): above both columns, which start level a blank line under it; the running header of its pages, up to
+% the next \milonnewpage (Word's change back to one column), which restores the header before it.
+\newif\ifmilon@headsaved
+\newcommand{\miloncolheading}[2]{\milonendcols
+  \global\let\milon@savedheadE\milonheadE\global\let\milon@savedheadO\milonheadO\global\milon@headsavedtrue
+  \setfancyheadtitleboth{#2}%
+  \par\noindent#1\par\vspace{\baselineskip}%
+  \global\milon@colsclosedfalse\begin{multicols}{2}}
+\newcommand{\milon@restorehead}{\ifmilon@headsaved
+  \global\let\milonheadE\milon@savedheadE\global\let\milonheadO\milon@savedheadO\global\milon@headsavedfalse\fi}
+\makeatother
 
 \newcommand{\myletterweaktitle}[1]{
     \milonendcols

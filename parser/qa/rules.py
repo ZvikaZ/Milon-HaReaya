@@ -201,11 +201,18 @@ def spacing(pages: List[Page]) -> List[Finding]:
     for p in body_pages(pages):
         for col in ("R", "L"):
             prev = None
+            other = p.column("L" if col == "R" else "R")
+            first = p.column(col)[:1]
             for ln in p.column(col):
                 g = ln.gap_before
                 after_meuyan = prev is not None and prev.text.strip() and set(prev.text.strip()) <= DIAMOND_LINE
+                # a line above both columns: its column's first line, the other column starting level with the line
+                # after it (texer's \miloncolheading, Word's two-column list under its heading: the Rav, 2/12/2026,
+                # ledger 8.23, "שיראה כמו בוורד": Word's two blank lines under it)
+                over_both = prev is not None and first and prev is first[0] and other and \
+                    abs(min(x.baseline for x in other) - ln.baseline) < 1
                 prev = ln
-                if g is None:
+                if g is None or over_both:
                     continue
                 limit = LEADING + 4.3 + 6 + (MEUYAN_SPACE if after_meuyan else 0)
                 if g > limit and not any(ln.baseline - 40 < h.bbox[3] < ln.baseline for h in p.headings):

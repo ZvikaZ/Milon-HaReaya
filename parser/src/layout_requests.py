@@ -22,6 +22,12 @@ Rules only (word_pages.introductions, the Rav's 2/12/2026, ledger 8.7, 8.8, 8.13
     introlong  (a section's title) a longer introduction: from the title page's back, under the running header
                "<title>, הגדרות מבוא" (\\myintrochapter).
     introend   the paragraph after an introduction: the entries open a new page, under the section's title.
+    colheading the heading of a Word section of more columns (the list of the entries' names): above both columns,
+               which start level under it; the running header of its pages up to the next newpage
+               (\\miloncolheading; the Rav, 2/12/2026, ledger 8.23, 8.24).
+    backline   (a back page's line, with its word_pages.WLine) the line at Word's place on the back: its height and
+               start indent as fractions of the text area, or centered (\\milonbackline; the Rav, 2/12/2026, ledger
+               8.20, 8.22).
 Checked on the PDF by qa/title_pages.py (back, chapter, under) and qa/page_breaks.py (newpage, and Word's breaks).
 """
 import csv
@@ -49,8 +55,19 @@ class LayoutRequests:
                         self.rows.append((norm(row[0]), action, row[0].strip()))
         except FileNotFoundError:
             pass
-        self.rules = [(norm(t), a) for t, a, _ in rules if norm(t)]
+        self.rules = [(norm(r[0]), r[1]) for r in rules if norm(r[0]) and r[1] != "backline"]
+        # a back page's lines, Word's place of each (word_pages.WLine), in order
+        self.backlines = [(norm(r[0]), r[3]) for r in rules if r[1] == "backline" and norm(r[0])]
         self.found = set()
+
+    def back_line(self, paragraph_text: str):
+        """Word's place (word_pages.WLine) of a back page's line of this text, or None; each line once, in order."""
+        first = norm(paragraph_text).split()[:SAME_WORDS]
+        for k, (key, line) in enumerate(self.backlines):
+            if first and key.split()[:SAME_WORDS] == first:
+                del self.backlines[k]
+                return line
+        return None
 
     def action(self, paragraph_text: str, heading: bool = False):
         """The action for a paragraph of this text (heading: the paragraph is a heading), or None."""
@@ -70,6 +87,9 @@ class LayoutRequests:
                     return action
             elif action == "chapter":
                 if heading and (text == key or key.startswith(text + " ")):
+                    return action
+            elif action == "colheading":
+                if text == key:
                     return action
             elif not heading and key.split()[:SAME_WORDS] == first:
                 return action

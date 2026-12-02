@@ -51,8 +51,10 @@ def pdf_pages(pdf_path: str):
     doc = pymupdf.open(pdf_path)
     out = []
     for page, pg in zip(model, doc):
-        big = "".join(LET.sub("", s.text) for s in page.headings)
-        body = "".join(LET.sub("", ln.text) for ln in page.lines)
+        # (big type only: pdfmodel also puts a line across the gutter among the headings, as a back's indented line)
+        big = "".join(LET.sub("", s.text) for s in page.headings if s.size > 11.5)
+        body = "".join(LET.sub("", ln.text) for ln in page.lines) + \
+            "".join(LET.sub("", s.text) for s in page.headings if s.size <= 11.5)
         head = ""
         for b in pg.get_text("dict")["blocks"]:
             for ln in b.get("lines", []):
@@ -72,8 +74,82 @@ def has(hay: str, text: str) -> bool:
     return bool(w) and (w in hay or w[::-1] in hay)
 
 
-def check(wpages: List[WPage], ppages):
-    """(findings, accepted ones): lines to print."""
+# our page's text area (milon.tex's geometry: paper 10.7in x 20.7cm, top 3.5cm, bottom 1.8cm, sides 2.3cm), pt
+AREA_TOP, AREA_H = 3.5 * 72 / 2.54, 10.7 * 72 - (3.5 + 1.8) * 72 / 2.54
+AREA_X1, AREA_W = (20.7 - 2.3) * 72 / 2.54, (20.7 - 4.6) * 72 / 2.54
+TOP_TOL = 14.0          # a line of ours (Word's lines are 12pt, ours 14: the places are fractions of the area)
+INDENT_TOL = 2 * 72 / 25.4
+
+
+def back_layout(lines, page) -> List[str]:
+    """A back page's lines where Word has them (word_pages.back_layouts; the Rav, 2/12/2026, ledger 8.20: "לעמד את זה
+    בשליש האחרון של העמוד"; 8.22: "להסיט את כל זה יותר למרכז הרוחב של העמוד"): each line's top at Word's, as a
+    fraction of the text area, within a line; its start (right) edge at Word's indent within 2mm (a centered line:
+    centered)."""
+    out = []
+    spans = [s for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]
+             if LET.sub("", s["text"])]
+    rows = []           # the page's lines: spans whose middles are within 3pt, right to left
+    for s in sorted(spans, key=lambda s: (s["bbox"][1] + s["bbox"][3]) / 2):
+        y = (s["bbox"][1] + s["bbox"][3]) / 2
+        if rows and abs(rows[-1][0] - y) < 3:
+            rows[-1][1].append(s)
+        else:
+            rows.append((y, [s]))
+
+    def letters(row, rev):
+        return "".join(LET.sub("", s["text"])[::-1 if rev else 1] for s in sorted(row, key=lambda s: -s["bbox"][0]))
+    for wl in lines:
+        key = LET.sub("", "".join(wl.text.split()[:2]))[:10]
+        row = next((r for _, r in rows if any(key in letters(r, rev) or key[::-1] in letters(r, rev)
+                                              for rev in (False, True))), None)
+        if row is None:
+            out.append(f"back page {page.number + 1}: Word's line '{wl.text[:30]}' not found")
+            continue
+        top, right = min(s["bbox"][1] for s in row), max(s["bbox"][2] for s in row)
+        left = min(s["bbox"][0] for s in row)
+        want_top = AREA_TOP + wl.top * AREA_H
+        if abs(top - want_top) > TOP_TOL:
+            out.append(f"back page {page.number + 1}: '{wl.text[:30]}' at {top:.0f}pt, Word's place is "
+                       f"{want_top:.0f}pt ({wl.top:.2f} of the text area)")
+        if wl.centered:
+            mid = AREA_X1 - AREA_W / 2
+            if abs((left + right) / 2 - mid) > INDENT_TOL:
+                out.append(f"back page {page.number + 1}: '{wl.text[:30]}' not centered")
+        elif abs(right - (AREA_X1 - wl.indent * AREA_W)) > INDENT_TOL:
+            out.append(f"back page {page.number + 1}: '{wl.text[:30]}' starts at {right:.0f}pt, Word's indent puts "
+                       f"it at {AREA_X1 - wl.indent * AREA_W:.0f}pt")
+    return out
+
+
+def column_headings(headings, pdf_path: str, ppages) -> List[str]:
+    """Word's two-column list (word_pages.column_headings; the Rav, 2/12/2026, ledger 8.23, 8.24): its heading above
+    both columns, which start level under it (their first lines within 1pt), and the running header of the list's
+    pages is the heading (without its colon) until the page where Word goes back to one column."""
+    out = []
+    model = pdfmodel.load(pdf_path)
+    for text in headings:
+        key = LET.sub("", text)
+        n = next((k for k, (_, body, _) in enumerate(ppages) if key in body or key[::-1] in body), None)
+        if n is None:
+            out.append(f"list heading '{text}': not in the PDF")
+            continue
+        page = model[n]
+        r, l = page.column("R"), page.column("L")
+        heads = [ln for ln in page.lines if key in LET.sub("", ln.text) or key[::-1] in LET.sub("", ln.text)]
+        r = [ln for ln in r if ln not in heads]
+        if r and l and abs(min(x.baseline for x in r) - min(x.baseline for x in l)) > 1:
+            out.append(f"list heading '{text}' (PDF page {n + 1}): the columns start at "
+                       f"{min(x.baseline for x in r):.0f}pt and {min(x.baseline for x in l):.0f}pt, not level")
+        nxt = next((m for m in range(n + 1, min(n + 3, len(ppages))) if ppages[m][1]), None)
+        for m in (n, nxt):
+            if m is not None and not has(ppages[m][2], text):
+                out.append(f"list heading '{text}': the running header of PDF page {m + 1} is not the heading")
+    return out
+
+
+def check(wpages: List[WPage], ppages, layouts=None, doc=None):
+    """(findings, accepted ones): lines to print. layouts: word_pages.back_layouts, checked on the PDF (doc)."""
     found, accepted = [], []
     for k, wp in enumerate(wpages):
         if not wp.is_title:
@@ -118,6 +194,8 @@ def check(wpages: List[WPage], ppages):
                 if extra > 0:
                     found.append(f"title page '{name}': its back (PDF page {n + 1 + 1}) holds more than Word's next "
                                  f"page ({extra} letters more)")
+                if layouts and doc is not None and note.paras[0].index in layouts:
+                    found += back_layout(layouts[note.paras[0].index], doc[n + 1])
     return found, accepted
 
 
@@ -293,13 +371,14 @@ def main(argv=None) -> int:
     ap.add_argument("--pdf", default="tex/milon.pdf")
     ap.add_argument("--all", action="store_true", help="list the accepted ones too")
     args = ap.parse_args(argv)
-    wpages = word_pages(os.path.join("input_dict", args.docx))
+    document, sections, _ = wp_mod.read(os.path.join("input_dict", args.docx))
+    wpages = wp_mod.word_pages(document, sections)
     ppages = pdf_pages(args.pdf)
-    found, accepted = check(wpages, ppages)
+    found, accepted = check(wpages, ppages, wp_mod.back_layouts(document, sections, wpages), pymupdf.open(args.pdf))
     found += under_title_lines(args.pdf)
     found += intro_headers(ppages)
-    document, sections, _ = wp_mod.read(os.path.join("input_dict", args.docx))
-    found += intro_pages(wp_mod.introductions(wp_mod.word_pages(document, sections)), args.pdf, ppages)
+    found += intro_pages(wp_mod.introductions(wpages), args.pdf, ppages)
+    found += column_headings(wp_mod.column_headings(document), args.pdf, ppages)
     for f in accepted if args.all else []:
         print("  " + f)
     for f in found:

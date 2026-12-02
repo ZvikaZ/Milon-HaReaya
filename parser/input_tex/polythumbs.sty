@@ -50,22 +50,28 @@
 \newcommand{\milon@thumbslots}[1]{%
   \immediate\write\@mainaux{\string\gdef\string#1{\the\numexpr\value{PolythumbCounter}-1\relax}}}
 \AtEndDocument{\ifmilon@thumbvolii\milon@thumbslots\milonthumbslotsii\else\milon@thumbslots\milonthumbslotsi\fi}
-\AtBeginDocument{\@ifundefined{milonthumbslotsi}{}{\milon@thumbgeom{\milonthumbslotsi}}}
+% Since 2/12/2026 one slot height for the whole book (the Rav, ledger 8.3: "הלשונית צריכה לעבור "דיאטה"  גודל
+% הלשוניות ששלחת בפעם הקודמת היה טוב ורצוי", the 24/11 book: one volume, all its tabs sharing the edge): the
+% edge divided by both volumes' slots together; each volume's tabs still start at the top. Until then each volume
+% divided the edge by its own slots (volume 2's 9 tabs were 72pt tall).
+\AtBeginDocument{\@ifundefined{milonthumbslotsi}{}{\@ifundefined{milonthumbslotsii}%
+  {\milon@thumbgeom{\milonthumbslotsi}}{\milon@thumbgeom{\numexpr\milonthumbslotsi+\milonthumbslotsii\relax}}}}
 \newcommand{\milonthumbvolume}{%
   \milon@thumbslots\milonthumbslotsi
   \global\milon@thumbvoliitrue
-  \setcounter{PolythumbCounter}{1}%
-  \@ifundefined{milonthumbslotsii}{}{\milon@thumbgeom{\milonthumbslotsii}}}
+  \setcounter{PolythumbCounter}{1}}
 
 \newcommand{\polythumbtext}[1]{%
   \settowidth{\@tempdima}{#1}%
   \ifdim\@tempdima>\dimexpr\tab@width-2\milonthumbedge\relax
     \IfSubStr{#1}{ }{%
       \StrBefore{#1}{ }[\milon@thumba]\StrBehind{#1}{ }[\milon@thumbb]%
-      {\fontsize{9}{10}\selectfont\shortstack{\milon@fitline{\milon@thumba}\\\milon@fitline{\reversewords{\milon@thumbb}}}}}{%
+      {\fontsize{9}{10}\selectfont\milon@fitline{\shortstack{\milon@thumba\\\reversewords{\milon@thumbb}}}}}{%
       \resizebox{\dimexpr\tab@width-2\milonthumbedge\relax}{!}{#1}}%
   \else\reversewords{#1}\fi}
-% a line of a two-line name still wider than the tab less the edges is scaled down to fit ("אישיותיות" at 5mm)
+% a two-line name still wider than the tab less the edges is scaled down to fit, both lines as one (the Rav,
+% 2/12/2026, ledger 8.19: "גודל הגופן ב'אישיותיות' צריך להיות זהה לגודל הגופן של המלה 'מדרגות'"; until then each
+% line by itself, "אישיותיות" at 7.4pt under "מדרגות" at 9pt)
 \newcommand{\milon@fitline}[1]{%
   \settowidth{\@tempdimb}{#1}%
   \ifdim\@tempdimb>\dimexpr\tab@width-2\milonthumbedge\relax

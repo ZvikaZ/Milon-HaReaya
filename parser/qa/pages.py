@@ -1,7 +1,8 @@
 """The book's page numbers in two volumes (the Rav's answer 29, 26/11/2026; docs/plan-two-volumes.md).
 
 milon.tex's \\milonvolume writes to milon.aux the PDF page where volume 2 starts (\\milonvolumepage) and the
-number that page carries (\\milonvolumenumber: -1 when the opening page and a blank are unnumbered). Volume 1:
+number that page carries (\\milonvolumenumber: 1 since 2/12/2026, its title page; volume 2's first body page is
+then 7 = ז; until then -1, the opening page and a blank unnumbered, the body from א). Volume 1:
 \\setcounter{page}{-1}, PDF page 3 is page 1 (א). A check that names a page or reads its side uses these:
 
     pages.Book("tex/milon.pdf").number(n)  ->  (volume, the number TeX gave the page)

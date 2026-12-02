@@ -252,14 +252,37 @@
 \newif\ifmilon@volblankdue
 \newcommand{\milonendcols}{\ifmilon@colsclosed\global\milon@colsclosedfalse
   \expandafter\@gobble\else\expandafter\@firstofone\fi{\end{multicols}}}
+% Since 2/12/2026 volume 2 opens as the old print (the Rav's answer 32, ledger 8.1-8.2): its title page is page 1,
+% then a blank page, its contents (3), a blank page (texer's \milonvolumefront, from input_dict/שער לכרך ב.docx),
+% פסוקים's title page (5) and its motto (6), all unnumbered; the body opens at ז, a left-hand page ("צריך להתחיל
+% בעמוד ז אחר צירוף העמודים של השערים לכרך ב"). \ifmilonvolblank is no longer read.
 \newcommand{\milonvolume}{%
   \end{multicols}%
   \cleardoublepage
   \immediate\write\@mainaux{\string\gdef\string\milonvolumepage{\the\numexpr\ReadonlyShipoutCounter+1\relax}}%
-  \ifmilonvolblank\setcounter{page}{-1}\global\milon@volblankduetrue\else\setcounter{page}{1}\fi
+  \setcounter{page}{1}\global\milon@volblankduefalse
   \immediate\write\@mainaux{\string\gdef\string\milonvolumenumber{\the\c@page}}%
   \milonthumbvolume
   \global\milon@colsclosedtrue}
+% volume 2's title page and contents (texer, src/volume2.py), each followed by a blank page; no number, no tab
+\newcommand{\milonvolumefront}[2]{%
+  \thispagestyle{empty}\null\vspace*{1.5cm}#1\clearpage
+  \thispagestyle{empty}\null\clearpage
+  \thispagestyle{empty}\null\vspace*{1cm}#2\clearpage
+  \thispagestyle{empty}\null\clearpage}
+% the contents' page numbers: a section's title writes the page it is on to milon.aux (\milonsecmark, in the
+% structure commands' titles), under the key texer puts before the command (\milonnextkey: the title's first word);
+% a contents line reads it back (\milonpageof), from the previous xelatex pass
+\newcommand{\milonsecpage}[2]{\expandafter\gdef\csname milonsec@#1\endcsname{#2}}
+\def\milon@key{}
+\newcommand{\milonnextkey}[1]{\gdef\milon@key{#1}}
+\protected\def\milonsecmark{\ifx\milon@key\@empty\else
+  \edef\milon@w{\write\@auxout{\string\milonsecpage{\milon@key}{\noexpand\the\noexpand\c@page}}}\milon@w
+  \global\let\milon@key\@empty\fi}
+\newcounter{milontmp}
+\newcommand{\milonpageof}[1]{\ifcsname milonsec@#1\endcsname
+  \setcounter{milontmp}{\csname milonsec@#1\endcsname}\alph{milontmp}\fi}
+\newcommand{\milonconline}[2]{\noindent{\mylarge #1}\dotfill{\mylarge\milonpageof{#2}}\par}
 \newcommand{\milonvolblankpage}{\ifmilon@volblankdue\global\milon@volblankduefalse
   \thispagestyle{empty}\null\clearpage\fi}
 \newcommand{\milonvolblankdone}{\global\milon@volblankduefalse}
@@ -289,7 +312,7 @@
 
     \addtokomafont{part}{\fontsize{32}{32}}
 
-    \part[#2]{#1}
+    \part[#2]{#1\milonsecmark}
     \milonvolblankdone
 
     \addtokomafont{part}{\hebrewfont\Huge}
@@ -318,7 +341,7 @@
 
 \newcommand{\mychapter}[3][]{
     \milonendcols
-    \part[#3]{#2\mysubtitle{#1}}
+    \part[#3]{#2\mysubtitle{#1}\milonsecmark}
     \milonvolblankdone
 
     \mychapterthumb{#3}
@@ -331,7 +354,7 @@
 
 \newcommand{\mymotochapter}[3][]{
     \milonendcols
-    \chapter[#3]{#2\mysubtitle{#1}}
+    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark}
     \milonvolblankdone   % its motto page (texer's begin_moto, unnumbered) is the opening page's back
 
     \mychapterthumb{#3}
@@ -345,7 +368,7 @@
 \newcommand{\myintrochapter}[3][]{
     \milonendcols
 
-    \chapter[#3]{#2\mysubtitle{#1}}
+    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark}
     \milonvolblankpage
     \thispagestyle{plain}
 
@@ -379,7 +402,7 @@
     \milonendcols
     \newpage
 
-    \subsection{#2}
+    \subsection[#2]{#2\milonsecmark}
     \if\relax\detokenize{#1}\relax\else
         {\centering\mynormalsize #1\par}\vspace{2\baselineskip}%
     \fi
@@ -415,7 +438,7 @@
 % own (7.8, on "מחקרים, באורים והשוואות...": "צריך להיות בעמוד בפני עצמו כמו בפתיחת המודרים האחרים").
 \newcommand{\mypartchapter}[1]{
     \milonendcols
-    \part{#1}
+    \part[#1]{#1\milonsecmark}
     \milonvolblankdone
 
     \setfancyheadtitleboth{#1}

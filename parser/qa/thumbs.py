@@ -24,6 +24,8 @@ pdf = args[0] if args else "tex/milon.pdf"
 doc = pymupdf.open(pdf)
 W = doc[0].rect.width
 seen = {}
+heights, mixed = [], []   # (height pt, PDF page, text) of each distinct tab; two-line names in two sizes
+HEIGHT_TOL = 1.0          # pt (pixels at 144 dpi: 0.5pt)
 for n, page in enumerate(doc, 1):
     spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", ()) for s in line["spans"]
              if s["color"] == 0xFFFFFF and s["text"].strip()]
@@ -58,12 +60,41 @@ for n, page in enumerate(doc, 1):
     inner = (W - x0) if side == "R" else x1  # the text's far edge, from the paper's edge
     outer = (W - x1) if side == "R" else x0
     seen[(text, side)] = (n, tab, x1 - x0, outer, tab - inner)
+    # the tab's height: the black run down a pixel column 3pt from the paper's edge, through the text's middle
+    xe = W - 3 if side == "R" else 3
+    col = page.get_pixmap(dpi=DPI, clip=pymupdf.Rect(xe - 0.5, 0, xe + 0.5, page.rect.height))
+    dk = [sum(col.pixel(col.width // 2, j)[:3]) < 150 for j in range(col.height)]
+    j0 = j1 = int(ym * DPI / 72)
+    if 0 <= j0 < len(dk) and dk[j0]:
+        while j0 > 0 and dk[j0 - 1]:
+            j0 -= 1
+        while j1 + 1 < len(dk) and dk[j1 + 1]:
+            j1 += 1
+        heights.append(((j1 - j0 + 1) * 72 / DPI, n, text))
+    # (a line scaled down by \resizebox keeps its font's size in the PDF's text: compared by the lines' heights)
+    sizes = sorted({round(s["bbox"][3] - s["bbox"][1], 1) for s in spans})
+    if len(spans) > 1 and sizes[-1] - sizes[0] > 0.3:
+        mixed.append((n, text, sizes))
 bad = 0
+# one tab height for the whole book, in both volumes (the Rav, 2/12/2026, ledger 8.3: "הלשונית צריכה לעבור
+# "דיאטה"  גודל הלשוניות ששלחת בפעם הקודמת היה טוב ורצוי": the 24/11 book, one volume, its tabs sharing the edge)
+if heights:
+    lo, hi = min(heights), max(heights)
+    print(f"tab heights: {lo[0]:.1f}-{hi[0]:.1f}pt ({len(heights)} tabs)")
+    if hi[0] - lo[0] > HEIGHT_TOL:
+        bad += 1
+        print(f"TABS not one height: {lo[0]:.1f}pt (PDF p{lo[1]} {lo[2]}) to {hi[0]:.1f}pt (PDF p{hi[1]} {hi[2]})")
+# a name on two lines: both lines at one size (8.19: "גודל הגופן ב'אישיותיות' צריך להיות זהה לגודל הגופן של
+# המלה 'מדרגות'")
+for n, text, ss in mixed:
+    bad += 1
+    print(f"SIZES PDF p{n} {text}: its lines at {ss}pt")
 for (text, side), (n, tab, tw, outer, inner) in sorted(seen.items(), key=lambda kv: kv[1][0]):
     ok = outer >= EDGE and inner >= 1
     bad += not ok
     if show_all or not ok:
         print(f"{'ok ' if ok else 'CUT'} PDF p{n:<4} {side} tab {tab:5.1f}pt text {tw:5.1f}pt  from the paper's edge "
               f"{outer:5.1f}, inside {inner:5.1f}  {text}")
-print(f"{pdf}: {len(seen)} distinct thumbs, {bad} not fitting their tab {EDGE:.0f}pt from the paper's edge")
+print(f"{pdf}: {len(seen)} distinct thumbs, {bad} findings (a tab not fitting {EDGE:.0f}pt from the paper's edge, "
+      f"tabs of more than one height, a name's lines in two sizes)")
 sys.exit(1 if bad else 0)

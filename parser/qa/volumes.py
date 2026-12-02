@@ -5,16 +5,19 @@
 texer cuts milon.pdf at volume 2's first page (milon.aux's \\milonvolumepage) into milon-1.pdf and milon-2.pdf.
 Checks:
 - the two files together are every page of milon.pdf once, in order (each page's text the same);
-- volume 2's first page is its opening chapter page ("פסוקים" on it), with no page number and no tab; with
-  \\milonvolumenumber -1, the page after it (the motto of פסוקים, or a blank page) has none either (a stale tab
-  would print there if it were made with a header);
-- volume 2's first numbered page is א, on the left-hand side;
-- each volume's tabs share its own page height: its first tab in the top slot (volume 2's tabs start again at
-  the top), its last in the bottom one, by the slot counts milon.aux records;
+- volume 2 opens as the old print (2/12/2026, ledger 8.1, 8.2): its title page and its contents (the words of
+  input_dict/שער לכרך ב.docx), each followed by a blank page, then פסוקים's title page and its motto: six pages with
+  no number and no tab; each contents line shows the number of its section's title page;
+- volume 2's first numbered page is ז, on the left-hand side;
+- the tabs are one height in both volumes, the edge shared by the whole book's slots (2/12/2026, ledger 8.3): each
+  volume's first tab in the top slot (volume 2's tabs start again at the top), its last in its own last slot, by
+  the slot counts milon.aux records;
 - volume 1 ends on its own sheet: its last page is even (a right-hand page) or followed by nothing.
 Without a break (a slice before פסוקים) it says so and passes. Exit 1 on any finding.
 """
+import collections
 import os
+import re
 import sys
 
 import pymupdf
@@ -46,6 +49,72 @@ def text(page):
     return page.get_text("text").strip()
 
 
+FRONT2 = os.path.join("input_dict", "שער לכרך ב.docx")
+LET = re.compile(r"[^א-ת]")
+VALUE = dict(zip("אבגדהוזחטיכלמנסעפצקרשת", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
+                                              200, 300, 400]))
+VALUE.update({"ך": 20, "ם": 40, "ן": 50, "ף": 80, "ץ": 90})
+
+
+def letters(s: str) -> str:
+    return LET.sub("", s)
+
+
+def front_docx(path):
+    """(the title page's text, the contents page's text, the contents' lines: the names after "–"): the DOCX of
+    volume 2's opening pages, its two pages parted by a page break."""
+    import docx
+    from docx.oxml.ns import qn
+    pages_, cur = [], []
+    for p in docx.Document(path).paragraphs:
+        cur.append(p.text)
+        if any(b.get(qn("w:type")) == "page" for b in p._p.iter(qn("w:br"))):
+            pages_.append(cur)
+            cur = []
+    pages_.append(cur)
+    lines = [ln.strip().lstrip("–-").strip() for t in pages_[1] for ln in t.split("\n") if ln.strip().startswith(("–", "-"))]
+    return " ".join(pages_[0]), " ".join(pages_[1]), lines
+
+
+def numeral(s: str) -> int:
+    return sum(VALUE.get(c, 0) for c in s)
+
+
+def contents_numbers(doc, book, s, lines):
+    """Each contents line carries the number of the page where its section opens (its title page) in volume 2 (the
+    old print's contents; D2 of the Rav's round of 2/12/2026). A line whose section is not in the book (מפתח מקורות,
+    until its PDF comes) is listed, not failed."""
+    out = []
+    contents = doc[s + 1]
+    words = contents.get_text("words")
+    for name in lines:
+        # its title page: the first page after volume 2's opening with a title (a span over 11.5pt) that opens with
+        # the line's first word (a contents line names "אותיות" with its subtitle)
+        first, second = (letters(w) for w in (name.split() + [""])[:2])
+        page = next((n for n in range(s + 4, doc.page_count + 1)
+                     if any(letters(sp["text"]).startswith(first) or letters(sp["text"]).endswith(first[::-1])
+                            for b in doc[n - 1].get_text("dict")["blocks"] for ln in b.get("lines", ())
+                            for sp in ln["spans"] if sp["size"] > 11.5)), None)
+        if page is None:
+            print(f"  (contents: '{name}' has no title page in the book yet)")
+            continue
+        # its line: the row holding its first two words ("שני" alone is also "כרך שני")
+        def row_of(w):
+            y = (w[1] + w[3]) / 2
+            return sorted((v for v in words if v[1] < y < v[3] and letters(v[4])), key=lambda v: v[0])
+        rows = [row_of(w) for w in words if letters(w[4]) in (first, first[::-1])]
+        rows = [r for r in rows if not second or any(letters(v[4]) in (second, second[::-1]) for v in r)]
+        if not rows:
+            out.append(f"contents: the line of '{name}' is not on PDF page {s + 2}")
+            continue
+        same = rows[0]
+        got = numeral(letters(same[0][4])) if same else None
+        if got != book.number(page)[1]:
+            out.append(f"contents: '{name}' shows page {same[0][4] if same else None!r} ({got}), its title page is "
+                       f"page {book.number(page)[1]} (PDF page {page})")
+    return out
+
+
 def main():
     pdf = sys.argv[1] if len(sys.argv) > 1 else "tex/milon.pdf"
     book = pages.Book(pdf)
@@ -71,31 +140,44 @@ def main():
                     break
     if (s - 1) % 2:
         bad.append(f"volume 1 has {s - 1} pages: it does not end on a whole sheet")
-    opening = doc[s - 1]
-    t = text(opening)
-    if "פסוקים" not in t and "םיקוספ" not in t:
-        bad.append(f"PDF page {s} (volume 2's first): no 'פסוקים' on it: {t[:60]!r}")
-    if header_number(opening) or white(opening):
-        bad.append(f"PDF page {s} (volume 2's opening page): a number {header_number(opening)} or a tab")
-    first_numbered = s
-    if book.first == -1:
-        # the opening page's back: the motto (פסוקים is a motto chapter) or a blank page
-        back = doc[s]
-        if header_number(back) or white(back):
-            bad.append(f"PDF page {s + 1} (the back of volume 2's opening page): a number {header_number(back)} "
-                       f"or a tab")
-        first_numbered = s + 2
-    p1 = doc[first_numbered - 1]
+    # volume 2 opens as the old print (the Rav's answer 32, 2/12/2026, ledger 8.1-8.2: "זהה לצורת ההדפסה
+    # הקודמת"): its title page, a blank page, its contents, a blank page, פסוקים's title page, its motto, all
+    # unnumbered and without a tab; the first body page is ז ("צריך להתחיל בעמוד ז אחר צירוף העמודים של השערים
+    # לכרך ב"), on the left-hand side
+    title_words, contents_words, contents_lines = front_docx(FRONT2)
+    want = {0: "the volume's title page", 1: "blank", 2: "the contents", 3: "blank", 4: "פסוקים's title page",
+            5: "פסוקים's motto"}
+    for k, what in want.items():
+        p = doc[s - 1 + k] if s - 1 + k < doc.page_count else None
+        if p is None:
+            bad.append(f"volume 2's page {k + 1} ({what}) is missing")
+            continue
+        if header_number(p) or white(p):
+            bad.append(f"PDF page {s + k} (volume 2's page {k + 1}, {what}): a number {header_number(p)} or a tab")
+        t = letters(text(p))
+        if what == "blank" and t:
+            bad.append(f"PDF page {s + k} (volume 2's page {k + 1}): not blank ({text(p)[:30]!r})")
+        for name, words in (("the volume's title page", title_words), ("the contents", contents_words)):
+            if what == name and collections.Counter(letters(words)) - collections.Counter(t):
+                bad.append(f"PDF page {s + k} ({name}): not all the words of {FRONT2}")
+        if k == 4 and "פסוקים" not in t and "םיקוספ" not in t:
+            bad.append(f"PDF page {s + k} (volume 2's page 5): no 'פסוקים' on it: {text(p)[:60]!r}")
+    first_numbered = s + 6
+    p1 = doc[first_numbered - 1] if first_numbered <= doc.page_count else None
     v, k = book.number(first_numbered)
-    hn = header_number(p1)
-    if (v, k) != (2, 1) or not hn or hn != ("א", "L"):
+    hn = header_number(p1) if p1 else None
+    if (v, k) != (2, 7) or not hn or hn != ("ז", "L"):
         bad.append(f"PDF page {first_numbered} (volume 2's first body page): number {hn}, counted {v}/{k}; "
-                   f"want א on the left")
+                   f"want ז on the left")
+    bad += contents_numbers(doc, book, s, contents_lines)
 
     # each volume's tabs share its own page height (polythumbs: from \fancytabsTop 1.6cm to \milonthumbbottom 2cm
     # above the paper's foot, 1mm gaps, \milonthumbslotsi/ii slots): its first tab's text in the top slot, its
     # last in the bottom one
+    # Since 2/12/2026 one slot height for the book: the edge divided by both volumes' slots together (the Rav, ledger
+    # 8.3); each volume's first tab in the top slot, its last in its own last slot
     H = doc[0].rect.height
+    total = (book.slots[0] or 0) + (book.slots[1] or 0)
     for vol, rng, slots in ((1, range(3, s), book.slots[0]), (2, range(first_numbered, doc.page_count + 1),
                                                              book.slots[1])):
         boxes = [(n, min(sp["bbox"][1] for sp in w), max(sp["bbox"][3] for sp in w))
@@ -103,7 +185,7 @@ def main():
         if not boxes or not slots:
             bad.append(f"volume {vol}: no tabs ({len(boxes)} pages with one, {slots} slots in milon.aux)")
             continue
-        h = (H - CM * 3.6 - MM * (slots - 1)) / slots
+        h = (H - CM * 3.6 - MM * (total - 1)) / total
         for what, (n, y0, y1), k in (("first", boxes[0], 0), ("last", boxes[-1], slots - 1)):
             top = CM * 1.6 + k * (h + MM)
             if not (top - TOL <= y0 and y1 <= top + h + TOL):
@@ -112,7 +194,7 @@ def main():
         print(f"tabs: volume {vol}, {slots} slots of {h:.1f}pt; first at {boxes[0][1]:.1f}pt, last at "
               f"{boxes[-1][2]:.1f}pt")
     print(f"{pdf}: volume 1 PDF pages 1-{s - 1}, volume 2 {s}-{doc.page_count} (its body from PDF page "
-          f"{first_numbered}, numbered א); {len(bad)} findings")
+          f"{first_numbered}, numbered ז); {len(bad)} findings")
     for b in bad:
         print("  " + b)
     return 1 if bad else 0

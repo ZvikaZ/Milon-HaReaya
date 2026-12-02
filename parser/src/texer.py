@@ -10,6 +10,7 @@ import re
 import bidi
 import dashes
 import layout_requests
+import volume2
 import widowmarks
 from logger_config import get_logger
 
@@ -529,6 +530,11 @@ class LatexProcessor:
                         # command's (add_subtitle and unite_lines read that line)
                         self.volume_break = True
                         data += "\\milonvolume\n"
+                        # its title page and contents, each with a blank back (volume2.py; the Rav's answer 32,
+                        # 2/12/2026: as the old print). Without input_dict/שער לכרך ב.docx: none.
+                        front = volume2.front()
+                        if front:
+                            data += "\\milonvolumefront{%s}{%s}\n" % front
                     data = self.add_line_to_data(
                         data,
                         "\\%s{%s}{%s}"
@@ -735,6 +741,8 @@ class LatexProcessor:
         # every body paragraph's fourth word from the end, for milonpage's widow rule (the Rav's answer 12,
         # 17/11/2026: a paragraph's last line may open the left column when it has four words or more)
         self.latex_data = widowmarks.mark_all(self.latex_data)
+        # every section's title writes its page to milon.aux, for volume 2's contents (volume2.add_keys)
+        self.latex_data = volume2.add_keys(self.latex_data)
 
         os.chdir("tex")
         with open("content.tex", "a", encoding="utf-8") as latex_file:

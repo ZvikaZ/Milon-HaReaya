@@ -18,8 +18,11 @@
   (`src/index_pdf.py`: Word exports `input_dict/מפתח הערכים.docx` to PDF, its 107 pages + a blank after volume 1's
   title page, scaled to the book's page, no tab; 9.5, 9.6). check_all ALL PASS, check_web ALL PASS (the new DOCX's
   text; `full-heads.json` regenerated; a screens test failed once under load, passed on rerun). **Questions file 9**
-  (47-48 = file 8's unanswered 45-46, marked as repeated, + notices): folder `parser/review/2026-12-03-rav-questions-9/`
-  (gitignored): "מילון הראיה - שאלות 9.pdf" (12 pages), both volumes, "פתק לרב.txt"; spec
+  (47-49 = file 8's unanswered 45-46, marked as repeated: 47 the title page's font, now saying "Monotype Hadassah"
+  is probably the old name of the Hadassah Friedlaender we use (no licensed download found); 46 split at the user's
+  request: 48 the contents page, 49 the front pages; + notices; reviewed three more times): folder
+  `parser/review/2026-12-03-rav-questions-9/` (gitignored): "מילון הראיה - שאלות 9.pdf" (13 pages), both volumes,
+  "פתק לרב.txt"; spec
   `parser/lab/tradeoffs9/rav9.json`. Site not redeployed with the 3/12 DOCX (needs the user's OK).
 
 - **2/12 the Rav's round 8 (his answers to file 7 + notes on both volumes + a new DOCX, פתיחה.doc, "שער לכרך ב",

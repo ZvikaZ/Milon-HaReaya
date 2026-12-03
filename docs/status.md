@@ -20,8 +20,9 @@
   text; `full-heads.json` regenerated; a screens test failed once under load, passed on rerun). **Questions file 9**
   (47-49 = file 8's unanswered 45-46, marked as repeated: 47 the title page's font, now saying "Monotype Hadassah"
   is probably the old name of the Hadassah Friedlaender we use (no licensed download found); 46 split at the user's
-  request: 48 the contents page, 49 the front pages; + notices; reviewed three more times): folder
-  `parser/review/2026-12-03-rav-questions-9/` (gitignored): "מילון הראיה - שאלות 9.pdf" (13 pages), both volumes,
+  request: 48 the contents page, 49 the front pages; 50 new: will the book be printed in color? (מפתח הערכים marks
+  new entries in blue/green, ledger 9.11); + notices; reviewed three more times): folder
+  `parser/review/2026-12-03-rav-questions-9/` (gitignored): "מילון הראיה - שאלות 9.pdf" (15 pages), both volumes,
   "פתק לרב.txt"; spec
   `parser/lab/tradeoffs9/rav9.json`. Site not redeployed with the 3/12 DOCX (needs the user's OK).
 

@@ -35,6 +35,20 @@ import webids
 
 DEFAULT_DOCX = "מילון הראיה.docx"
 IDS_PATH = "web_ids.json"     # the entry id registry (F7): gitignored, it holds headwords and text
+# the Hebrew model and the circle links (docs/plan-xref-nlp-build.md): the requests (each circle word's paragraph)
+# and the readings (nlp/xref_read.py's) are gitignored, they hold the book's words; the fixes are committed
+XREF_REQUESTS, XREF_READINGS, XREF_FIXES = "xref_requests.json", "xref_readings.json", "xref_fixes.csv"
+FULL_BOOK_CIRCLES = 15000     # the book has ~17.9k circle words: fewer = a --file or --percent run's pickle
+
+
+def write_xref_requests(requests):
+    """every circle word's paragraph and span, for nlp/xref_read.py; "full" or "slice" by the count (on --load the
+    flags can't tell a pickle of a --file run)"""
+    book = "full" if len(requests) >= FULL_BOOK_CIRCLES else "slice"
+    with open(XREF_REQUESTS, "w", encoding="utf-8") as f:
+        json.dump({"book": book, "words": requests}, f, ensure_ascii=False)
+    print(f"Circle words for the Hebrew model: {len(requests)} ({book}) in {XREF_REQUESTS}; "
+          f"new or changed paragraphs: uv run --directory nlp python xref_read.py, then --web again")
 
 
 def main():
@@ -122,7 +136,11 @@ def main():
         elif args.front.lower() != "none":
             print(f"No front matter: input_dict/{args.front} not found")
         # (db_updater.adapt_and_upload, the old upload to the DB API, is no longer called)
-        build_web(front + parsed_data, ids=ids)
+        # the Hebrew model's readings of the circle words, and the links corrected by hand
+        # (docs/plan-xref-nlp-build.md)
+        b = build_web(front + parsed_data, ids=ids, readings=XREF_READINGS,
+                      fixes=XREF_FIXES if os.path.exists(XREF_FIXES) else None)
+        write_xref_requests(b.requests)
     if args.pdf:
         # the layout rules the book takes from Word's pages (title pages, their backs, a change of columns)
         from word_pages import layout_rules

@@ -37,6 +37,7 @@ import copy
 import csv
 import datetime
 import gzip
+import hashlib
 import html
 import itertools
 import json
@@ -379,9 +380,52 @@ def squash(text):
     return re.sub(r"\s+", " ", strip_marks(text)).strip()
 
 
+def plain(s):
+    """text as the Hebrew model reads it: bidi.py's marks and the circle off"""
+    return strip_marks(s).replace("°", "")
+
+
+def reading_key(para, s, e):
+    """the key of a circle word's reading by the Hebrew model (nlp/xref_read.py, docs/plan-xref-nlp-build.md): its
+    paragraph as printed and its span there. Keyed by the content: a changed paragraph has no reading (today's rules)
+    rather than a wrong one."""
+    return hashlib.sha256(("%s|%d:%d" % (para, s, e)).encode("utf-8")).hexdigest()
+
+
+def load_readings(path):
+    """{key: reading | reason} from nlp/xref_read.py's file, or None when there is none or it can't be read"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)["readings"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def load_fixes(path):
+    """xref_fixes.csv: {(entry id, word): target id or None (no link), note}: links the user or the Rav corrected
+    where the model's reading is wrong (docs/plan-xref-nlp-build.md)"""
+    out = {}
+    with open(path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            out[(row["entry"], row["word"])] = None if row["target"] == "-" else row["target"]
+    return out
+
+
 class Builder:
-    def __init__(self, pages, ids=None):
+    def __init__(self, pages, ids=None, readings=None, fixes=None):
         self.pages = pages
+        # the Hebrew model's readings of the circle words (docs/plan-xref-nlp-build.md): a path or None. Only
+        # main.py --web passes one, so fixtures and tests never depend on a developer's local file.
+        self.readings_path = readings
+        self.readings = load_readings(readings) if readings else None
+        self.fixes = load_fixes(fixes) if fixes else {}
+        self.fixes_used = set()
+        self._reading = None
+        self._note = None                    # (page index, note number) while note_html linkifies a note
+        self._place_ptr = {}
+        self.requests = []                   # [key, para, s, e, word] of every placed circle word, for nlp/xref_read.py
+        self.reading_counts = collections.Counter()
+        self.nlp_changed = []                # (entry id, word, target id today, target id with the reading)
         # the id registry (F7, webids.py): None, or dict(mode="seed"|"read"|"write", path=registry file,
         # live=the live site's index/entries.json for a seed)
         self.ids = ids
@@ -819,9 +863,28 @@ class Builder:
                     out.append(f)
         return out
 
+    # the cost of a form the model's reading speaks against: after every allowed form, never dropped (an allowed form
+    # costs at most 3 a word)
+    LATE = 100
+
     def loose_keys(self, toks, exact=False, frozen=()):
         """the phrase's other forms, ordered by how far each is from the text, with the rule's name: a prefix letter
-        off the first word, the article off a later one, one inflection undone per word (none for a frozen word)"""
+        off the first word, the article off a later one, one inflection undone per word (none for a frozen word).
+
+        The Hebrew model's reading of the circle word being resolved (self._reading, set by linkify; DictaBERT,
+        docs/plan-xref-nlp.md and plan-xref-nlp-build.md) reorders the forms, never removes one (version 1 of the
+        experiment dropped the forms against the model and lost 308 links, nearly all good: בירושלים, בטל־חיים, באמת,
+        read by the model as one word or an adverb):
+        - it reads no prefix on the first word: its prefix forms go after the inflected ones (שכלי: שכל before כלי);
+        - it reads prefix X: the forms that take off X, or X and the article (ב+הגודל → גודל), cost 1, the other
+          prefix forms and the word as written (only tried shortened) go last; but not for the article ה alone: a
+          headword may hold it (הרשעה, qa/xref_cases.csv);
+        - its lemma (ו/י folded) chooses among the forms its prefix reading allows, only where no form the rules
+          reach without undoing an inflection is a headword (the experiment's version 1 took גבור for בגבורה, חכם
+          for בחכמים, though גבורה and חכמים are headwords).
+        With no reading the list is exactly the rules' own (qa/xref_nlp_test.py pins it)."""
+        rd = self._reading
+        pre = rd["prefix"] if rd else None
         forms = []
         for j, t in enumerate(toks):
             f = [(t, 0, None)]
@@ -829,7 +892,15 @@ class Builder:
                 forms.append(f)
                 continue
             if j == 0:
-                f += [(v, 1, "prefix") for v in variants(t)]
+                if pre and pre != "ה":
+                    f = [(t, self.LATE, None)]
+                for v in variants(t):
+                    c = 1
+                    if pre == "":
+                        c = self.LATE
+                    elif pre and t not in (pre + v, pre + "ה" + v):
+                        c = self.LATE
+                    f.append((v, c, "prefix"))
             elif t.startswith("ה") and len(t) >= 4:
                 f.append((t[1:], 1, "article"))
             f += [(m, c + 2, "inflection") for (b, c, _) in list(f) for m in self.lemmas(b)]
@@ -837,17 +908,31 @@ class Builder:
         combos = []
         for combo in itertools.islice(itertools.product(*forms), 1500):
             cost = sum(c for _, c, _ in combo)
-            if cost == 0 and not exact:
+            # the phrase as written is "exact", tried before; with no reading it is the one combination of cost 0
+            if not exact and all(x == t for (x, _, _), t in zip(combo, toks)):
                 continue
             rules = sorted(set(r for _, _, r in combo if r))
             combos.append((cost, " ".join(x for x, _, _ in combo), "+".join(rules) or "exact"))
         combos.sort(key=lambda x: x[0])
         seen, out = set(), []
-        for _, key, rule in combos:
+        for cost, key, rule in combos:
             if key not in seen:
                 seen.add(key)
-                out.append((key, rule))
-        return out
+                out.append((key, rule, cost))
+        lem = rd["lemmas"] if rd else None
+        if lem and any(x is not None for x in lem[:len(toks)]):
+            fold = lambda t: skeleton(t) or t   # noqa: E731
+
+            def hits(key):
+                kt = key.split()
+                pairs = [(kt[j], lem[j]) for j in range(min(len(kt), len(lem))) if lem[j] is not None]
+                return pairs and all(fold(a) == fold(b) for a, b in pairs) and key in self.hwmap
+            surface = any(k in self.hwmap and "inflection" not in r and c < self.LATE for k, r, c in out)
+            # only forms the model's own prefix reading allows: for שכלי it reads no prefix but gives the lemma כלי
+            first = [x for x in out if hits(x[0]) and x[2] < self.LATE]
+            if first and not surface:
+                out = first + [x for x in out if x not in first]
+        return [(k, r) for k, r, _ in out]
 
     # ---- #25: circle words today's rules don't link (docs/plan-xref-zero.md) -------------------------------------
     QUOTATION = '"״'          # a quotation's marks; a geresh (׳ ') marks an abbreviation (ד', ושד') and stays
@@ -1033,9 +1118,68 @@ class Builder:
 
     CIRC = re.compile(r"[^\s°]+°")
 
+    def circle_place(self, text, cur):
+        """the paragraph holding this text, as printed (the open note's content or the entry's items, between line
+        breaks, footnote marks left out, bidi marks and ° off), and where the text starts in it; (None, 0) when the
+        text isn't found. Items are matched in order by a pointer per entry or note. The Hebrew model reads a circle
+        word in this paragraph (docs/plan-xref-nlp-build.md; moved from nlp/xref_experiment.py's Recorder)."""
+        if self._note is not None:
+            pi, rel = self._note
+            items = [(c["style"], c["text"]) for c in self.pages[pi]["footnotes"][rel]["content"]]
+            key = ("n", pi, rel)
+        else:
+            items = cur["items"]
+            key = ("e", cur["idx"])
+        start = self._place_ptr.get(key, 0)
+        for i in range(start, len(items)):
+            t, v = items[i]
+            if v == text and t != "new_line" and t not in FOOT:
+                self._place_ptr[key] = i + 1
+                break
+        else:
+            return None, 0
+        lo = i
+        while lo > 0 and items[lo - 1][0] != "new_line":
+            lo -= 1
+        hi = i
+        while hi + 1 < len(items) and items[hi + 1][0] != "new_line":
+            hi += 1
+        para, off = [], 0
+        for j in range(lo, hi + 1):
+            t, v = items[j]
+            if t in FOOT:
+                continue
+            if j == i:
+                off = sum(len(x) for x in para)
+            para.append(plain(v))
+        return "".join(para), off
+
+    def reading_for(self, para, off, text, start, word):
+        """the model's reading of the circle word at text[start:] (None: none), and its request recorded"""
+        if para is None:
+            self.reading_counts["no paragraph"] += 1
+            return None
+        s = off + len(plain(text[:start]))
+        e = s + len(plain(word))
+        key = reading_key(para, s, e)
+        self.requests.append([key, para, s, e, word])
+        if self.readings is None:
+            self.reading_counts["no readings file"] += 1
+            return None
+        v = self.readings.get(key)
+        if v is None:
+            self.reading_counts["missing key"] += 1
+            return None
+        if isinstance(v, dict):
+            self.reading_counts["with"] += 1
+            return v
+        self.reading_counts[v] += 1          # unmapped / misaligned
+        return None
+
     def linkify(self, text, cur):
         """escaped text, with every word that ends in ° a link to its entry (or a span when none is found)"""
         out, pos = [], 0
+        para, off = self.circle_place(text, cur) if self.CIRC.search(text) else (None, 0)
         for m in self.CIRC.finditer(text):
             w = m.group(0)
             k = next((i for i, ch in enumerate(w) if ch.isalpha()), None)
@@ -1043,7 +1187,23 @@ class Builder:
                 continue
             start = m.start() + k
             word = w[k:-1]
-            r, rule = self.resolve(word, text[:start], cur)
+            reading = self.reading_for(para, off, text, start, word)
+            fix = (cur["id"], word)
+            if fix in self.fixes:
+                self.fixes_used.add(fix)
+                to = self.fixes[fix]
+                r, rule = (None, None) if to is None else (self.entry_index(to), "fixed")
+            else:
+                self._reading = reading
+                try:
+                    r, rule = self.resolve(word, text[:start], cur)
+                finally:
+                    self._reading = None
+                if reading is not None:
+                    r0, _ = self.resolve(word, text[:start], cur)
+                    if r0 != r:
+                        self.nlp_changed.append((cur["id"], word, self.entries[r0]["id"] if r0 is not None else "-",
+                                                 self.entries[r]["id"] if r is not None else "-"))
             out.append(esc(text[pos:start]))
             if r is None:
                 self.xref[1] += 1
@@ -1052,7 +1212,7 @@ class Builder:
             else:
                 self.xref[0] += 1
                 self.xrule[rule] += 1
-                if rule not in ("exact", "context"):
+                if rule not in ("exact", "context", "fixed"):
                     self.loose.append((rule, cur["id"], word, self.entries[r]["id"]))
                 out.append('<a class="x" data-to="%s">%s°</a>' % (attr(self.entries[r]["id"]), esc(word)))
             pos = m.end()
@@ -1070,6 +1230,16 @@ class Builder:
             self.note_cache[ck] = None
             return None
         paras, texts = [[]], [[]]
+        outer, self._note = self._note, (pi, rel)
+        try:
+            h = self.note_paras(note, cur, paras, texts)
+        finally:
+            self._note = outer
+        self.note_cache[ck] = h
+        return h
+
+    def note_paras(self, note, cur, paras, texts):
+        """note_html's loop: the note's paragraphs as HTML (its circle words placed in the note: self._note)"""
         for c in note["content"]:
             if c["style"] == "new_line":
                 paras.append([]); texts.append([])
@@ -1080,9 +1250,15 @@ class Builder:
             elif c["style"] != "definition_small":
                 self.unmapped["footnote:" + c["style"]] += 1
             paras[-1].append(s); texts[-1].append(c["text"])
-        h = "".join("<p>%s</p>" % "".join(p) for p, t in zip(paras, texts) if "".join(t).strip())
-        self.note_cache[ck] = h
-        return h
+        return "".join("<p>%s</p>" % "".join(p) for p, t in zip(paras, texts) if "".join(t).strip())
+
+    def entry_index(self, id_):
+        """the index of the entry with this id (xref_fixes.csv's targets); an unknown id fails the build"""
+        if not hasattr(self, "_by_id"):
+            self._by_id = {e["id"]: e["idx"] for e in self.entries}
+        if id_ not in self._by_id:
+            raise ValueError("xref_fixes.csv: no entry %r" % id_)
+        return self._by_id[id_]
 
     def render_entry(self, e):
         """(article html, {footnote key: template inner html}); footnote keys are "<page>-<number>"."""
@@ -1483,6 +1659,15 @@ class Builder:
         if self.warn:
             L.append("warnings (%d):" % len(self.warn))
             L += ["  " + w for w in self.warn[:200]]
+        rc = self.reading_counts
+        # one line, read by qa/web_check.py's guard (docs/plan-xref-nlp-build.md): keep its shape
+        L.append("xref readings: with %d, missing key %d, no readings file %d, unmapped %d, misaligned %d, "
+                 "no paragraph %d" % (rc["with"], rc["missing key"], 1 if self.readings_path and self.readings is None
+                                      else 0, rc["unmapped"], rc["misaligned"], rc["no paragraph"]))
+        L.append("circle references the model's reading changed (%d), entry id: word: today -> with the model" %
+                 len(self.nlp_changed))
+        L += ["  %s: %s: %s -> %s" % u for u in self.nlp_changed]
+        L.append("circle references fixed by xref_fixes.csv (%d)" % len(self.fixes_used))
         L.append("circle references by rule: %s" % ", ".join("%s %d" % kv for kv in self.xrule.most_common()))
         L.append("circle references found by a loose rule (%d), rule: entry id: word -> target id" % len(self.loose))
         L += ["  %s: %s: %s -> %s" % u for u in sorted(self.loose)]
@@ -1497,14 +1682,17 @@ class Builder:
         print("(the stoplist, the sections and the unresolved references: %s)" % os.path.join(OUT, "report.txt"))
 
 
-def build(pages, ids=None):
+def build(pages, ids=None, readings=None, fixes=None):
     """Write webdata/ from the parsed pages. Does not change `pages`.
+
+    readings, fixes: paths of the Hebrew model's readings of the circle words (nlp/xref_read.py) and of
+    xref_fixes.csv, or None: only main.py --web passes them (docs/plan-xref-nlp-build.md).
 
     ids: None (ids in book order, toc.json says "none"), or the registry's use (F7, docs/plan-stable-ids.md):
     dict(mode="seed"|"read"|"write" from webids.mode, path=the registry file, live=the live site's
     index/entries.json for a seed). toc.json says "partial" until the whole build has passed its checks and the
     registry is saved; only then "registered", which the site's deploy build requires (vite.config.ts)."""
-    b = Builder(copy.deepcopy(pages), ids)
+    b = Builder(copy.deepcopy(pages), ids, readings=readings, fixes=fixes)
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(os.path.join(OUT, "chunks"))
     b.pass1()

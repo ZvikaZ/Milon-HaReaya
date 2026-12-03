@@ -130,6 +130,7 @@ def main(argv=None) -> int:
                   else "no parser/webdata (uv run src/main.py --web)")]
     steps += [
         Step("ids", [py, "qa/ids_test.py"]),
+        Step("xref model", [py, "qa/xref_nlp_test.py"]),
         Step("book text", [py, "qa/text_guard.py"]),
         Step("types", [npm, "exec", "--", "tsc", "--noEmit"], cwd=SITE),
         Step("engine", [npm, "test"], cwd=SITE),

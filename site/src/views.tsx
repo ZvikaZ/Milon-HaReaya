@@ -73,6 +73,11 @@ export function Home() {
       {p && (
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList cur={byNum.get(p.n)} />}</section>
       )}
+      {/* the license of the model that helps choose the circle links asks for credit (CC BY 4.0;
+          docs/plan-xref-nlp-build.md): at the foot, so it pushes nothing down */}
+      <p class="credit">הקישורים בין הערכים נעזרים במודל{' '}
+        <a href="https://huggingface.co/dicta-il/dictabert-joint" target="_blank" rel="noopener">DictaBERT של דיקטה (CC BY 4.0)</a>
+      </p>
     </div>
   );
 }

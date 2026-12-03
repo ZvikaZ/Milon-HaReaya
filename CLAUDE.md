@@ -53,6 +53,7 @@ npm --prefix site run dev                       # dev server
 npm --prefix site test                          # unit + screens tests (vitest, happy-dom)
 npm --prefix site run e2e                       # browser tests (Playwright) on the local build
 npm --prefix site run e2e:preview | e2e:live    # the same against the preview / the main site
+uv run --directory nlp python xref_read.py      # after --web: the Hebrew model reads new circle words; then --web --load dict_100.pkl again
 uv run --directory parser python qa/check_web.py   # everything: web data, ids, book-text guard, types, tests, build, size, browsers
 ```
 - Deploy: the preview first (`firebase hosting:channel:deploy preview --config site/firebase.json --project milon-hareaya-52a2c`), its browser suite, then `firebase deploy --only hosting --config site/firebase.json --project milon-hareaya-52a2c`.

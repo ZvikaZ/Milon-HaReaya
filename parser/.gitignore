@@ -51,6 +51,9 @@ webdata/
 web_ids.json
 web_ids.prev.json
 web_ids.json.tmp
+# the Hebrew model's circle-link files (docs/plan-xref-nlp-build.md): they hold the book's words
+xref_requests.json
+xref_readings.json
 # page-cutting lab (milonpage.sty experiments): builds of dictionary text
 lab/
 # the brackets waiting for a decision, with their text (src/brackets.py; the answers go to brackets.csv)

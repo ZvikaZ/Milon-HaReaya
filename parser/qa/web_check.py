@@ -425,6 +425,45 @@ def check_abbreviations(arts, rows, fail):
     say("abbreviations.csv: %d rows checked" % n)
 
 
+def check_readings(web, fail):
+    """the full book (docs/plan-xref-nlp-build.md): every circle word's paragraph has the Hebrew model's reading (or
+    its reason for none), so a deploy can't go out with links built without the model's current readings"""
+    with open(os.path.join(web, "report.txt"), encoding="utf-8") as f:
+        line = next((x for x in f.read().splitlines() if x.startswith("xref readings:")), None)
+    if line is None:
+        fail("report.txt has no 'xref readings:' line")
+        return
+    say(line)
+    n = dict((k.strip(), int(v)) for k, v in re.findall(r"([a-z ]+) (\d+)", line.split(":", 1)[1]))
+    if n.get("no readings file"):
+        fail("built without parser/xref_readings.json: run `uv run --directory nlp python xref_read.py`, then "
+             "`uv run src/main.py --web --load dict_100.pkl`")
+    elif n.get("missing key"):
+        fail("%d circle words have no reading of the model (a new or changed paragraph): run `uv run --directory nlp "
+             "python xref_read.py`, then `uv run src/main.py --web --load dict_100.pkl`" % n["missing key"])
+
+
+def check_fixes(arts, fail):
+    """xref_fixes.csv: every row names a circle word of its entry (a dead row fails), and its link is the row's"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xref_fixes.csv")
+    if not os.path.exists(path):
+        return
+    by_id = {a["id"]: a for a in arts}
+    n = 0
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            a = by_id.get(row["entry"])
+            got = [to for to, word in a["xrefs"] if word == row["word"]] if a else []
+            want = None if row["target"] == "-" else row["target"]
+            if not got:
+                fail("xref_fixes.csv: %s holds no circle word %r (a dead row)" % (row["entry"], row["word"]))
+            elif any(to != want for to in got):
+                fail("xref_fixes.csv: %s: %r links to %s, the row says %s" % (row["entry"], row["word"], got, want))
+            else:
+                n += 1
+    say("circle links fixed by hand (xref_fixes.csv): %d rows, all used" % n)
+
+
 def check_unlinked(arts, ceiling_file, fail):
     """the circle references that link nowhere: at most the ceiling in the file; fewer: say to lower it"""
     total = sum(len(a["xrefs"]) for a in arts)
@@ -889,6 +928,8 @@ def main():
     check_unlinked(arts, args.xref_ceiling, fail)
     if args.xref_ceiling:           # the full book: every row of the table is used there
         check_abbreviations(arts, rows, fail)
+        check_readings(args.web, fail)
+        check_fixes(arts, fail)
     check_contract(args.web, toc, rows, fail)
 
     # text

@@ -1332,6 +1332,11 @@ describe('home, saved, history', () => {
     const secs = m.D.sections;
     expect(tocRows().map((r) => rowButton(r).textContent!.trim())).toEqual(secs.map((s) => s.title));
     expect(text('.continue .c-hw')).toBe(secs[0].title);
+    // the credit the Hebrew model's license asks for (CC BY 4.0, docs/plan-xref-nlp-build.md), at the page's foot
+    const credit = document.querySelector('.page.home .credit a') as HTMLAnchorElement;
+    expect(text('.page.home .credit')).toContain('DictaBERT של דיקטה (CC BY 4.0)');
+    expect(credit.href).toBe('https://huggingface.co/dicta-il/dictabert-joint');
+    expect(document.querySelector('.page.home')!.lastElementChild!.classList.contains('credit')).toBe(true);
 
     // a section with letters opens to its letters, as tiles; a letter opens its chunk
     const lettered = tocRows()[0];

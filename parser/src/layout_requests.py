@@ -18,7 +18,9 @@ whose text opens the title page's text). Actions:
              (\\mypartsubsection[line]{title}). Round 7, 7.14.
 Rules only (word_pages.introductions, the Rav's 2/12/2026, ledger 8.7, 8.8, 8.13, 8.15, 8.16):
     intro      (a section's title) its introduction fits a page: printed on the title page's back, a clean page (no
-               running header, number or rule; the tab stays), in two balanced columns, centered (\\milonintrobegin).
+               running header, number, rule or tab: 9.9), in two balanced columns, centered (\\milonintrobegin).
+    intro1     the same in one column, a block of the body's column width in the page's middle
+               (\\milonintrobegin[1]; word_pages.Intro.one_column, the Rav, 3/12/2026, ledger 9.8).
     introlong  (a section's title) a longer introduction: from the title page's back, under the running header
                "<title>, הגדרות מבוא" (\\myintrochapter).
     introend   the paragraph after an introduction: the entries open a new page, under the section's title.
@@ -35,7 +37,7 @@ import re
 
 CSV = "layout_requests.csv"
 ACTIONS = ("back", "chapter", "newpage", "under")
-INTRO_KINDS = ("intro", "introlong")   # rules only (word_pages.introductions), with "introend"
+INTRO_KINDS = ("intro", "intro1", "introlong")   # rules only (word_pages.introductions), with "introend"
 SAME_WORDS = 8      # a rule's paragraph: the same first words as Word's
 
 
@@ -96,7 +98,8 @@ class LayoutRequests:
         return None
 
     def intro_kind(self, title: str):
-        """"intro" (one page: on the title page's back), "introlong", or None: the introduction of the section of
+        """"intro" (one page: on the title page's back), "intro1" (the same, one column), "introlong", or None: the
+        introduction of the section of
         this title (word_pages.introductions)."""
         text = norm(title)
         return next((a for key, a in self.rules if a in INTRO_KINDS and key == text), None)

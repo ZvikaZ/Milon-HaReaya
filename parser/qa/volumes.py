@@ -4,7 +4,9 @@
 
 texer cuts milon.pdf at volume 2's first page (milon.aux's \\milonvolumepage) into milon-1.pdf and milon-2.pdf.
 Checks:
-- the two files together are every page of milon.pdf once, in order (each page's text the same);
+- the two files together are every page of milon.pdf once, in order (each page's text the same), and volume 1 holds
+  מפתח הערכים (Word's PDF, index_pdf.py) after its opening pages: each index page's text, at the book's page size,
+  no tab, a blank page after an odd count (3/12/2026, ledger 9.5, 9.6);
 - volume 2 opens as the old print (2/12/2026, ledger 8.1, 8.2): its title page and its contents (the words of
   input_dict/שער לכרך ב.docx), each followed by a blank page, then פסוקים's title page and its motto: six pages with
   no number and no tab; each contents line shows the number of its section's title page;
@@ -23,6 +25,8 @@ import sys
 import pymupdf
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, "src")
+import index_pdf  # noqa: E402
 import pages  # noqa: E402
 
 TOL = 3.0         # pt
@@ -115,6 +119,35 @@ def contents_numbers(doc, book, s, lines):
     return out
 
 
+def index_pages(vol1, index, op) -> list:
+    """מפתח הערכים in volume 1 (the Rav, 3/12/2026: Q43 "כך לעשות.", shrink Word's pages to the book's; Q44 "לא –
+    בלי לשונית"): right after the opening pages, each Word page's text on a page of the book's size, no tab, a blank
+    page after an odd count, so page א (the first page after them) is a left-hand page: an odd PDF page."""
+    out = []
+    if index is None:
+        return out
+    w, h = vol1[0].rect.width, vol1[0].rect.height
+    for k in range(index.page_count):
+        p = vol1[op + k]
+        if abs(p.rect.width - w) > 0.5 or abs(p.rect.height - h) > 0.5:
+            out.append(f"volume 1 page {op + k + 1} (the index's page {k + 1}): {p.rect.width:.0f}x{p.rect.height:.0f}pt,"
+                       f" not the book's {w:.0f}x{h:.0f}pt")
+        if collections.Counter(letters(text(p))) != collections.Counter(letters(text(index[k]))):
+            out.append(f"volume 1 page {op + k + 1}: not the index's page {k + 1}")
+        # a tab = white text of our own (Word's index has white text of its own, e.g. its page 10)
+        tab = (collections.Counter(s["text"].strip() for s in white(p))
+               - collections.Counter(s["text"].strip() for s in white(index[k])))
+        if tab:
+            out.append(f"volume 1 page {op + k + 1} (the index's page {k + 1}): a tab ({' '.join(tab)})")
+    after = op + index.page_count
+    if index.page_count % 2 and letters(text(vol1[after])):
+        out.append(f"volume 1 page {after + 1}: the index has {index.page_count} pages, the page after it is not blank")
+    first = op + index_pdf.pages_added(index.page_count)        # 0-based: page א
+    if first % 2:
+        out.append(f"volume 1: page א on PDF page {first + 1}, a right-hand page")
+    return out
+
+
 def main():
     pdf = sys.argv[1] if len(sys.argv) > 1 else "tex/milon.pdf"
     book = pages.Book(pdf)
@@ -126,18 +159,25 @@ def main():
     doc = pymupdf.open(pdf)
     s = book.start                               # 1-based PDF page of volume 2's first page
     parts = [pymupdf.open(base + "-%d.pdf" % k) if os.path.exists(base + "-%d.pdf" % k) else None for k in (1, 2)]
+    # מפתח הערכים in volume 1 (index_pdf.py; the Rav, 3/12/2026, ledger 9.5, 9.6)
+    index = pymupdf.open(index_pdf.PDF) if os.path.exists(index_pdf.PDF) else None
+    if index is None and os.path.exists(index_pdf.DOCX):
+        bad.append(f"{index_pdf.DOCX} is here but not its PDF: volume 1 has no מפתח הערכים")
+    added = index_pdf.pages_added(index.page_count) if index else 0
+    op = index_pdf.OPENING_PAGES
     if None in parts:
         bad.append("milon-1.pdf or milon-2.pdf missing")
     else:
-        if parts[0].page_count != s - 1 or parts[0].page_count + parts[1].page_count != doc.page_count:
-            bad.append(f"pages: volume 1 {parts[0].page_count} + volume 2 {parts[1].page_count}, milon.pdf "
-                       f"{doc.page_count}, volume 2 from PDF page {s}")
+        if parts[0].page_count != s - 1 + added or parts[0].page_count - added + parts[1].page_count != doc.page_count:
+            bad.append(f"pages: volume 1 {parts[0].page_count} (with the index's {added}) + volume 2 "
+                       f"{parts[1].page_count}, milon.pdf {doc.page_count}, volume 2 from PDF page {s}")
         else:
             for i in range(doc.page_count):
-                p = parts[0][i] if i < s - 1 else parts[1][i - s + 1]
+                p = (parts[0][i if i < op else i + added] if i < s - 1 else parts[1][i - s + 1])
                 if text(p) != text(doc[i]):
                     bad.append(f"PDF page {i + 1}: its text differs in the cut file")
                     break
+            bad += index_pages(parts[0], index, op)
     if (s - 1) % 2:
         bad.append(f"volume 1 has {s - 1} pages: it does not end on a whole sheet")
     # volume 2 opens as the old print (the Rav's answer 32, 2/12/2026, ledger 8.1-8.2: "זהה לצורת ההדפסה

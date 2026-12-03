@@ -9,6 +9,7 @@ import re
 
 import bidi
 import dashes
+import index_pdf
 import layout_requests
 import volume2
 import widowmarks
@@ -48,7 +49,8 @@ def volume_page(aux):
 
 def cut_volumes(aux, pdf):
     """milon.pdf cut into milon-1.pdf and milon-2.pdf at volume 2's first page; milon.pdf stays (the checks read
-    it). Without a break, no cut and no milon-N.pdf (stale ones removed)."""
+    it). Without a break, no cut and no milon-N.pdf (stale ones removed). Volume 1 then gets מפתח הערכים, Word's
+    PDF at the book's size, after its opening pages (index_pdf.py; the Rav, 3/12/2026, ledger 9.5, 9.6)."""
     import fitz
     base = os.path.splitext(pdf)[0]
     outs = [base + "-1.pdf", base + "-2.pdf"]
@@ -66,6 +68,9 @@ def cut_volumes(aux, pdf):
         d.insert_pdf(src, from_page=a, to_page=b)
         d.save(o)
         logger.info("%s: PDF pages %d-%d", o, a + 1, b + 1)
+    index = index_pdf.word_pdf()
+    if index:
+        index_pdf.add(outs[0], index)
 
 
 def direction_commands(data: str) -> str:
@@ -104,6 +109,7 @@ class LatexProcessor:
         self.section_title = ""         # the current section's heading as Word has it
         self.intro_due = False          # a one-page introduction opens at the section's first paragraph
         self.in_intro = False           # printing it (on the title page's back)
+        self.intro_one_column = False   # it prints in one column (word_pages.Intro.one_column)
         self.next_define_is_moto = False
         self.next_define_ends_moto = False
         self.moto_line_is_left = False
@@ -442,9 +448,10 @@ class LatexProcessor:
                 and type != "section_title_secondary":
             # a one-page introduction: on the title page's back, a clean page in two balanced columns, centered (the
             # Rav, 2/12/2026, ledger 8.8: "העמודים האלה אמורים להיות נקיים, בלא קווים מעל ובלא מספר לעמוד"; 8.13:
-            # "לעמד את הגדרות המבוא בשני טורים"; 8.16: "לעמד אותו במרכזו. (כמו בעימוד בוורד. כמו בספר המודפס)")
+            # "לעמד את הגדרות המבוא בשני טורים"; 8.16: "לעמד אותו במרכזו. (כמו בעימוד בוורד. כמו בספר המודפס)");
+            # a short one in one column (3/12/2026, ledger 9.8: "לעמד במרכז העמוד בעמודה אחת"), no tab (9.9)
             data = self.mark_part_back(data)
-            data += "\n\\milonintrobegin{%s}\n" % self.section_title
+            data += "\n\\milonintrobegin%s{%s}\n" % ("[1]" if self.intro_one_column else "", self.section_title)
             self.intro_due, self.in_intro = False, True
         if action == "chapter" and type not in ("heading_sub-section", "heading_sub-section-bigger"):
             action = None       # a chapter's or a title's own heading: a title page already
@@ -545,7 +552,8 @@ class LatexProcessor:
                         self.in_section_intro = True
                         chapter_command = "myintrochapter"
                     else:
-                        self.intro_due = intro == "intro"
+                        self.intro_due = intro in ("intro", "intro1")
+                        self.intro_one_column = intro == "intro1"
                         chapter_command = "mychapter"
                     if self.current_section["section"] == VOLUME2_FIRST and not self.volume_break:
                         # volume 2 starts here (milon.tex's \milonvolume): on its own line, outside the chapter

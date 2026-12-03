@@ -271,8 +271,8 @@ def moto_titles() -> set:
 def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
     """Every introduction (word_pages.introductions) as the Rav asked, 2/12/2026 (ledger 8.7, 8.8, 8.13, 8.15, 8.16):
     the entries after it open a new page; a short one (Intro.short) is alone on its title page's back, a clean page
-    (no running header, no page number, no header rule) in two columns, the right one longer by two lines at most;
-    a longer
+    (no running header, no page number, no header rule, and no tab: 3/12/2026, 9.9) in one column in the page's
+    middle (Intro.one_column, 9.8) or else in two columns, the right one longer by two lines at most; a longer
     one runs under the header "<title>, הגדרות מבוא" (intro_headers checks the header after it)."""
     found = []
     model = pdfmodel.load(pdf_path)
@@ -319,6 +319,14 @@ def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
                 and d["rect"].y1 < pdfmodel.HEADER_RULE_Y + 3 and d["rect"].width > 200]
         if rule:
             found.append(f"introduction of '{name}' (short, PDF page {n + 2}): a header rule")
+        # no tab (the Rav, 3/12/2026, ledger 9.9: "למחוק לשונית כאן"): the tab's name is white text (qa/thumbs.py)
+        white = [s for b in pg.get_text("dict")["blocks"] for ln in b.get("lines", []) for s in ln["spans"]
+                 if s["color"] == 0xFFFFFF and s["text"].strip()]
+        if white:
+            found.append(f"introduction of '{name}' (short, PDF page {n + 2}): a tab ('{white[0]['text'].strip()}')")
+        if it.one_column:
+            found += one_column(name, n + 2, pg)
+            continue
         # (the right column the longer by at most two lines: milonpage's balancing keeps a two-line paragraph whole,
         # as on the body's pages, rules.py column_balance)
         r, l = back.column("R"), back.column("L")
@@ -326,6 +334,34 @@ def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
             found.append(f"introduction of '{name}' (short, PDF page {n + 2}): not two balanced columns "
                          f"({len(r)} and {len(l)} lines)")
     return found
+
+
+COLUMN_W = (AREA_W - 18) / 2   # the body's column: (the text width less milon.tex's \columnsep, 1.5pc) / 2
+
+
+def one_column(name: str, number: int, pg) -> List[str]:
+    """A short introduction in one column in the page's middle (word_pages.Intro.one_column; the Rav, 3/12/2026,
+    ledger 9.8: "לעמד במרכז העמוד בעמודה אחת"): every text line within one column's width of the text area's
+    centre line, the block's middle within 2pt of it across, and its white above and below within two lines."""
+    out = []
+    spans = [s for b in pg.get_text("dict")["blocks"] for ln in b.get("lines", []) for s in ln["spans"]
+             if LET.sub("", s["text"]) and s["color"] != 0xFFFFFF]
+    if not spans:
+        return [f"introduction of '{name}' (short, PDF page {number}): no text"]
+    x0, x1 = min(s["bbox"][0] for s in spans), max(s["bbox"][2] for s in spans)
+    y0, y1 = min(s["bbox"][1] for s in spans), max(s["bbox"][3] for s in spans)
+    mid = AREA_X1 - AREA_W / 2
+    if x1 - x0 > COLUMN_W + 1:
+        out.append(f"introduction of '{name}' (short, PDF page {number}): {x1 - x0:.0f}pt wide, not one column "
+                   f"({COLUMN_W:.0f}pt)")
+    if abs((x0 + x1) / 2 - mid) > 2:
+        out.append(f"introduction of '{name}' (short, PDF page {number}): its block's middle at {(x0 + x1) / 2:.0f}pt, "
+                   f"the page's at {mid:.0f}pt")
+    above, below = y0 - AREA_TOP, AREA_TOP + AREA_H - y1
+    if abs(above - below) > 2 * 14:
+        out.append(f"introduction of '{name}' (short, PDF page {number}): not in the page's middle down "
+                   f"({above:.0f}pt above it, {below:.0f}pt below)")
+    return out
 
 
 def intro_headers(ppages) -> List[str]:

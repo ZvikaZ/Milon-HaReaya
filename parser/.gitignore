@@ -41,6 +41,7 @@ tex.golden.short/rejects[8-9].pdf
 tex.golden.short/rejects[1-9][0-9].pdf
 milon-*.pdf
 input_dict/*.xml
+input_dict/*.pdf
 *.orig.csv
 review/
 scoreboard.jsonl

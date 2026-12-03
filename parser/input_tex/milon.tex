@@ -62,13 +62,12 @@
 }
 
 
-% a clean page: the tab only (an introduction's page, \milonintrobegin; the Rav, 2/12/2026: "בלא קווים מעל ובלא מספר
-% לעמוד"). The thumbs are placed absolutely, whatever box carries them.
+% a clean page (an introduction's page, \milonintrobegin; the Rav, 2/12/2026: "בלא קווים מעל ובלא מספר לעמוד"; and
+% 3/12/2026, ledger 9.9: "למחוק לשונית כאן", as the old print's photo): no header, number, rule or tab. Until 3/12
+% the tab stayed (the thumbs are placed absolutely, by whatever header box carries \PolythumbWrapper...).
 \fancypagestyle{milonclean}{%
     \fancyhf{}
     \renewcommand{\headrulewidth}{0pt}
-    \fancyhead[RO]{\mynormalsize{\PolythumbWrapperLeft}}
-    \fancyhead[LE]{\mynormalsize{\PolythumbWrapperRight}}
 }
 
 
@@ -439,13 +438,19 @@
   \noindent\ifnum#3=\@ne\else\hspace*{#2\textwidth}\fi\ignorespaces}
 \newcommand{\milonbackcols}{\global\milon@colsclosedfalse\begin{multicols}{2}}
 % A one-page introduction (texer, word_pages.introductions; the Rav, 2/12/2026, ledger 8.8, 8.13, 8.16): on the title
-% page's back (\global\milonpartbacktrue before the title), a clean page (milonclean: no running header, number or
-% rule, the tab stays, as in the old print's photos), in two balanced columns, centered on the page. \milonintroend
-% closes it: the entries open the next page under the section's title. Should it overflow, its next page carries
-% "<title>, הגדרות מבוא" and a number.
-\newcommand{\milonintrobegin}[1]{\milonendcols\thispagestyle{milonclean}\setfancyheadtitleboth{#1, הגדרות מבוא}%
-  \null\vfill\global\milon@colsclosedfalse\begin{multicols}{2}}
-\newcommand{\milonintroend}[1]{\end{multicols}\vfill\clearpage\setfancyheadtitleboth{#1}\begin{multicols}{2}}
+% page's back (\global\milonpartbacktrue before the title), a clean page (milonclean: no running header, number,
+% rule or tab, as in the old print's photos), in two balanced columns, centered on the page; \milonintrobegin[1] (a
+% short one, word_pages.Intro.one_column; 3/12/2026, ledger 9.8: "לעמד במרכז העמוד בעמודה אחת") in one column, a
+% block of the body's column width in the page's middle. \milonintroend closes it: the entries open the next page
+% under the section's title. Should it overflow, its next page carries "<title>, הגדרות מבוא" and a number.
+\newif\ifmilon@introone
+\newcommand{\milonintrobegin}[2][0]{\milonendcols\thispagestyle{milonclean}\setfancyheadtitleboth{#2, הגדרות מבוא}%
+  \null\vfill
+  \ifnum#1=\@ne\global\milon@introonetrue\global\milon@colsclosedtrue
+    \par\noindent\hfil\begin{minipage}{\dimexpr(\textwidth-\columnsep)/2\relax}%
+  \else\global\milon@introonefalse\global\milon@colsclosedfalse\begin{multicols}{2}\fi}
+\newcommand{\milonintroend}[1]{\ifmilon@introone\end{minipage}\hfil\par\global\milon@introonefalse
+  \else\end{multicols}\fi\vfill\clearpage\global\milon@colsclosedfalse\setfancyheadtitleboth{#1}\begin{multicols}{2}}
 \makeatother
 % \mypartchapter{title}: a part's title printed as a chapter opens, alone on its page, its back blank, no tab of its
 % own (7.8, on "מחקרים, באורים והשוואות...": "צריך להיות בעמוד בפני עצמו כמו בפתיחת המודרים האחרים").

@@ -45,6 +45,12 @@ LINE_WORDS = 15     # a short line (a credit, a list's item), not running text
 # one-page introductions have 59-291 words, the longer ones 648-2962, Dec 2026). qa/title_pages.py checks that a
 # short one is printed on one page.
 INTRO_PAGE_WORDS = 450
+# a one-page introduction of up to this many words (and no footnote) prints in one column, a block in the page's
+# middle; a longer one in two balanced columns. The Rav, 3/12/2026 (ledger 9.8), on מוות ועניינו (104 words) and
+# מקומות וארצות (59): "לעמד במרכז העמוד בעמודה אחת", "בעמודה אחת באמצע העמוד", as the old print's photos; and
+# 26/11 (8.13) on מדרגות (291): "לעמד את הגדרות המבוא בשני טורים". 200 words take about a third of the page in one
+# column; the book's one-page introductions have 59-121 words, and 291.
+INTRO_COLUMN_WORDS = 200
 
 
 @dataclass
@@ -53,6 +59,7 @@ class WPara:
     size: float          # its biggest lettered run
     headword: bool       # opens with an 11pt bold run (an entry's headword)
     index: int = -1      # the DOCX paragraph
+    notes: bool = False  # it holds a footnote's mark
 
 
 @dataclass
@@ -157,6 +164,7 @@ def word_pages(document, sections: Dict[int, str]) -> List[WPage]:
     res = StyleResolver(document)
     pages = [WPage()]
     for idx, p in enumerate(document.paragraphs):
+        notes = next(p._p.iter(qn("w:footnoteReference")), None) is not None
         pieces = [[]]                      # the runs' (text, size, bold) before and after each page break
         for r in p.runs:
             _, size, bold = res.format(r, p)
@@ -171,7 +179,7 @@ def word_pages(document, sections: Dict[int, str]) -> List[WPage]:
             if LET.sub("", text):
                 lettered = [(t, s, b) for t, s, b in runs if LET.sub("", t)]
                 pages[-1].paras.append(WPara(text, max(s for _, s, _ in lettered),
-                                             lettered[0][2] and abs(lettered[0][1] - 11) < 0.6, idx))
+                                             lettered[0][2] and abs(lettered[0][1] - 11) < 0.6, idx, notes))
         if idx in sections:
             pages.append(WPage())
     return [pg for pg in pages if pg.paras]
@@ -191,6 +199,12 @@ class Intro:
     def short(self) -> bool:
         """It fits one page of the book: on the title page's back (texer)."""
         return self.words <= INTRO_PAGE_WORDS
+
+    @property
+    def one_column(self) -> bool:
+        """A short one printed in one column in the page's middle (INTRO_COLUMN_WORDS; a footnote would leave the
+        column's block for the page's foot: two columns then)."""
+        return self.short and self.words <= INTRO_COLUMN_WORDS and not any(p.notes for p in self.paras)
 
 
 def introductions(pages: List[WPage]) -> List[Intro]:
@@ -282,7 +296,8 @@ def _area(sect) -> Tuple[float, float]:
 def back_layouts(document, sections: Dict[int, str], pages: List[WPage]) -> Dict[int, List[WLine]]:
     """{the first DOCX paragraph of a back page (WPage.is_back after a title page): its lines as Word lays them}:
     each lettered line's top and start indent as fractions of Word's text area, read from the DOCX (empty lines, line
-    spacing, spacing before/after, w:ind, w:jc). The Rav, 2/12/2026 (ledger 8.20, 8.22): a back keeps Word's layout,
+    spacing, spacing before/after, w:ind, w:jc; a line with neither an indent nor an alignment of its own is centred,
+    ledger 9.10). The Rav, 2/12/2026 (ledger 8.20, 8.22): a back keeps Word's layout,
     "לעמד את זה בשליש האחרון של העמוד", "להסיט את כל זה יותר למרכז הרוחב של העמוד", "להוריד את ההערה הזו לתחתית
     העמוד". Our page is not Word's (margins, line heights): the places are fractions of the text area."""
     res = StyleResolver(document)
@@ -319,7 +334,11 @@ def back_layouts(document, sections: Dict[int, str], pages: List[WPage]) -> Dict
             ind_el = p._p.find(qn("w:pPr") + "/" + qn("w:ind"))
             v = ind_el.get(qn("w:left")) or ind_el.get(qn("w:start")) if ind_el is not None else None
             start_ind = int(v) / 20 if v else 0.0       # an RTL paragraph's start (right) indent
-            centered = "CENTER" in str(_pformat(p, "alignment"))
+            # centred: Word's alignment says so, or the paragraph has no indent and no alignment of its own (the Rav,
+            # 3/12/2026, ledger 9.10, on the credit of בעלי חיים, which Word starts at the margin: "אמור להיות באמצע
+            # הרוחב של העמוד"; the appendices' lines keep the indent he gave them, 8.22)
+            align = _pformat(p, "alignment")
+            centered = "CENTER" in str(align) or (align is None and not start_ind)
             before, after = _pformat(p, "space_before"), _pformat(p, "space_after")
             if begun and before is not None and lines:
                 y += before.pt
@@ -363,7 +382,8 @@ def layout_rules(docx_path: str) -> List[tuple]:
     for _, text in after_changes(document, changes):
         out.append((first_line(text), "newpage", "after Word changes the number of columns (7.10)"))
     for it in introductions(pages):
-        out.append((it.title, "intro" if it.short else "introlong", "a section's introduction (8.7, 8.8, 8.15)"))
+        out.append((it.title, ("intro1" if it.one_column else "intro") if it.short else "introlong",
+                    "a section's introduction (8.7, 8.8, 8.15; one column: 9.8)"))
         out.append((first_line(it.after), "introend", "the entries after an introduction open a page (8.7, 8.13)"))
     for text in column_headings(document):
         out.append((text, "colheading", "a list's heading over its two columns, its pages' header (8.23, 8.24)"))

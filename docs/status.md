@@ -99,8 +99,13 @@
   only where no prefix/article form is a headword; the article ה alone keeps the word as written (הרשעה). Result:
   182 links change, `parser/lab/xref_nlp_report.html` (local): העולמים → עולם (60, was העולמי), האלהית → אלהי
   (61, was האלהות), שכלי → שכל, באורו → אור (was באור), ומקדש → מקדש, לבושה → לבוש, שרשה → שורש...; worse:
-  מתקן → מתוק (was תיקון), שמשה → שמש (×2). xref_cases 6 pass. **Waiting for the user's decision**; then a plan
-  to make it a build step (webber reads the model's decisions; the model run after the parse; tests). (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
+  מתקן → מתוק (was תיקון), שמשה → שמש (×2). xref_cases 6 pass. **3/12 the user approved** ("אני מאשר", after a
+  Hebrew summary artifact). The 18 doubtful cases (worse: מתקן, שמשה ×2, מקודשה; both wrong: והכליון, מירידתם;
+  unclear: הודאות ×3, גבורותיו, מאורו ×3, ומאור־השכל, ואמוני, באורה־העליון, הצמצומים, שאורי־התורה) went to the user
+  in an answer page, https://claude.ai/artifact/GuCZd1AUwVC5zDYhxJ68W7 (private; answers in its db, collection
+  `answers`, doc per case: choice old/new/other/rav + note; read with ArtifactData list): "אולי אני אצליח להכריע
+  לבד". Their answers become `qa/xref_cases.csv` rows. NEXT: a plan to make it a build step (webber reads the
+  model's decisions; the model run after the parse; tests; credit Dicta, CC-BY), reviewer-approved. (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
   1-2 GB RAM; the user, 17:41: "in 2 hours"). The case: "שכלי" in דמיון links to כלי, should be שכל;
   `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more for the worse). The
   model chooses among the candidates webber's rules already find; an experiment first, every changed link shown to

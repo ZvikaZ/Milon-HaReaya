@@ -9,8 +9,8 @@
 
 ## Now
 
-- **3/12 the Rav's round 9 (his answers to file 8 + notes on volume 1 + a new DOCX): built; questions file 9 ready
-  for the user to send.** Plan `docs/plan-round-9.md` (reviewer: REJECT on its text, then APPROVE); ledger rows
+- **3/12 the Rav's round 9 (his answers to file 8 + notes on volume 1 + a new DOCX): built; questions file 9 SENT
+  to the Rav (3/12), waiting for his answers.** Plan `docs/plan-round-9.md` (reviewer: REJECT on its text, then APPROVE); ledger rows
   9.1-9.10 (`review/rav-ledger.md`; 8.14, 8.21, 8.22, 8.25, 8.27 closed). Done (`7d31ad3`), each check red first: a
   short introduction (up to 200 words, no footnote) in one column in the page's middle, and no tab on any
   introduction's clean page (9.8, 9.9: מוות, מקומות as he marked; by the rule מספרים, השגחה, מלאכים; מדרגות stays in

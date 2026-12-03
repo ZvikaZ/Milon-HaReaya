@@ -9,6 +9,19 @@
 
 ## Now
 
+- **3/12 the Rav's round 9 (his answers to file 8 + notes on volume 1 + a new DOCX): built; questions file 9 ready
+  for the user to send.** Plan `docs/plan-round-9.md` (reviewer: REJECT on its text, then APPROVE); ledger rows
+  9.1-9.10 (`review/rav-ledger.md`; 8.14, 8.21, 8.22, 8.25, 8.27 closed). Done (`7d31ad3`), each check red first: a
+  short introduction (up to 200 words, no footnote) in one column in the page's middle, and no tab on any
+  introduction's clean page (9.8, 9.9: מוות, מקומות as he marked; by the rule מספרים, השגחה, מלאכים; מדרגות stays in
+  two); a back line with no indent of its own centered (9.10, the credit of בעלי חיים); מפתח הערכים in volume 1
+  (`src/index_pdf.py`: Word exports `input_dict/מפתח הערכים.docx` to PDF, its 107 pages + a blank after volume 1's
+  title page, scaled to the book's page, no tab; 9.5, 9.6). check_all ALL PASS, check_web ALL PASS (the new DOCX's
+  text; `full-heads.json` regenerated; a screens test failed once under load, passed on rerun). **Questions file 9**
+  (47-48 = file 8's unanswered 45-46, marked as repeated, + notices): folder `parser/review/2026-12-03-rav-questions-9/`
+  (gitignored): "מילון הראיה - שאלות 9.pdf" (12 pages), both volumes, "פתק לרב.txt"; spec
+  `parser/lab/tradeoffs9/rav9.json`. Site not redeployed with the 3/12 DOCX (needs the user's OK).
+
 - **2/12 the Rav's round 8 (his answers to file 7 + notes on both volumes + a new DOCX, פתיחה.doc, "שער לכרך ב",
   "מפתח הערכים"): built, and questions file 8 ready for the user to send.** Plan `docs/plan-round-8.md`; ledger rows
   8.1-8.27 (`review/rav-ledger.md`). Done, each with its check red first: no period after a note's number (35); the

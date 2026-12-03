@@ -18,7 +18,12 @@ But where Word's pages say something about the book's structure, the Rav wants i
     backline a back page's line at Word's place: its height and start indent as fractions of Word's text area, or
              centered, read from the DOCX (back_layouts: empty lines, line spacing, w:ind, w:jc; confirmed within a
              line against Word's own PDF, Dec 2026). 8.20: "לעמד את זה בשליש האחרון של העמוד"; 8.22: "להסיט את כל זה
-             יותר למרכז הרוחב של העמוד".
+             יותר למרכז הרוחב של העמוד". A line with no start indent and no alignment of its own is centered (9.10,
+             the credit of בעלי חיים: "אמור להיות באמצע הרוחב של העמוד").
+    intro / intro1 / introlong / introend  a section's introduction (introductions()): its text up to Word's first
+             page break. Up to INTRO_PAGE_WORDS words on the title page's back (intro), in one column when up to
+             INTRO_COLUMN_WORDS words and no footnote (intro1; 9.8: "בעמודה אחת באמצע העמוד"); longer under
+             "<title>, הגדרות מבוא" (introlong); the entries after it open a page (introend).
     colheading  the first line of a Word section with more columns than the one before it (the list of the entries'
              names, "שמות הערכים:") prints above both columns, which start level under it, and is the running
              header of its pages up to the next newpage (column_headings). 8.23, 8.24.

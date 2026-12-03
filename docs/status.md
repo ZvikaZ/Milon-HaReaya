@@ -113,8 +113,12 @@
   Equivalence: the new build = the experiment's build B on all 17,937 circle words (`lab/scripts/xref_equiv.py`).
   check_web ALL PASS (one intermittent screens failure, "opened from a note's result": the note opened twice;
   passed on rerun; unrelated); e2e:preview 78 + 8 on rerun (the first run slow, 16 min, load timeouts).
-  NEXT: read the user's answers from the page (ArtifactData list `answers`), turn them into xref_fixes/xref_cases,
-  rebuild and deploy. (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
+  3/12 the user answered all 20 ("i answered the artifact"; the page was deleted afterwards): 14 links fixed by
+  hand in `parser/xref_fixes.csv` (old link right: מתקן, שמשה ×2, מקודשה, הודאות ×3, גבורותיו, ומקדש ×3,
+  שאורי־התורה, הצמצומים; מירידתם → ערכים כלליים/ירד, the user's own), 5 of the model's confirmed (ואמוני, מאורו ×3,
+  באורה־העליון); all 19 in xref_cases (70 pass). **For the Rav** (the user chose "ask the Rav"): והכליון° in
+  "כלה שארי ולבבי..." (היכל today? the model כלי; כליון has no entry), ומאור־השכל° in שמן זית (אור or מאור). Deployed
+  3/12 with the fixes: check_web ALL PASS; e2e:preview 85 + 1 on rerun (flaky "one typo"). (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
   1-2 GB RAM; the user, 17:41: "in 2 hours"). The case: "שכלי" in דמיון links to כלי, should be שכל;
   `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more for the worse). The
   model chooses among the candidates webber's rules already find; an experiment first, every changed link shown to

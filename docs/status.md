@@ -117,7 +117,9 @@
   hand in `parser/xref_fixes.csv` (old link right: מתקן, שמשה ×2, מקודשה, הודאות ×3, גבורותיו, ומקדש ×3,
   שאורי־התורה, הצמצומים; מירידתם → ערכים כלליים/ירד, the user's own), 5 of the model's confirmed (ואמוני, מאורו ×3,
   באורה־העליון); all 19 in xref_cases (70 pass). **For the Rav** (the user chose "ask the Rav"): והכליון° in
-  "כלה שארי ולבבי..." (היכל today? the model כלי; כליון has no entry), ומאור־השכל° in שמן זית (אור or מאור). Deployed
+  "כלה שארי ולבבי..." (היכל today? the model כלי; כליון has no entry), ומאור־השכל° in שמן זית (אור or מאור).
+  4/12: sent to parser-46 at the user's request; logged as ledger 10.17, 10.18 (`parser/review/rav-ledger.md`),
+  for questions file 10. On his answer parser-46 sends his words; then xref_fixes.csv rows + cases, build, deploy. Deployed
   3/12 with the fixes: check_web ALL PASS; e2e:preview 85 + 1 on rerun (flaky "one typo"). (Earlier note: the user: "i want the model"; DictaBERT + torch ≈ 1 GB download,
   1-2 GB RAM; the user, 17:41: "in 2 hours"). The case: "שכלי" in דמיון links to כלי, should be שכל;
   `lab/scripts/xref_order.py` showed that no fixed rule order fixes it (36 links change, more for the worse). The

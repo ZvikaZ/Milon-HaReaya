@@ -264,8 +264,20 @@
   \milonthumbvolume
   \global\milon@colsclosedtrue}
 % volume 2's title page and contents (texer, src/volume2.py), each followed by a blank page; no number, no tab
+% 3/12/2026, the Rav's round 10: each title page's lines at Word's places (texer, volume2.py: \milontitleline), volume
+% 2's in the shape of volume 1's (ledger 10.2: "זהה בצורתו לעמוד השער בכרך א"); volume 1 opens with its title page
+% (פתיחה's first page) and a blank back, then מפתח הערכים (index_pdf), then the book's title page \mybookname
+% (10.11: "צריך לבוא כאן עוד עמוד שער עם מילון הראיה (בעמוד שמאלי. ועמוד ימני ריק אחריו)"). The counter starts
+% at -3 there, so \mybookname stays page -1 and the body א.
+\newcommand{\milontitleline}[5]{\milonbackline{#1}{0}{1}%
+  {\ifnum#4=\@ne\hebrewfonthadassah\fi\fontsize{#2}{\dimexpr#2pt*6/5\relax}\selectfont\ifnum#3=\@ne\bfseries\fi
+   #5\par}}
+\newcommand{\milonvolumeonefront}[1]{\milonendcols\setcounter{page}{-3}%
+  \immediate\write\@mainaux{\string\gdef\string\milonfrontpages{2}}% (qa/pages.py: the pages before \mybookname)
+  \thispagestyle{empty}{#1\par}\clearpage
+  \thispagestyle{empty}\null\clearpage\global\milon@colsclosedtrue}
 \newcommand{\milonvolumefront}[2]{%
-  \thispagestyle{empty}\null\vspace*{1.5cm}#1\clearpage
+  \thispagestyle{empty}{#1\par}\clearpage
   \thispagestyle{empty}\null\clearpage
   \thispagestyle{empty}\null\vspace*{1cm}#2\clearpage
   \thispagestyle{empty}\null\clearpage}
@@ -436,6 +448,13 @@
   \ifnum#3=\@ne\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\relax
   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\relax\fi
   \noindent\ifnum#3=\@ne\else\hspace*{#2\textwidth}\fi\ignorespaces}
+% 3/12/2026, the Rav's round 10 (ledger 10.15, 10.16, the back of נספחות): \milonsized{size}{bold 1/0}{text} a back
+% line at Word's size ("התוכן:" 12pt); \milonbackconline{indent}{first 1/0}{name}{key} a line of a back's contents
+% list: a dot leader and the page of its part (\milonpageof), the first one line of white under the heading
+\newcommand{\milonsized}[3]{{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont\ifnum#2=\@ne\bfseries\fi #3\par}}
+\newcommand{\milonbackconline}[4]{\par\ifnum#2=\@ne\vspace{\milonpitch}\fi
+  \leftskip\z@\rightskip\z@\parfillskip\z@\relax
+  \noindent\hspace*{#1\textwidth}{\mynormalsize #3}\dotfill{\mynormalsize\milonpageof{#4}}\par}
 \newcommand{\milonbackcols}{\global\milon@colsclosedfalse\begin{multicols}{2}}
 % A one-page introduction (texer, word_pages.introductions; the Rav, 2/12/2026, ledger 8.8, 8.13, 8.16): on the title
 % page's back (\global\milonpartbacktrue before the title), a clean page (milonclean: no running header, number,
@@ -443,13 +462,30 @@
 % short one, word_pages.Intro.one_column; 3/12/2026, ledger 9.8: "לעמד במרכז העמוד בעמודה אחת") in one column, a
 % block of the body's column width in the page's middle. \milonintroend closes it: the entries open the next page
 % under the section's title. Should it overflow, its next page carries "<title>, הגדרות מבוא" and a number.
+% 3/12/2026, the Rav's round 10 (ledger 10.12, on מוות, מקומות, מספרים: "צריך להגביה שהשורה התחתונה תהיה כשתי שורות
+% מעל חצי העמוד", "...כשלש ארבע שורות מעל חצי העמוד", "...בחצי העמוד"): a one-column introduction is not centred:
+% its first line \milonintroskip (8 body lines) below the page's top, and never ending below the page's middle (a
+% taller block starts higher). Ledger 10.13 (מדרגות: "להגביה לראש העמוד להנמיך את העמודה השמאלית שתתחיל בגובה
+% השורה של אישיות - מימין"): a two-column one starts at the page's top; \milonintrobeginhead{title}{heading} sets
+% its opening heading line (texer: bold, ending in ":") above the columns, so both columns open level.
 \newif\ifmilon@introone
+\newsavebox\milon@introbox
+\newdimen\milonpitch \milonpitch=14.4pt          % the body's line pitch (\mynormalsize's 14pt + \milonleading)
+\newcommand{\milonintroskip}{8\milonpitch}
 \newcommand{\milonintrobegin}[2][0]{\milonendcols\thispagestyle{milonclean}\setfancyheadtitleboth{#2, הגדרות מבוא}%
-  \null\vfill
   \ifnum#1=\@ne\global\milon@introonetrue\global\milon@colsclosedtrue
-    \par\noindent\hfil\begin{minipage}{\dimexpr(\textwidth-\columnsep)/2\relax}%
+    \begin{lrbox}{\milon@introbox}\begin{minipage}[t]{\dimexpr(\textwidth-\columnsep)/2\relax}%
   \else\global\milon@introonefalse\global\milon@colsclosedfalse\begin{multicols}{2}\fi}
-\newcommand{\milonintroend}[1]{\ifmilon@introone\end{minipage}\hfil\par\global\milon@introonefalse
+\newcommand{\milonintrobeginhead}[2]{\milonendcols\thispagestyle{milonclean}\setfancyheadtitleboth{#1, הגדרות מבוא}%
+  \global\milon@introonefalse\global\milon@colsclosedfalse\begin{multicols}{2}[\noindent #2\endgraf]}% (the preamble is not \long: \endgraf, not \par)
+\newcommand{\milonintroend}[1]{\ifmilon@introone\end{minipage}\end{lrbox}\global\milon@introonefalse
+    % the white above: \milonintroskip, or less, so the block ends at the page's middle at the latest
+    \milon@backdim=\dimexpr.5\paperheight-1in-\voffset-\topmargin-\headheight-\headsep
+      -\ht\milon@introbox-\dp\milon@introbox\relax
+    % (its own register: \vspace* sets \dimen@ before it reads its argument)
+    \ifdim\milon@backdim>\milonintroskip\milon@backdim=\milonintroskip\fi
+    \ifdim\milon@backdim<\z@\milon@backdim=\z@\fi
+    \null\vspace*{\dimexpr\milon@backdim-\baselineskip\relax}\par\noindent\hfil\usebox\milon@introbox\hfil\par
   \else\end{multicols}\fi\vfill\clearpage\global\milon@colsclosedfalse\setfancyheadtitleboth{#1}\begin{multicols}{2}}
 \makeatother
 % \mypartchapter{title}: a part's title printed as a chapter opens, alone on its page, its back blank, no tab of its

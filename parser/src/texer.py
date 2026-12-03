@@ -68,7 +68,7 @@ def cut_volumes(aux, pdf):
         d.insert_pdf(src, from_page=a, to_page=b)
         d.save(o)
         logger.info("%s: PDF pages %d-%d", o, a + 1, b + 1)
-    index = index_pdf.word_pdf()
+    index = index_pdf.source()
     if index:
         index_pdf.add(outs[0], index)
 
@@ -119,6 +119,8 @@ class LatexProcessor:
         # (layout_requests.csv, if any)
         self.requests = layout_requests.LayoutRequests(rules=rules)
         self.in_back = False            # printing a title page's back (layout_requests "back")
+        self.back_contents = None       # under a back's contents heading ("...:"): its indent (ledger 10.15)
+        self.back_first = 0
         self.heading_as_chapter = False
         self.skip_items = set()
 
@@ -348,13 +350,41 @@ class LatexProcessor:
         self.prev_line = new
         return data
 
+    def intro_heading(self, items, i):
+        """A two-column introduction's opening heading line: the paragraph at items[i] when it is bold throughout (a
+        subject-like type), at most 4 words and ends in ":" ("הגדרות מבוא:"); its TeX, its items (and the line
+        breaks after it) skipped. None otherwise. The Rav, 3/12/2026, ledger 10.13: the left column "שתתחיל בגובה
+        השורה של אישיות - מימין", the first entry under the heading."""
+        js, line, text = [], "", ""
+        for j in range(i, len(items)):
+            t, x = items[j]
+            if t == "new_line" or "heading" in t:
+                break
+            if t in NOTE_TYPES or "subject" not in t:
+                return None
+            js.append(j)
+            line += "\\%s{%s}" % (self.latex_type(t), x)
+            text += x
+        text = text.strip()
+        if not js or not text.endswith(":") or len(text.split()) > 4:
+            return None
+        self.skip_items.update(js)
+        j = js[-1] + 1
+        while j < len(items) and items[j][0] == "new_line":
+            self.skip_items.add(j)
+            j += 1
+        return line
+
     def begin_moto(self):
         return """
         \\end{multicols}
         \\thispagestyle{empty}
-        \\vspace*{0.2cm}
+        \\vspace*{\\dimexpr0.2cm+2\\milonpitch\\relax}
         \\begin{adjustbox}{minipage=8cm,margin=0pt \\smallskipamount,center}
+        \\linespread{1.15}\\selectfont
         """
+        # 3/12/2026, the Rav's round 10 (ledger 10.14, on פסוקים' motto): "להנמיך בשתי שורות ולהגדיל קצת את הרווח
+        # בין השורות (שיהיה דומה יותר לעמוד המקביל בספר בהדפסה הקודמת)": two body lines lower, leading ×1.15
 
     def end_moto(self):
         return """
@@ -451,7 +481,12 @@ class LatexProcessor:
             # "לעמד את הגדרות המבוא בשני טורים"; 8.16: "לעמד אותו במרכזו. (כמו בעימוד בוורד. כמו בספר המודפס)");
             # a short one in one column (3/12/2026, ledger 9.8: "לעמד במרכז העמוד בעמודה אחת"), no tab (9.9)
             data = self.mark_part_back(data)
-            data += "\n\\milonintrobegin%s{%s}\n" % ("[1]" if self.intro_one_column else "", self.section_title)
+            head = None if self.intro_one_column else self.intro_heading(items, i)
+            if head:
+                # its opening heading line above the two columns (ledger 10.13)
+                data += "\n\\milonintrobeginhead{%s}{%s}\n" % (self.section_title, head)
+            else:
+                data += "\n\\milonintrobegin%s{%s}\n" % ("[1]" if self.intro_one_column else "", self.section_title)
             self.intro_due, self.in_intro = False, True
         if action == "chapter" and type not in ("heading_sub-section", "heading_sub-section-bigger"):
             action = None       # a chapter's or a title's own heading: a title page already
@@ -504,10 +539,48 @@ class LatexProcessor:
         if self.in_back and text and text.strip():
             # a back page's line at Word's place (word_pages.back_layouts; the Rav, 2/12/2026, ledger 8.20, 8.22)
             line = self.requests.back_line(text)
+            stripped = text.strip()
+            if self.back_contents is not None and stripped[:1] in "-–":
+                # a contents list under its heading ("התוכן:" then "- <title>" lines): a contents page's lines, a dot
+                # leader and the part's page, two lines under the heading (the Rav, 3/12/2026, ledger 10.15: "להגביה
+                # את זה ולקרב ל- התוכן: (שהמרווח ביניהם יהיה כשורה שתיים) גם כאן שיצויינו מספרי העמודים")
+                js, _, _ = self.line_items(items, i)
+                self.skip_items.update(js)
+                name = stripped.lstrip("-–").strip()
+                data = data.rstrip() + "\n\n\\milonbackconline{%.4f}{%d}{%s}{%s}\n" % (
+                    self.back_contents, self.back_first, name, volume2.key(name))
+                self.back_first = 0
+                return data
+            self.back_contents = None
             if line is not None:
                 data = data.rstrip() + "\n\n\\milonbackline{%.4f}{%.4f}{%d}" % (line.top, line.indent,
                                                                                 line.centered)
+                if line.size > 11.5 and len(set(self.line_items(items, i)[1])) == 1:
+                    # a line Word sets larger than the body's types (11pt and less: the parser's sizes) and in one
+                    # look, at Word's size (ledger 10.16, on "התוכן:": "להגדיל את הגופן (בוורד הוא 12 לעומת המילה
+                    # הערה: שהיא 10)")
+                    js, types, plain = self.line_items(items, i)
+                    self.skip_items.update(js)
+                    bold = any("subject" in t or "bold" in t for t in types)
+                    data += "\\milonsized{%g}{%d}{%s}\n" % (line.size, bold, plain.strip())
+                if stripped.endswith(":"):
+                    self.back_contents, self.back_first = line.indent, 1
         return data
+
+    @staticmethod
+    def line_items(items, i):
+        """(the indexes, types and joined text of the items from items[i] to the next line break or heading), the
+        footnote marks aside."""
+        js, types, plain = [], [], ""
+        for j in range(i, len(items)):
+            t, x = items[j]
+            if t == "new_line" or "heading" in t:
+                break
+            js.append(j)
+            if t not in NOTE_TYPES:
+                types.append(t)
+                plain += x
+        return js, types, plain
 
     def add_to_latex(self, para):
         data = ""
@@ -529,6 +602,11 @@ class LatexProcessor:
                     self.get_section_short_name(clean_text)
                     if self.num_of_heading_titles == 0:
                         command = "\\mybookname"
+                        # volume 1's own title page and its back before it (פתיחה's first page; the Rav, 3/12/2026,
+                        # ledger 10.11); without input_dict/פתיחה.docx: none
+                        title1 = volume2.volume1_title()
+                        if title1:
+                            data += "\n\\milonvolumeonefront{%s}\n" % title1
                     else:
                         command = "\\mytitle"
                     data = self.add_line_to_data(

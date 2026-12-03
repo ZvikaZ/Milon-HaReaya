@@ -94,15 +94,24 @@ def contents_page(paras) -> str:
             out.append("\\vspace{0.5\\baselineskip}")
             continue
         size = max(s for t, (_, s, _) in runs if t.strip())
-        for line in text.split("\n"):
-            line = line.strip()
+        # the paragraph's lines: its runs cut at Word's line breaks, each piece (text, bold). A line is bold when its
+        # lettered runs are (until 3/12/2026 a line's first word had to lie inside one run: "נספחות:", its colon a run
+        # of its own, printed regular; the Rav, ledger 10.5: "להדגיש")
+        lines = [[]]
+        for t, (_, _, b) in runs:
+            for k, piece in enumerate(t.split("\n")):
+                if k:
+                    lines.append([])
+                lines[-1].append((piece, b))
+        for pieces in lines:
+            line = "".join(t for t, _ in pieces).strip()
             if not line:
                 continue
             if line.startswith(("–", "-")):
                 name = tex_escape(line.lstrip("–-").strip())
                 out.append("\\milonconline{%s}{%s}" % (name, key(line)))
             else:
-                bold = any(b for t, (_, _, b) in runs if line.split()[0] in t)
+                bold = any(b for t, b in pieces if LET.sub("", t))
                 cmd = "\\textbf{%s}" if bold else "%s"
                 out.append("{\\fontsize{%g}{%g}\\selectfont %s\\par}" % (size, size * 1.6, cmd % tex_escape(line)))
     return "\n".join(out)
@@ -150,9 +159,63 @@ def add_keys(tex: str) -> str:
     return "".join(out)
 
 
-def front(path=PATH):
-    """(the title page's TeX, the contents page's TeX), or None without the DOCX."""
+def title_lines(path, page=0):
+    """A DOCX's title page's lines at Word's places (word_pages.page_lines), the editor's page markers left out."""
+    import front as front_mod
+    import word_pages
+    return word_pages.page_lines(docx.Document(path), page, skip=front_mod.page_marker)
+
+
+def placed_title_page(lines) -> str:
+    """A title page: each line centered at Word's place (\\milontitleline: top as a fraction of the text area, size,
+    bold, the titles' font where Word's is Monotype Hadassah or Hadassah)."""
+    out = []
+    for ln in lines:
+        hadassah = int("hadassah" in ln.font.lower())
+        out.append("\\milontitleline{%.4f}{%g}{%d}{%d}{%s}" % (ln.top, ln.size, ln.bold, hadassah, tex_escape(ln.text)))
+    return "\n".join(out)
+
+
+def shaped_like(lines, model):
+    """Volume 2's title page in the shape of volume 1's (the Rav, 3/12/2026, ledger 10.2: "העמוד הזה צריך להיות זהה
+    בצורתו לעמוד השער בכרך א"; 10.3: "לעשות רווח בין השורות האלה כשורה וחצי", which volume 1's page has): line k takes
+    the place, size, weight and font of volume 1's line k. When the two pages differ in their number of lines (a DOCX
+    changed), its own places, with a warning."""
+    import dataclasses
+    import logging
+    if not model:
+        return lines
+    if len(model) != len(lines):
+        logging.getLogger(__name__).warning("volume 2's title page has %d lines, volume 1's %d: its own places",
+                                            len(lines), len(model))
+        return lines
+    out = []
+    for ln, m in zip(lines, model):
+        if abs(ln.size - m.size) > 0.5:
+            logging.getLogger(__name__).warning("volume 2's title line %r: %gpt, volume 1's %gpt (its size taken)",
+                                                ln.text, ln.size, m.size)
+        out.append(dataclasses.replace(ln, top=m.top, size=m.size, bold=m.bold, font=m.font, centered=m.centered))
+    return out
+
+
+def volume1_title(path=None):
+    """Volume 1's title page (the first page of input_dict/פתיחה.docx) as TeX, or None without the DOCX (the Rav,
+    3/12/2026, ledger 10.11: in his files פתיחה, then מפתח הערכים, then the book's title page "מילון הראיה")."""
+    import front as front_mod
+    path = path or front_mod.PATH
+    if not os.path.exists(path):
+        return None
+    return placed_title_page(title_lines(path))
+
+
+def front(path=PATH, model_path=None):
+    """(the title page's TeX, the contents page's TeX), or None without the DOCX. The title page in the shape of
+    volume 1's when input_dict/פתיחה.docx is there."""
+    import front as front_mod
     if not os.path.exists(path):
         return None
     pages = _pages(path)
-    return title_page(pages[0]), contents_page(pages[1] if len(pages) > 1 else [])
+    model_path = model_path or front_mod.PATH
+    model = title_lines(model_path) if os.path.exists(model_path) else None
+    title = placed_title_page(shaped_like(title_lines(path), model))
+    return title, contents_page(pages[1] if len(pages) > 1 else [])

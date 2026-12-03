@@ -255,10 +255,10 @@ def group_lines(spans) -> List[list]:
 
 def pdf_tokens(pdf_path: str, mirror: bool = True) -> Tuple[List[Tok], List[Tok]]:
     body, notes = [], []
-    # volume 2's title page and contents (and their blank backs) are another DOCX's (src/volume2.py, 2/12/2026):
-    # qa/volumes.py checks their words
+    # volume 2's title page and contents (and their blank backs) are another DOCX's (src/volume2.py, 2/12/2026), and
+    # volume 1's title page and back (פתיחה, 3/12/2026): qa/volumes.py checks their words (pages.Book.front_pages)
     book = pages.Book(pdf_path)
-    front2 = set(range(book.start, book.start + 4)) if book.start else set()
+    front2 = book.front_pages()
     for page in pdfmodel.load(pdf_path):
         if page.number in front2:
             continue

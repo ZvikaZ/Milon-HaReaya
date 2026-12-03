@@ -4,7 +4,8 @@ the numbers were on the inner edge until then).
 
     uv run python qa/header_sides.py [tex/milon.pdf] [first last] [--offset 2]
 
-The book's page number is the PDF page minus the offset (\\setcounter{page}{-1}: PDF page 3 is page א); in volume 2
+The book's page number is the PDF page minus the offset (\\setcounter{page}{-1}: PDF page 3 is page א; with volume
+1's own title page and back first, since 3/12/2026, PDF page 5: qa/pages.py reads \\milonfrontpages); in volume 2
 (the Rav's answer 29) the number milon.aux records for its first page (qa/pages.py), when the aux is beside the
 PDF and no --offset is given.
 The thumb is its (white) text within 45pt of a side edge; the page number is the header line's word nearest

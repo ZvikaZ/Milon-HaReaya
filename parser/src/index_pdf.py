@@ -23,7 +23,21 @@ logger = get_logger(__name__)
 _INPUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "input_dict")
 DOCX = os.path.join(_INPUT, "מפתח הערכים.docx")
 PDF = os.path.join(_INPUT, "מפתח הערכים.pdf")
-OPENING_PAGES = 2       # volume 1's opening: the book's title page (\mybookname) and its blank back
+OPENING_PAGES = 2       # volume 1's opening: its title page (פתיחה's; without it \mybookname's) and its blank back
+# the PDF the Rav's own Word makes (3/12/2026, ledger 10.9: our Word breaks the index's pages elsewhere than his, "אני
+# חושב שנשאיר את העמודים בעימוד כפי שהוא אצלי בוורד"): when present it is the index, never overwritten
+RAV_PDF = os.path.join(_INPUT, "מפתח הערכים.rav.pdf")
+
+
+def source(docx_path: str = DOCX, pdf_path: str = PDF, rav_pdf: str = RAV_PDF):
+    """The index's PDF: the Rav's own (a warning when his DOCX is newer: ask him for a new PDF), else Word's export
+    here (made when out of date), else None."""
+    if os.path.exists(rav_pdf):
+        if os.path.exists(docx_path) and os.path.getmtime(docx_path) > os.path.getmtime(rav_pdf):
+            logger.warning("%s is newer than the Rav's PDF %s: his PDF is used; ask him for a new one",
+                           docx_path, rav_pdf)
+        return rav_pdf
+    return word_pdf(docx_path, pdf_path)
 
 
 def word_pdf(docx_path: str = DOCX, pdf_path: str = PDF):

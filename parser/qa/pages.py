@@ -13,13 +13,14 @@ Without milon.aux beside the PDF (a cut file, milon-2.pdf), it is one volume num
 import os
 import re
 
-FIRST_OFFSET = 2   # volume 1: PDF page 3 is page 1
+FIRST_OFFSET = 2   # volume 1: PDF page 3 is page 1 (with volume 1's own title page and back first: 5, front_pages)
 
 
 def read_aux(aux):
-    """(volume 2's first PDF page or None, its number, [volume 1's tab slots, volume 2's])"""
+    """(volume 2's first PDF page or None, its number, [volume 1's tab slots, volume 2's], volume 1's front pages:
+    its own title page and back before \\mybookname, \\milonfrontpages, since 3/12/2026, ledger 10.11)"""
     if not os.path.exists(aux):
-        return None, None, [None, None]
+        return None, None, [None, None], 0
     with open(aux, encoding="utf-8", errors="replace") as f:
         t = f.read()
 
@@ -28,18 +29,27 @@ def read_aux(aux):
         return int(m[-1]) if m else None
     first = last("milonvolumenumber")
     return last("milonvolumepage"), (-1 if first is None else first), [last("milonthumbslotsi"),
-                                                                        last("milonthumbslotsii")]
+                                                                        last("milonthumbslotsii")], \
+        (last("milonfrontpages") or 0)
 
 
 class Book:
     def __init__(self, pdf="tex/milon.pdf", aux=None):
-        self.start, self.first, self.slots = read_aux(aux or os.path.splitext(pdf)[0] + ".aux")
+        self.start, self.first, self.slots, self.front = read_aux(aux or os.path.splitext(pdf)[0] + ".aux")
+
+    def front_pages(self):
+        """The 1-based PDF pages printed from another DOCX than the book's (volume 1's title page and back, from
+        פתיחה; volume 2's title, contents and their blanks, from שער לכרך ב): the DOCX-to-PDF checks skip them."""
+        out = set(range(1, self.front + 1))
+        if self.start:
+            out |= set(range(self.start, self.start + 4))
+        return out
 
     def number(self, n):
         """n: a 1-based PDF page -> (volume, its page number in TeX's counting; odd = a left-hand page)"""
         if self.start and n >= self.start:
             return 2, n - self.start + self.first
-        return 1, n - FIRST_OFFSET
+        return 1, n - FIRST_OFFSET - self.front
 
     def label(self, n):
         v, k = self.number(n)

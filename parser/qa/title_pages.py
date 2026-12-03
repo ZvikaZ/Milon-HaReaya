@@ -33,6 +33,27 @@ import word_pages as wp_mod  # noqa: E402
 from word_pages import LET, WPage  # noqa: E402
 
 import pdfmodel  # noqa: E402
+import pages as pages_mod  # noqa: E402
+import volumes  # noqa: E402
+
+# a part's title's first word (letters) → the printed number of its title page (contents_pages(); back_layout's
+# contents lists, ledger 10.15)
+contents = {}
+
+
+def contents_pages(pdf_path: str, ppages) -> dict:
+    """Every big title's first word → its page's printed number (the first page it opens)."""
+    book = pages_mod.Book(pdf_path)
+    model = pdfmodel.load(pdf_path)
+    out = {}
+    for k, page in enumerate(model):
+        for s in page.headings:
+            if s.size > 11.5:
+                words = [LET.sub("", w) for w in s.text.split() if LET.sub("", w)]
+                if words:
+                    for w in (words[0], words[-1][::-1]):       # either order
+                        out.setdefault(w, book.number(k + 1)[1])
+    return out
 
 # Word's page after a title page that the book prints elsewhere, on purpose: (the title's first words, why). None
 # since 27/11/2026: the rule (src/word_pages.py "back", WPage.is_back) holds for every title page; an introduction
@@ -99,6 +120,7 @@ def back_layout(lines, page) -> List[str]:
 
     def letters(row, rev):
         return "".join(LET.sub("", s["text"])[::-1 if rev else 1] for s in sorted(row, key=lambda s: -s["bbox"][0]))
+    heading, first_listed = None, True
     for wl in lines:
         key = LET.sub("", "".join(wl.text.split()[:2]))[:10]
         row = next((r for _, r in rows if any(key in letters(r, rev) or key[::-1] in letters(r, rev)
@@ -108,6 +130,25 @@ def back_layout(lines, page) -> List[str]:
             continue
         top, right = min(s["bbox"][1] for s in row), max(s["bbox"][2] for s in row)
         left = min(s["bbox"][0] for s in row)
+        # a line Word sets larger than the body at Word's size (the Rav, 3/12/2026, ledger 10.16: "התוכן:" 12pt)
+        if wl.size > 11.5 and abs(max(s["size"] for s in row) - wl.size) > 0.5:
+            out.append(f"back page {page.number + 1}: '{wl.text[:30]}' at {max(s['size'] for s in row):.1f}pt, "
+                       f"Word's is {wl.size:g}pt")
+        # a contents list under its heading ("...:" then "- <title>" lines; ledger 10.15: "ולקרב ל- התוכן:
+        # (שהמרווח ביניהם יהיה כשורה שתיים) גם כאן שיצויינו מספרי העמודים"): two lines under the heading, each
+        # line ending with its part's page number
+        if heading is not None and wl.text.strip()[:1] in "-–":
+            if first_listed and not 2 * 13 <= top - heading <= 2.5 * 14.4 + 2:
+                out.append(f"back page {page.number + 1}: the contents list starts {top - heading:.0f}pt under its "
+                           f"heading, not about two lines")
+            first_listed = False
+            want = contents.get(LET.sub("", wl.text.split()[1] if len(wl.text.split()) > 1 else ""))
+            num = min(row, key=lambda s: s["bbox"][0])["text"].strip()
+            if want is None or volumes.numeral(LET.sub("", num)) != want:
+                out.append(f"back page {page.number + 1}: '{wl.text[:30]}' ends with {num!r}, its part's title page "
+                           f"is {want}")
+            continue
+        heading = top if wl.text.strip().endswith(":") else None
         want_top = AREA_TOP + wl.top * AREA_H
         if abs(top - want_top) > TOP_TOL:
             out.append(f"back page {page.number + 1}: '{wl.text[:30]}' at {top:.0f}pt, Word's place is "
@@ -190,6 +231,15 @@ def check(wpages: List[WPage], ppages, layouts=None, doc=None):
                 else:
                     found.append(msg)
             else:
+                # a contents line's page number (after its dot leader, ledger 10.15) is ours, not Word's
+                lines_ = collections.defaultdict(list)
+                for w in (doc[n + 1].get_text("words") if doc is not None else ()):
+                    lines_[(w[5], w[6])].append(w)
+                for ws in lines_.values():
+                    if any(w[4].strip() == "." for w in ws):
+                        num = min((w for w in ws if LET.sub("", w[4])), key=lambda w: w[0], default=None)
+                        if num:
+                            have -= collections.Counter(LET.sub("", num[4]))
                 extra = sum((have - want).values())
                 if extra > 0:
                     found.append(f"title page '{name}': its back (PDF page {n + 1 + 1}) holds more than Word's next "
@@ -329,7 +379,10 @@ def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
             continue
         # (the right column the longer by at most two lines: milonpage's balancing keeps a two-line paragraph whole,
         # as on the body's pages, rules.py column_balance)
-        r, l = back.column("R"), back.column("L")
+        found += two_columns_top(name, n + 2, back)
+        r, l = sorted(back.column("R"), key=lambda ln: ln.baseline), back.column("L")
+        if r and is_heading_line(r[0].text):
+            r = r[1:]                   # its heading line, above the columns (ledger 10.13)
         if not l or not 0 <= len(r) - len(l) <= 2:
             found.append(f"introduction of '{name}' (short, PDF page {n + 2}): not two balanced columns "
                          f"({len(r)} and {len(l)} lines)")
@@ -357,10 +410,79 @@ def one_column(name: str, number: int, pg) -> List[str]:
     if abs((x0 + x1) / 2 - mid) > 2:
         out.append(f"introduction of '{name}' (short, PDF page {number}): its block's middle at {(x0 + x1) / 2:.0f}pt, "
                    f"the page's at {mid:.0f}pt")
-    above, below = y0 - AREA_TOP, AREA_TOP + AREA_H - y1
-    if abs(above - below) > 2 * 14:
-        out.append(f"introduction of '{name}' (short, PDF page {number}): not in the page's middle down "
-                   f"({above:.0f}pt above it, {below:.0f}pt below)")
+    # down (the Rav, 3/12/2026, ledger 10.12: "צריך להגביה שהשורה התחתונה תהיה כשתי שורות מעל חצי העמוד", and on
+    # two more, 3-4 lines above it and at it): its first line INTRO_SKIP body lines below the body's first line, or,
+    # when taller, its last line at the page's middle; never below the middle
+    middle = pg.rect.height / 2
+    want = FIRST_LINE_TOP + INTRO_SKIP * PITCH
+    if y1 > middle + 3:
+        out.append(f"introduction of '{name}' (short, PDF page {number}): its last line ends at {y1:.0f}pt, below the "
+                   f"page's middle ({middle:.0f}pt)")
+    elif want + (y1 - y0) > middle + 3:
+        if y1 < middle - 3:
+            out.append(f"introduction of '{name}' (short, PDF page {number}): a tall block ends at {y1:.0f}pt, not at the "
+                       f"page's middle ({middle:.0f}pt)")
+    elif abs(y0 - want) > 3:
+        out.append(f"introduction of '{name}' (short, PDF page {number}): its first line at {y0:.0f}pt, not "
+                   f"{INTRO_SKIP} lines below the body's first line ({want:.0f}pt)")
+    return out
+
+
+FIRST_LINE_TOP = 102.9   # pt: the top of a body page's first line (its tallest glyph), milon.tex's geometry
+PITCH = 14.4             # pt: the body's line pitch
+INTRO_SKIP = 8           # milon.tex's \milonintroskip, in body lines
+
+
+def is_heading_line(text: str) -> bool:
+    """An introduction's heading line ("הגדרות מבוא:"; the PDF may give its colon first): a colon at an end, at most
+    4 words."""
+    t = text.strip()
+    return (t.endswith(":") or t.startswith(":")) and len(t.split()) <= 4
+
+
+def two_columns_top(name: str, number: int, back) -> List[str]:
+    """A two-column introduction at the page's top, both columns opening level: an opening heading line (ending in
+    ":") above them (the Rav, 3/12/2026, ledger 10.13: "להגביה לראש העמוד להנמיך את העמודה השמאלית שתתחיל בגובה
+    השורה של אישיות - מימין")."""
+    out = []
+    r = sorted(back.column("R"), key=lambda ln: ln.baseline)
+    l = sorted(back.column("L"), key=lambda ln: ln.baseline)
+    if not r or not l:
+        return out
+    top = min(r[0].baseline, l[0].baseline)
+    first = FIRST_LINE_TOP + PITCH * 0.75        # a body page's first baseline, about
+    if top > first + PITCH:
+        out.append(f"introduction of '{name}' (two columns, PDF page {number}): its first line at {top:.0f}pt (baseline), "
+                   f"not at the page's top (~{first:.0f}pt)")
+    if is_heading_line(r[0].text) and len(r) > 1:
+        r = r[1:]
+    if abs(r[0].baseline - l[0].baseline) > 2:
+        out.append(f"introduction of '{name}' (two columns, PDF page {number}): the columns open at "
+                   f"{r[0].baseline:.0f}pt and {l[0].baseline:.0f}pt, not level")
+    return out
+
+
+def motto_pages(pdf_path: str, ppages) -> List[str]:
+    """A motto page (the page after a motto chapter's title page, sections_info.csv Moto?): two body lines lower than
+    before 3/12/2026 (its first line at FIRST_LINE_TOP + 0.2cm + 2 lines and more) and its lines 1.15 apart (the Rav,
+    ledger 10.14: "להנמיך בשתי שורות ולהגדיל קצת את הרווח בין השורות")."""
+    out = []
+    doc = pymupdf.open(pdf_path)
+    for title in moto_titles():
+        n = next((k for k, (big, _, _) in enumerate(ppages) if has(big, title)), None)
+        if n is None or n + 1 >= doc.page_count:
+            continue
+        lines = sorted({round(ln["bbox"][1], 1) for b in doc[n + 1].get_text("dict")["blocks"]
+                        for ln in b.get("lines", []) if LET.sub("", "".join(s["text"] for s in ln["spans"]))})
+        if not lines:
+            out.append(f"motto of '{title}' (PDF page {n + 2}): no text")
+            continue
+        if lines[0] < 149:
+            out.append(f"motto of '{title}' (PDF page {n + 2}): its first line at {lines[0]:.0f}pt, not two lines "
+                       f"lower than before (149pt)")
+        pitch = [b - a for a, b in zip(lines, lines[1:])]
+        if pitch and not 16 <= min(pitch) <= 17.5:
+            out.append(f"motto of '{title}' (PDF page {n + 2}): its lines {min(pitch):.1f}pt apart, not 16-17.5pt")
     return out
 
 
@@ -410,11 +532,13 @@ def main(argv=None) -> int:
     document, sections, _ = wp_mod.read(os.path.join("input_dict", args.docx))
     wpages = wp_mod.word_pages(document, sections)
     ppages = pdf_pages(args.pdf)
+    contents.update(contents_pages(args.pdf, ppages))
     found, accepted = check(wpages, ppages, wp_mod.back_layouts(document, sections, wpages), pymupdf.open(args.pdf))
     found += under_title_lines(args.pdf)
     found += intro_headers(ppages)
     found += intro_pages(wp_mod.introductions(wpages), args.pdf, ppages)
     found += column_headings(wp_mod.column_headings(document), args.pdf, ppages)
+    found += motto_pages(args.pdf, ppages)
     for f in accepted if args.all else []:
         print("  " + f)
     for f in found:

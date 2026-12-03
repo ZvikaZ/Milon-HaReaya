@@ -16,6 +16,7 @@ Exit code 1 if anything fails. Each step's full output: output/check_all.log.
 The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verifying changes"):
     docx reader     qa/docx_reader_test.py: python-docx is the venv's, a Word page break reads as a line break (also
                     with --no-build)
+    front units     qa/front_units_test.py: the editor's page markers, the index's PDF (the Rav's own when there)
     spec            src/main.py --pdf --file dict_check.docx, then qa/check_spec.py: the parser's bug cases
     spec text       qa/text_oracle.py --docx dict_check.docx: the spec's text printed whole, in Word's order
     book            src/main.py --pdf [--percent N]
@@ -132,6 +133,10 @@ def main(argv=None) -> int:
     print(f"  ....  {reader.name}", flush=True)
     done.append(run(reader))
     report(reader)
+    units = Step("front units", [py, "qa/front_units_test.py"], last_line(r"front units"))  # also with --no-build
+    print(f"  ....  {units.name}", flush=True)
+    done.append(run(units))
+    report(units)
     if not args.no_build:
         for step in (Step("spec build", [py, "src/main.py", "--pdf", "--file", "dict_check.docx"],
                           last_line(r"Saved parsed data|Error|error")),

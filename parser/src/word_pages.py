@@ -264,6 +264,9 @@ class WLine:
     top: float           # from the text area's top, a fraction of its height
     indent: float        # the start (right) indent, a fraction of the text area's width
     centered: bool
+    size: float = 10.0   # Word's size: the line's largest run (the Rav, 3/12/2026, ledger 10.16: "התוכן:" 12pt)
+    bold: bool = False   # its lettered runs bold (page_lines)
+    font: str = ""       # its largest lettered run's font (page_lines)
 
 
 def _line_height(p, size: float) -> float:
@@ -359,13 +362,85 @@ def back_layouts(document, sections: Dict[int, str], pages: List[WPage]) -> Dict
                 size = max((s for _, s in runs), default=10.0)
                 text = "".join(t for t, _ in runs).strip()
                 if LET.sub("", text):
-                    lines.append(WLine(text, y / height, start_ind / width, centered))
+                    lettered = max((s for t, s in runs if LET.sub("", t)), default=size)
+                    lines.append(WLine(text, y / height, start_ind / width, centered, lettered))
                 y += _line_height(p, size)
             if begun and after is not None:
                 y += after.pt
             j += 1
         out[first] = lines
     return out
+
+
+def page_lines(document, page: int = 0, skip=None) -> List[WLine]:
+    """The lettered lines of a Word page (the page-th of the document's pages, cut at page breaks) at Word's places,
+    as back_layouts reads a back: each line's top as a fraction of the text area (from the empty lines, line spacing,
+    spacing before/after), its size, weight and font. For a title page (volume2.py; the Rav, 3/12/2026, ledger 10.2:
+    "העמוד הזה צריך להיות זהה בצורתו לעמוד השער בכרך א"). skip(text) → True leaves a line out (and its height in).
+    A page ends at a page break, a section break that is not continuous, or when its lines fill the text area (פתיחה's
+    title page has no break: Word's next page starts where the page is full; a picture's height is not counted, nor
+    the pages before the page-th one: use it for the first pages)."""
+    res = StyleResolver(document)
+    paras = document.paragraphs
+    body = document.element.body
+    sect = next((p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) for p in paras
+                 if p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None), body.find(qn("w:sectPr")))
+    height, width = _area(sect)
+    y, lines, n = 0.0, [], 0
+    for p in paras:
+        if n > page:
+            break
+        ind_el = p._p.find(qn("w:pPr") + "/" + qn("w:ind"))
+        v = ind_el.get(qn("w:left")) or ind_el.get(qn("w:start")) if ind_el is not None else None
+        start_ind = int(v) / 20 if v else 0.0
+        align = _pformat(p, "alignment")
+        centered = "CENTER" in str(align) or (align is None and not start_ind)
+        before, after = _pformat(p, "space_before"), _pformat(p, "space_after")
+        if n == page and before is not None and lines:
+            y += before.pt
+        pieces = [[]]
+        for r in p.runs:
+            font, size, bold = res.format(r, p)
+            for part in re.split("(\n|" + MARK + "|\f)", r.text):
+                if part in ("\n", MARK, "\f"):
+                    pieces.append([part])
+                elif part:
+                    pieces[-1].append((part, size, bold, font))
+            if any(b.get(qn("w:type")) == "page" for b in r._r.iter(qn("w:br"))) and MARK not in r.text:
+                pieces.append([MARK])
+        for piece in pieces:
+            if piece and piece[0] in (MARK, "\f"):
+                n += 1
+                if n > page:
+                    break
+                y = 0.0                 # the page starts after the break
+                continue
+            if y >= height:             # the page is full: the next one (a picture's height is not counted)
+                n += 1
+                y = 0.0
+                if n > page:
+                    break
+            if n != page:
+                continue
+            runs = [x for x in piece if x not in ("\n",)]
+            size = max((x[1] for x in runs), default=10.0)
+            text = "".join(x[0] for x in runs).strip()
+            if LET.sub("", text) and not (skip and skip(text)):
+                lettered = [x for x in runs if LET.sub("", x[0])]
+                big = max(lettered, key=lambda x: x[1])
+                lines.append(WLine(text, y / height, start_ind / width, centered, big[1],
+                                   all(x[2] for x in lettered), big[3]))
+            y += _line_height(p, size)
+        if n == page and after is not None:
+            y += after.pt
+        # a section break that is not continuous ends the page too
+        sp = p._p.find(qn("w:pPr") + "/" + qn("w:sectPr"))
+        if sp is not None:
+            kind = sp.find(qn("w:type"))
+            if kind is None or kind.get(qn("w:val")) != "continuous":
+                n += 1
+                y = 0.0
+    return lines
 
 
 def layout_rules(docx_path: str) -> List[tuple]:

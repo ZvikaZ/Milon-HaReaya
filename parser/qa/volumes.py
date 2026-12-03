@@ -119,6 +119,48 @@ def contents_numbers(doc, book, s, lines):
     return out
 
 
+def contents_bold(doc, s, path=FRONT2) -> list:
+    """Volume 2's contents page prints a heading line ("כרך שני", "התוכן:", "מדורים:", "נספחות:"...: every line not
+    opening with "–") bold where Word's runs are (the Rav, 3/12/2026, ledger 10.5: "נספחות:" in Word 11B, "להדגיש").
+    Word's lines: a paragraph's runs cut at line breaks, bold by StyleResolver (bCs)."""
+    import docx
+    from format_classifier import StyleResolver
+    document = docx.Document(path)
+    res = StyleResolver(document)
+    lines, seen_break = [], False
+    for p in document.paragraphs:
+        if seen_break:
+            cur = []
+            for r in p.runs:
+                bold = res.format(r, p)[2]
+                for k, piece in enumerate(r.text.split("\n")):
+                    if k:
+                        lines.append(cur)
+                        cur = []
+                    cur.append((piece, bold))
+            lines.append(cur)
+        if any(b.get(docx.oxml.ns.qn("w:type")) == "page" for b in p._p.iter(docx.oxml.ns.qn("w:br"))):
+            seen_break = True
+    spans = [sp for b in doc[s + 1].get_text("dict")["blocks"] for ln in b.get("lines", ()) for sp in ln["spans"]
+             if letters(sp["text"])]
+    out = []
+    for line in lines:
+        text_ = "".join(t for t, _ in line).strip()
+        if not letters(text_) or text_.startswith(("–", "-")):
+            continue
+        want = any(b for t, b in line if letters(t))
+        first = letters(text_.split()[0])
+        # its first word opens a span (a span may hold the line's other words too, in either order)
+        got = [("Bold" in sp["font"]) for sp in spans
+               if letters(sp["text"]).startswith(first) or letters(sp["text"]).endswith(first[::-1])]
+        if not got:
+            out.append(f"contents: the line '{text_}' is not on PDF page {s + 2}")
+        elif got[0] != want:
+            out.append(f"contents: '{text_}' prints {'bold' if got[0] else 'regular'}, Word's is "
+                       f"{'bold' if want else 'regular'}")
+    return out
+
+
 def index_pages(vol1, index, op) -> list:
     """מפתח הערכים in volume 1 (the Rav, 3/12/2026: Q43 "כך לעשות.", shrink Word's pages to the book's; Q44 "לא –
     בלי לשונית"): right after the opening pages, each Word page's text on a page of the book's size, no tab, a blank
@@ -142,9 +184,75 @@ def index_pages(vol1, index, op) -> list:
     after = op + index.page_count
     if index.page_count % 2 and letters(text(vol1[after])):
         out.append(f"volume 1 page {after + 1}: the index has {index.page_count} pages, the page after it is not blank")
-    first = op + index_pdf.pages_added(index.page_count)        # 0-based: page א
+    first = op + index_pdf.pages_added(index.page_count)        # 0-based: the page after the index
     if first % 2:
-        out.append(f"volume 1: page א on PDF page {first + 1}, a right-hand page")
+        out.append(f"volume 1: the page after the index on PDF page {first + 1}, a right-hand page")
+    return out
+
+
+def title_rows(page):
+    """A title page's lines: (top, size, letters), top down."""
+    rows = []
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", ()):
+            t = letters("".join(s["text"] for s in ln["spans"]))
+            if t:
+                rows.append((round(ln["bbox"][1], 1), max(s["size"] for s in ln["spans"]), t))
+    return sorted(rows)
+
+
+def opening1(vol1, doc, book, op, added) -> list:
+    """Volume 1 opens as the Rav's files (3/12/2026, ledger 10.11: after the index "צריך לבוא כאן עוד עמוד שער עם
+    מילון הראיה (בעמוד שמאלי. ועמוד ימני ריק אחריו) כמו בוורד אצלי"): its own title page (פתיחה's first page, the
+    editor's page markers aside), a blank page, the index, the book's title page (only the book's name, on a
+    left-hand page), a blank page, then the body from א on a left-hand page."""
+    import volume2
+    import front
+    out = []
+    if not os.path.exists(front.PATH):
+        print(f"  ({front.PATH} is not here: volume 1 opens with the book's title page, as before)")
+        return out
+    if book.front != 2:
+        return [f"milon.aux: {book.front} front pages before the book's title page, not 2 (volume 1's title page, back)"]
+    want = collections.Counter(letters(" ".join(ln.text for ln in volume2.title_lines(front.PATH))))
+    if collections.Counter(letters(text(doc[0]))) != want:
+        out.append(f"volume 1's page 1: not the title page of {front.PATH} ({text(doc[0])[:40]!r})")
+    if letters(text(doc[1])):
+        out.append(f"volume 1's page 2: not blank ({text(doc[1])[:30]!r})")
+    k = op + added                                   # 0-based in milon-1.pdf: the page after the index
+    name = vol1[k] if vol1 and k < vol1.page_count else None
+    if name is None or letters(text(name)) not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or k % 2:
+        out.append(f"volume 1's PDF page {k + 1}: not the book's title page alone on a left-hand page "
+                   f"({text(name)[:30] if name else None!r})")
+    if vol1 and k + 1 < vol1.page_count and letters(text(vol1[k + 1])):
+        out.append(f"volume 1's PDF page {k + 2}: not blank after the book's title page")
+    body = k + 2
+    hn = header_number(vol1[body]) if vol1 and body < vol1.page_count else None
+    if body % 2 or hn != ("א", "L"):
+        out.append(f"volume 1's PDF page {body + 1}: the body's first page, numbered {hn}, want א on the left")
+    return out
+
+
+def title_shapes(doc, s) -> list:
+    """Volume 2's title page in the shape of volume 1's (the Rav, 3/12/2026, ledger 10.2: "העמוד הזה צריך להיות זהה
+    בצורתו לעמוד השער בכרך א"; 10.3: "לעשות רווח בין השורות האלה כשורה וחצי" between מהדורה and ירושלים): the two
+    printed pages line by line, each line's top within 2pt and its size within 0.5pt; the gap between those two
+    lines at least 1.5 of their lines."""
+    import front
+    out = []
+    one, two = title_rows(doc[0]), title_rows(doc[s - 1])
+    if os.path.exists(front.PATH):
+        if len(one) != len(two):
+            return [f"title pages: volume 1's has {len(one)} lines, volume 2's {len(two)}"]
+        for a, b in zip(one, two):
+            if abs(a[0] - b[0]) > 2 or abs(a[1] - b[1]) > 0.5:
+                out.append(f"title pages: volume 2's line '{b[2][:12]}' at {b[0]:.0f}pt {b[1]:.1f}pt, volume 1's "
+                           f"'{a[2][:12]}' at {a[0]:.0f}pt {a[1]:.1f}pt")
+    m = next((r for r in two if "מהדורה" in r[2] or "הרודהמ" in r[2]), None)
+    j = next((r for r in two if "ירושלים" in r[2] or "םילשורי" in r[2]), None)
+    if m and j and j[0] - m[0] < 1.5 * m[1] * 1.2:
+        out.append(f"volume 2's title page: {j[0] - m[0]:.0f}pt between מהדורה and ירושלים, less than a line and a half "
+                   f"({1.5 * m[1] * 1.2:.0f}pt)")
     return out
 
 
@@ -160,7 +268,8 @@ def main():
     s = book.start                               # 1-based PDF page of volume 2's first page
     parts = [pymupdf.open(base + "-%d.pdf" % k) if os.path.exists(base + "-%d.pdf" % k) else None for k in (1, 2)]
     # מפתח הערכים in volume 1 (index_pdf.py; the Rav, 3/12/2026, ledger 9.5, 9.6)
-    index = pymupdf.open(index_pdf.PDF) if os.path.exists(index_pdf.PDF) else None
+    src = index_pdf.RAV_PDF if os.path.exists(index_pdf.RAV_PDF) else index_pdf.PDF
+    index = pymupdf.open(src) if os.path.exists(src) else None
     if index is None and os.path.exists(index_pdf.DOCX):
         bad.append(f"{index_pdf.DOCX} is here but not its PDF: volume 1 has no מפתח הערכים")
     added = index_pdf.pages_added(index.page_count) if index else 0
@@ -178,6 +287,15 @@ def main():
                     bad.append(f"PDF page {i + 1}: its text differs in the cut file")
                     break
             bad += index_pages(parts[0], index, op)
+            bad += opening1(parts[0], doc, book, op, added)
+    bad += title_shapes(doc, s)
+    # each section's key (volume2.add_keys: its title's first word) once: the .aux's last definition wins, so a shared
+    # key gives a contents line another section's page (plan-round-10 G)
+    content = os.path.join(os.path.dirname(pdf), "content.tex")
+    if os.path.exists(content):
+        with open(content, encoding="utf-8") as f:
+            keys = collections.Counter(re.findall(r"\\milonnextkey\{([^}]*)\}", f.read()))
+        bad += [f"the key '{k}' names {n} sections (contents page numbers)" for k, n in keys.items() if n > 1]
     if (s - 1) % 2:
         bad.append(f"volume 1 has {s - 1} pages: it does not end on a whole sheet")
     # volume 2 opens as the old print (the Rav's answer 32, 2/12/2026, ledger 8.1-8.2: "זהה לצורת ההדפסה
@@ -210,6 +328,7 @@ def main():
         bad.append(f"PDF page {first_numbered} (volume 2's first body page): number {hn}, counted {v}/{k}; "
                    f"want ז on the left")
     bad += contents_numbers(doc, book, s, contents_lines)
+    bad += contents_bold(doc, s)
 
     # each volume's tabs share its own page height (polythumbs: from \fancytabsTop 1.6cm to \milonthumbbottom 2cm
     # above the paper's foot, 1mm gaps, \milonthumbslotsi/ii slots): its first tab's text in the top slot, its

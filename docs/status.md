@@ -9,8 +9,23 @@
 
 ## Now
 
+- **3/12 evening, the Rav's round 10 (his answers to file 9 + notes on both volumes + a new פתיחה): built 4/12.**
+  Files: `parser/review/2026-12-03-rav-answers-9/`; ledger rows 10.1-10.18; plan `docs/plan-round-10.md` (reviewer:
+  REJECT with 10 points, all taken, then APPROVE). His answers: Q47 the font stays; Q48 the contents right, "נספחות:"
+  bold (our bug); Q49 as the old print, and he asks whether we want photos; Q50 black and white, he edits the index
+  DOCX himself. Built, each check red first: "נספחות:" bold (A); title pages at Word's places, volume 2's in volume
+  1's shape (B); volume 1 opens with פתיחה's title page and a blank, the index, then "מילון הראיה" and a blank (C);
+  one-column introductions higher, never ending below the page's middle (D); the two-column introduction at the
+  page's top, its heading above the columns (E); פסוקים' motto two lines lower, leading ×1.15 (F); the appendices'
+  contents back: "התוכן:" 12pt, the list two lines under it with page numbers (G); the Rav's own index PDF used when
+  there (H). New פתיחה installed (old kept as `.2026-12-02`); `--web` + web_check OK (not deployed).
+  **For the Rav (the user relays, no file yet):** yes, photos of a few front pages of the old print (10.6); the PDF
+  his own Word makes of מפתח הערכים, with the black-and-white version (10.8, 10.9: our Word breaks its pages
+  elsewhere); the header "מפתח הגדרות הרצי"ה והרד"ך" is set in Word (10.10). Next questions file: the web session's
+  two circle links, והכליון° and ומאור־השכל° (10.17, 10.18).
+
 - **3/12 the Rav's round 9 (his answers to file 8 + notes on volume 1 + a new DOCX): built; questions file 9 SENT
-  to the Rav (3/12), waiting for his answers.** Plan `docs/plan-round-9.md` (reviewer: REJECT on its text, then APPROVE); ledger rows
+  to the Rav (3/12), answered 3/12 evening (round 10 above).** Plan `docs/plan-round-9.md` (reviewer: REJECT on its text, then APPROVE); ledger rows
   9.1-9.10 (`review/rav-ledger.md`; 8.14, 8.21, 8.22, 8.25, 8.27 closed). Done (`7d31ad3`), each check red first: a
   short introduction (up to 200 words, no footnote) in one column in the page's middle, and no tab on any
   introduction's clean page (9.8, 9.9: מוות, מקומות as he marked; by the rule מספרים, השגחה, מלאכים; מדרגות stays in

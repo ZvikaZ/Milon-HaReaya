@@ -27,6 +27,16 @@ from format_classifier import StyleResolver  # noqa: E402
 logger = logging.getLogger(__name__)
 
 SECTIONS_CSV = "front_sections.csv"
+PATH = os.path.join("input_dict", "פתיחה.docx")
+
+# the editor's page markers, "(עמ' 2 )", "(עמ' 4" (the old print's page, a note to himself): a bracketed עמ' and a
+# number (digits, or letters with or without quote marks), alone on its line; the closing bracket may be missing
+_MARKER = re.compile(r"^\(\s*עמ['׳]\s*[\dא-ת\"״'׳]+\s*\)?$")
+
+
+def page_marker(text: str) -> bool:
+    """A line that is only an editor's page marker (not printed on a title page: volume2.py)."""
+    return bool(_MARKER.match(text.strip()))
 
 
 def key(text):

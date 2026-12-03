@@ -24,7 +24,8 @@
   new entries in blue/green, ledger 9.11); + notices; reviewed three more times): folder
   `parser/review/2026-12-03-rav-questions-9/` (gitignored): "מילון הראיה - שאלות 9.pdf" (15 pages), both volumes,
   "פתק לרב.txt"; spec
-  `parser/lab/tradeoffs9/rav9.json`. Site not redeployed with the 3/12 DOCX (needs the user's OK).
+  `parser/lab/tradeoffs9/rav9.json`. **Site deployed 3/12 with the DOCX of 3/12** (the user's OK): preview suite 86
+  passed, then live, live suite 86 passed (10 skipped by design each).
 
 - **2/12 the Rav's round 8 (his answers to file 7 + notes on both volumes + a new DOCX, פתיחה.doc, "שער לכרך ב",
   "מפתח הערכים"): built, and questions file 8 ready for the user to send.** Plan `docs/plan-round-8.md`; ledger rows

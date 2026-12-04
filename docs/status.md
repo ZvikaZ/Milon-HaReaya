@@ -9,7 +9,10 @@
 
 ## Now
 
-- **3/12 evening, the Rav's round 10 (his answers to file 9 + notes on both volumes + a new פתיחה): built 4/12.**
+- **3/12 evening, the Rav's round 10 (his answers to file 9 + notes on both volumes + a new פתיחה): built 4/12
+  (`de52dc1`). OPEN: check_all 18 of 19 pass; `qa/text_oracle.py` reports 5 differences (lost 1, changed 3, added
+  1), not looked at yet (likely the appendices' contents back: "התוכן:" via `\milonsized`, the added page numbers).
+  Next: find them (`output/check_all.log`), fix or accept, rerun check_all, commit.**
   Files: `parser/review/2026-12-03-rav-answers-9/`; ledger rows 10.1-10.18; plan `docs/plan-round-10.md` (reviewer:
   REJECT with 10 points, all taken, then APPROVE). His answers: Q47 the font stays; Q48 the contents right, "נספחות:"
   bold (our bug); Q49 as the old print, and he asks whether we want photos; Q50 black and white, he edits the index

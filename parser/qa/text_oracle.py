@@ -362,14 +362,14 @@ DASH_RULE = {("body", "–", "-"), ("body", "—", "-")}
 
 
 LEADER_MIN = 5  # a dot leader: at least this many "." in a row
-PAGE_NUMBER = re.compile(r"^[א-ת׳״]+$")
+PAGE_NUMBER = re.compile(r"^([א-ת׳״]+|\d+)$")   # the book's, or the index's Word number (the front's contents)
 
 
 def contents_rule(f: Finding) -> Optional[Tuple[int, int]]:
     """A back's contents list (texer \\milonbackconline, the Rav's round 10, ledger 10.16): each "- <title>" line of
     Word prints its title, a dot leader and its part's page, without the dash. (Word's dashes, the PDF's leaders) in
     the finding when it is made of those only (each leader with an optional page number after it), else None."""
-    if f.part != "body" or any(t.word != "-" for t in f.lost):
+    if f.part != "body" or any(t.word not in ("-", "–") for t in f.lost):
         return None
     words, i, leaders = [t.word for t in f.added], 0, 0
     while i < len(words):

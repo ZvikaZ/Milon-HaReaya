@@ -9,6 +9,17 @@
 
 ## Now
 
+- **4/12, the front (פתיחה) in the printed book (ledger 10.6, 10.7; plan `docs/plan-front-matter.md`, reviewer
+  REJECT x2 then APPROVE; your "אין צורך לצלם. תסתדר בלי": no photos of the old print, so built from Word's pages).**
+  Volume 1: its title page, the rest of פתיחה (22 pages with the title page: dedication at Word's places, the
+  prefaces as running text with their footnotes in Word's numbers, the abbreviation lists in two columns, the
+  contents with each section's page), the index (its Word numbers from 23 match: it opens on page 23), then "מילון
+  הראיה" (-1) and the body (א). New check `qa/front_print.py` (in check_all). Open for **questions file 10**: the
+  contents' lines naming front sections have no page (the front is unnumbered: number it?); the editor's hidden
+  markers "(עמ' 2)", "(עמ' 5)" left out; then 10.17, 10.18 (circle links, answers back to the web session).
+  Still for the Rav (no file): his own Word PDF of the index with the black-and-white version (10.8, 10.9); the
+  רצי"ה part's header set in Word (10.10). Photos no longer needed (10.6).
+
 - **3/12 evening, the Rav's round 10 (his answers to file 9 + notes on both volumes + a new פתיחה): built 4/12
   (`de52dc1`). check_all: all 19 pass (4/12): `qa/text_oracle.py`'s 5 differences were the contents back's lines
   (Word's "-" → a dot leader and the page), now accepted by rule, counted against texer's `\milonbackconline` lines.

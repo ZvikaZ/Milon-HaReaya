@@ -70,19 +70,44 @@ def word_pdf(docx_path: str = DOCX, pdf_path: str = PDF):
     return pdf_path
 
 
+def first_number(path):
+    """The number Word printed on the index's first page (its header or footer band, 80pt), or None: the contents
+    line "מפתח הערכים" shows it (docs/plan-front-matter.md R6)."""
+    import pymupdf as fitz
+    if not path or not os.path.exists(path):
+        return None
+    with fitz.open(path) as idx:
+        h = idx[0].rect.height
+        nums = [int(w[4]) for w in idx[0].get_text("words") if w[4].isdigit() and (w[1] < 80 or w[3] > h - 80)]
+    return nums[0] if nums else None
+
+
 def pages_added(index_count: int) -> int:
     """The pages the index takes in volume 1: its own, and a blank one when they are odd."""
     return index_count + index_count % 2
 
 
-def add(volume_pdf: str, index_pdf: str) -> int:
-    """Put the index's pages into volume_pdf after its opening pages; returns how many pages were added."""
+def front_pages(aux: str) -> int:
+    """The pages before the index: volume 1's front (its title page and the rest of פתיחה, padded to an even count),
+    milon.aux's \\milonfrontpages (docs/plan-front-matter.md R7); OPENING_PAGES when the aux has none."""
+    import re
+    if aux and os.path.exists(aux):
+        with open(aux, encoding="utf-8", errors="replace") as f:
+            m = re.findall(r"\\gdef\s*\\milonfrontpages\{(\d+)\}", f.read())
+        if m:
+            return int(m[-1])
+    return OPENING_PAGES
+
+
+def add(volume_pdf: str, index_pdf: str, after: int = OPENING_PAGES) -> int:
+    """Put the index's pages into volume_pdf after its first `after` pages (its front); returns how many pages were
+    added."""
     import pymupdf as fitz
     vol, idx = fitz.open(volume_pdf), fitz.open(index_pdf)
-    assert vol.page_count > OPENING_PAGES, volume_pdf
+    assert vol.page_count > after, volume_pdf
     w, h = vol[0].rect.width, vol[0].rect.height
     out = fitz.open()
-    out.insert_pdf(vol, from_page=0, to_page=OPENING_PAGES - 1)
+    out.insert_pdf(vol, from_page=0, to_page=after - 1)
     for k in range(idx.page_count):
         src = idx[k].rect
         s = min(w / src.width, h / src.height)
@@ -91,13 +116,12 @@ def add(volume_pdf: str, index_pdf: str) -> int:
         page.show_pdf_page(fitz.Rect((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), idx, k)
     if idx.page_count % 2:
         out.new_page(width=w, height=h)
-    out.insert_pdf(vol, from_page=OPENING_PAGES, to_page=vol.page_count - 1)
+    out.insert_pdf(vol, from_page=after, to_page=vol.page_count - 1)
     added = pages_added(idx.page_count)
     tmp = volume_pdf + ".tmp"
     out.save(tmp)
     out.close()
     vol.close()
     os.replace(tmp, volume_pdf)
-    logger.info("%s: מפתח הערכים's %d pages after page %d (%d added)", volume_pdf, idx.page_count, OPENING_PAGES,
-                added)
+    logger.info("%s: מפתח הערכים's %d pages after page %d (%d added)", volume_pdf, idx.page_count, after, added)
     return added

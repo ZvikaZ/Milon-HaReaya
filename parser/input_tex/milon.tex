@@ -267,15 +267,73 @@
 % 3/12/2026, the Rav's round 10: each title page's lines at Word's places (texer, volume2.py: \milontitleline), volume
 % 2's in the shape of volume 1's (ledger 10.2: "זהה בצורתו לעמוד השער בכרך א"); volume 1 opens with its title page
 % (פתיחה's first page) and a blank back, then מפתח הערכים (index_pdf), then the book's title page \mybookname
-% (10.11: "צריך לבוא כאן עוד עמוד שער עם מילון הראיה (בעמוד שמאלי. ועמוד ימני ריק אחריו)"). The counter starts
-% at -3 there, so \mybookname stays page -1 and the body א.
+% (10.11: "צריך לבוא כאן עוד עמוד שער עם מילון הראיה (בעמוד שמאלי. ועמוד ימני ריק אחריו)"). Since 4/12/2026
+% (docs/plan-front-matter.md; ledger 10.6) the rest of פתיחה follows the title page (\milonfrontbegin ...
+% \milonfrontend), then the index; \milonfrontend sets the counter so \mybookname stays page -1 and the body א.
 \newcommand{\milontitleline}[5]{\milonbackline{#1}{0}{1}%
   {\ifnum#4=\@ne\hebrewfonthadassah\fi\fontsize{#2}{\dimexpr#2pt*6/5\relax}\selectfont\ifnum#3=\@ne\bfseries\fi
    #5\par}}
-\newcommand{\milonvolumeonefront}[1]{\milonendcols\setcounter{page}{-3}%
-  \immediate\write\@mainaux{\string\gdef\string\milonfrontpages{2}}% (qa/pages.py: the pages before \mybookname)
-  \thispagestyle{empty}{#1\par}\clearpage
-  \thispagestyle{empty}\null\clearpage\global\milon@colsclosedtrue}
+\newcommand{\milonvolumeonefront}[1]{\milonendcols
+  \thispagestyle{empty}{#1\par}\clearpage\global\milon@colsclosedtrue}
+% The front (texer, src/front.py: פתיחה's pages after its title page; the Rav, 3/12/2026, ledger 10.6, Q49: "כמו
+% בהדפסה הקודמת", without photos of it: by Word's pages, for his marks): one column, no running header, number,
+% rule or tab (R5); each group of Word's pages from a new page (\milonfrontpage); a blank Word page a blank page;
+% a short page's lines at Word's heights (\milonfrontplaced, as \milontitleline); running text at Word's size,
+% alignment and spacing (\milonfrontpar{align c/r/l/j}{size}{before}{after}{indent}{text}); an empty paragraph
+% a line of white (\milonfrontskip{size}); a list's tab line (\milonfronttab{size}{first}{second}{rest}); a
+% contents page (\milonfronthead, \milonfrontconline with its section's page, \milonfrontconnum with the index's
+% printed number); footnotes with Word's numbers through LaTeX's own \footnote (\milonfrontnote: not milonpage's
+% \milonfootnote, whose ids are the body's). \milonfrontend pads the front (title page included) to an even count,
+% so the index and \mybookname open on left-hand pages, writes the count to milon.aux (\milonfrontpages: qa/pages.py,
+% index_pdf: the index goes after it) and sets the counter: \mybookname -1, the body א.
+% (\holdinginserts: milonpage sets it globally at every multicols' start and leaves it after the environment; LaTeX's
+% own output routine needs it 0, or the front's footnotes stay in the page and are lost; the next multicols sets it
+% again)
+% (\topskip 0: a placed page's first line at its place like the others; with the body's \topskip it sat a line lower)
+\newcommand{\milonfrontbegin}{\begingroup\pagestyle{milonclean}\parindent\z@\parskip\z@\topskip\z@
+  \global\holdinginserts\z@}
+\newcommand{\milonfrontpage}{\par\clearpage\thispagestyle{milonclean}}
+\newcommand{\milonfrontblank}{\null}
+% (a placed line's leading is below its size and \lineskip off: Word's pitch, scaled to our shorter page, is less
+% than ours, and \milonbackline never puts a line higher than the one before it, so at our leading a page of short
+% lines, the dedication, drifts down; so each line goes to its own place)
+\newcommand{\milonfrontplaced}[4]{\ifdim#1pt<\z@\par\noindent\else\milonbackline{#1}{0}{#3}\fi
+  {\fontsize{#2}{\dimexpr#2pt*3/5\relax}\selectfont\lineskiplimit-\maxdimen #4\par}}
+\newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*7/5\relax}}
+\newcommand{\milonfrontpar}[6]{\par\ifdim#3pt>\z@\vspace{#3pt}\fi
+  {\fontsize{#2}{\dimexpr#2pt*7/5\relax}\selectfont
+   \if c#1\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\noindent
+   \else\if l#1\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hfill
+   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hspace*{#5pt}\fi\fi
+   #6\par}\ifdim#4pt>\z@\vspace{#4pt}\fi}
+% a list line: the first part (an abbreviation, a sign) at the start, its dash, then the rest at one indent
+% (\milonfronttabwidth), a wrapped line under the rest; \milonfronttabcont a continuation line at that indent
+\newlength{\milonfronttabwidth}\setlength{\milonfronttabwidth}{9.5em}
+\newlength{\milonfrontdashwidth}\setlength{\milonfrontdashwidth}{1.5em}
+\newcommand{\milonfronttab}[4]{\par{\fontsize{#1}{\dimexpr#1pt*7/5\relax}\selectfont
+  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
+  \hangindent\milonfronttabwidth\hangafter\@ne
+  \noindent\makebox[\dimexpr\milonfronttabwidth-\milonfrontdashwidth\relax][s]{#2\hfill}%
+  \makebox[\milonfrontdashwidth][s]{#3\hfill}#4\par}}
+\newcommand{\milonfronttabcont}[2]{\par{\fontsize{#1}{\dimexpr#1pt*7/5\relax}\selectfont
+  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
+  \hangindent\milonfronttabwidth\hangafter\z@\noindent #2\par}}
+% (a contents page at Word's single line spacing, 1.2 of the size: Word fits it on one page)
+\newcommand{\milonfronthead}[3]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+  \noindent\ifnum#2=\@ne\bfseries\fi #3\par}}
+\newcommand{\milonfrontconline}[3]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+  \noindent\hspace*{1em}#2\ifx\\#3\\\hfill\else\dotfill\milonpageof{#3}\fi\par}}
+\newcommand{\milonfrontconnum}[4]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+  \noindent{\ifnum#2=\@ne\bfseries\fi #3}\dotfill#4\par}}
+\newcommand{\milonfrontnote}[2]{\footnote[#1]{\myfootnotesize #2}}
+% (after its last \clearpage the page holds LaTeX's zero-height \clearpage marker, \write\m@ne{}\vbox{}; with
+% nothing after it the next \clearpage, \mybookname's \part, shipped it as a page, so \mybookname printed on PDF
+% page N+3, numbered 1: a one-shot output routine throws it away)
+\newcommand{\milonfrontend}{\par\clearpage
+  \ifodd\ReadonlyShipoutCounter\thispagestyle{empty}\null\clearpage\fi
+  {\output{\global\setbox\@tempboxa\box\@cclv\global\deadcycles\z@}\penalty-\@M}%
+  \immediate\write\@mainaux{\string\gdef\string\milonfrontpages{\the\ReadonlyShipoutCounter}}%
+  \endgroup\setcounter{page}{-1}}
 \newcommand{\milonvolumefront}[2]{%
   \thispagestyle{empty}{#1\par}\clearpage
   \thispagestyle{empty}\null\clearpage

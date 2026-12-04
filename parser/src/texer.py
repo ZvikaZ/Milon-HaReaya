@@ -9,6 +9,7 @@ import re
 
 import bidi
 import dashes
+import front as front_matter
 import index_pdf
 import layout_requests
 import volume2
@@ -70,7 +71,8 @@ def cut_volumes(aux, pdf):
         logger.info("%s: PDF pages %d-%d", o, a + 1, b + 1)
     index = index_pdf.source()
     if index:
-        index_pdf.add(outs[0], index)
+        # after volume 1's front (its title page and פתיחה's pages: \milonfrontpages; docs/plan-front-matter.md R7)
+        index_pdf.add(outs[0], index, index_pdf.front_pages(aux))
 
 
 def direction_commands(data: str) -> str:
@@ -607,6 +609,9 @@ class LatexProcessor:
                         title1 = volume2.volume1_title()
                         if title1:
                             data += "\n\\milonvolumeonefront{%s}\n" % title1
+                            # the rest of פתיחה after its title page (docs/plan-front-matter.md; ledger 10.6)
+                            data += front_matter.tex(front_matter.print_pages(),
+                                                     index_pdf.first_number(index_pdf.source())) + "\n"
                     else:
                         command = "\\mytitle"
                     data = self.add_line_to_data(

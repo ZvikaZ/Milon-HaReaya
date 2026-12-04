@@ -1,0 +1,274 @@
+"""The front matter (input_dict/פתיחה.docx after its title page) in the printed book (docs/plan-front-matter.md).
+
+    uv run python qa/front_print.py [tex/milon.pdf]
+
+The Rav, 3/12/2026 (ledger 10.6, Q49): the front pages "כמו בהדפסה הקודמת"; with no photos of the old print (the
+user, 4/12: "תסתדר בלי") they print by פתיחה's Word pages (src/front.py print_pages), for his marks. Checks, on the
+PDF pages before the book's title page (milon.aux's \\milonfrontpages, N):
+1. the text: every word, number and mark of פתיחה after its title page printed there, in order, and nothing else
+   but the contents' dot leaders and page numbers (text_oracle's tokens and pairing; the footnotes apart);
+2. every group of Word pages (front.FGroup: a Word page that opens after a break or after white) opens a PDF page,
+   a blank Word page is a blank page;
+3. a placed page's lines at Word's heights (each line's top, as a fraction of the text area, within a line);
+4. a contents line naming a body section shows the page its section opens on (milon.aux's \\milonsecpage);
+5. N even (the index and the book's title page then open on left-hand pages), the book's title page counted -1 and
+   the body's first page 1 (א);
+6. reported: the index's first printed number against N + 1 (10.7: the Rav renumbers his index);
+7. no running header, page number, rule or tab on the front pages;
+8. the front's footnotes are LaTeX's own: milonpage's milon.fnl holds a row for each of the body's notes only.
+Without input_dict/פתיחה.docx: nothing to check. Exit 1 on any finding.
+"""
+import os
+import re
+import sys
+
+import pymupdf
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, "src")
+import front  # noqa: E402
+import pages  # noqa: E402
+import pdfmodel  # noqa: E402
+import text_oracle  # noqa: E402
+
+LET = re.compile(r"[^א-ת]")
+LEADER = re.compile(r"^\.+$")
+HEAD_Y = 90       # pt: a running header's words above it
+LINE = 14.0       # pt: "within a line"
+
+
+def tokens(text):
+    """A text's tokens as a Hebrew reader meets them (text_oracle.reading_tokens on text that carries bidi.py's
+    marks already: front._segments isolates each paragraph as Word orders it)."""
+    import bidi
+    out = []
+    for part in re.split(f"({bidi.LRI}[^{bidi.PDI}]*{bidi.PDI})", text):
+        if part.startswith(bidi.LRI):
+            out += text_oracle.tokens_of(text_oracle.clean(part[1:-1]))[::-1]
+        else:
+            out += text_oracle.tokens_of(text_oracle.clean(part))
+    return out
+
+
+def word_tokens(groups):
+    """Word's tokens of the front after its title page: (body, notes), the editor's markers left out."""
+    body, notes = [], []
+    for g in groups:
+        for p in g.paras:
+            for ln in "".join(pc[0] for pc in p.pieces if len(pc) < 5).split("\n"):
+                if front.page_marker(ln):
+                    continue
+                body += [text_oracle.Tok(t, ("front", p.index)) for t in tokens(ln.replace("\t", " "))]
+        for n in sorted(g.notes):
+            # the note's runs joined (a pointed word comes letter by letter), its paragraphs apart
+            notes += [text_oracle.Tok(t, ("note", n)) for t in tokens("".join(it["text"] for it in g.notes[n]))]
+    return body, notes
+
+
+def pdf_tokens(pdf, n_front):
+    """The front pages' tokens (PDF pages 2..N): (body, notes, [(page, its body tokens)])."""
+    body, notes, per_page = [], [], []
+    for page in pdfmodel.load(pdf, front=True):
+        if not 2 <= page.number <= n_front:
+            continue
+        # (a footnote's mark is no text: footnote numbers are compared as notes, by order)
+        spans = [s for ln in page.lines for s in ln.spans if not s.is_mark] + \
+            [s for s in page.headings if not s.is_mark]
+        mine, rows = [], []
+        for ln in text_oracle.group_lines(spans):
+            row = [text_oracle.Tok(t, (page.number, None)) for t in text_oracle.line_tokens(ln)]
+            mine += row
+            rows.append(row)
+        body += mine
+        per_page.append((page.number, mine, rows))
+        for ln in text_oracle.group_lines(page.footnote_spans):
+            notes += [text_oracle.Tok(t, (page.number, None)) for t in text_oracle.line_tokens(ln, note=True)]
+    return body, notes, per_page
+
+
+def contents_findings(found, content):
+    """The contents page's differences (text_oracle.contents_rule: Word's "–" before a line, the PDF's dot leader and
+    page number after it), accepted while Word's dashes are at most the contents' lines (\\milonfrontconline) and the
+    leaders at most those lines and the index's (\\milonfrontconnum); the rest, and all when the counts are off."""
+    lines = nums = 0
+    if os.path.exists(content):
+        with open(content, encoding="utf-8") as f:
+            t = f.read()
+        lines, nums = t.count("\\milonfrontconline"), t.count("\\milonfrontconnum")
+    rule = [(f, text_oracle.contents_rule(f.__class__("body", f.lost, f.added, f.before, f.page)))
+            for f in found if f.part == "front"]
+    rule = [(f, c) for f, c in rule if c is not None]
+    dashes, leaders = sum(c[0] for _, c in rule), sum(c[1] for _, c in rule)
+    print(f"contents: {lines} lines and {nums} with the index's number; Word's dashes {dashes}, the PDF's leaders "
+          f"{leaders}")
+    if dashes <= lines and leaders <= lines + nums:
+        ids = {id(f) for f, _ in rule}
+        return [f for f in found if id(f) not in ids]
+    return found
+
+
+def main(argv=None):
+    pdf = (argv or sys.argv[1:] or ["tex/milon.pdf"])[0]
+    if not os.path.exists(front.PATH):
+        print(f"{front.PATH} is not here: no front matter to check")
+        return 0
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except AttributeError:
+        pass
+    book = pages.Book(pdf)
+    n = book.front
+    groups = front.print_pages()
+    bad = []
+    doc = pymupdf.open(pdf)
+
+    # 5. the count and the numbers after it
+    if n % 2:
+        bad.append(f"milon.aux: {n} front pages (title page included): odd, the index would open on a right-hand page")
+    if n < 1 + len(groups):
+        bad.append(f"milon.aux: {n} front pages, fewer than the title page and {len(groups)} groups of Word pages")
+    if book.number(n + 1) != (1, -1) or book.number(n + 3) != (1, 1):
+        bad.append(f"the book's title page (PDF page {n + 1}) counted {book.number(n + 1)}, the body's first page "
+                   f"{book.number(n + 3)}: want -1 and 1")
+    # (the counts above come from milon.aux; the PDF itself: the book's title right after the front, then a blank page.
+    # Until 4/12/2026 LaTeX's \clearpage marker left after the front made a stray page first: the title on N+3)
+    title_at = LET.sub("", doc[n].get_text("text")) if n < doc.page_count else ""
+    blank_after = n + 1 < doc.page_count and not LET.sub("", doc[n + 1].get_text("text"))
+    if title_at not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or not blank_after:
+        bad.append(f"PDF page {n + 1}: not the book's title page followed by a blank page ({title_at[:20]!r})")
+
+    # 1. the text
+    wb, wn = word_tokens(groups)
+    pb, pn, per_page = pdf_tokens(pdf, n)
+    found = text_oracle.findings("front", wb, pb) + text_oracle.findings("front notes", wn, pn)
+    found = contents_findings(found, os.path.join(os.path.dirname(pdf), "content.tex"))
+    bad += [f"text: {f.describe()}" for f in found[:30]]
+    if len(found) > 30:
+        bad.append(f"text: and {len(found) - 30} more")
+
+    # 2. each group opens a PDF page: its first tokens open a front page, in order
+    firsts = []
+    for g in groups:
+        toks = []
+        for p in g.paras:
+            toks += [t for ln in p.text.split("\n") if not front.page_marker(ln)
+                     for t in tokens(ln.replace("\t", " ")) if LET.sub("", t)]
+            if len(toks) >= 3:
+                break
+        firsts.append((g.kind, toks[:3]))
+    k = 0
+    for kind, toks in firsts:
+        while k < len(per_page):
+            page_toks = [t.word for t in per_page[k][1] if LET.sub("", t.word)]
+            if kind == "blank" and not page_toks:
+                break
+            if toks and page_toks[:len(toks)] == toks:
+                break
+            k += 1
+        if k == len(per_page):
+            bad.append(f"no front page opens with the {kind} group {' '.join(toks)!r}")
+            break
+        k += 1
+
+    # 3. a placed page's lines at Word's heights
+    area_top, area_h = 3.5 * 72 / 2.54, doc[0].rect.height - (3.5 + 1.8) * 72 / 2.54
+    for g in groups:
+        if g.kind != "placed" or not g.tops:
+            continue
+        toks = [t for p in g.paras for ln in p.text.split("\n") if not front.page_marker(ln)
+                for t in tokens(ln) if LET.sub("", t)][:2]
+        hit = next((num for num, pt, _ in per_page if [t.word for t in pt if LET.sub("", t.word)][:2] == toks), None)
+        if hit is None:
+            continue
+        rows = sorted({round(ln["bbox"][1]) for b in doc[hit - 1].get_text("dict")["blocks"]
+                       for ln in b.get("lines", ()) if "".join(s["text"] for s in ln["spans"]).strip()})
+        merged = []
+        for y in rows:
+            if not merged or y - merged[-1] > 2:
+                merged.append(y)
+        if len(merged) != len(g.tops):
+            bad.append(f"PDF page {hit}: {len(merged)} lines, Word's page {len(g.tops)}")
+            continue
+        # each line where Word has it, relative to the first line (whose top sits a line's height under its place)
+        shift = merged[0] - (area_top + g.tops[0] * area_h)
+        if abs(shift) > 2 * LINE:
+            bad.append(f"PDF page {hit}: its first line {shift:.0f}pt from Word's place")
+        for y, t in zip(merged, g.tops):
+            want = area_top + t * area_h + shift
+            if abs(y - want) > LINE / 3:
+                bad.append(f"PDF page {hit}: a line at {y:.0f}pt, Word's place {want:.0f}pt")
+
+    # 4. the contents' numbers: every line with a leader shows its key's page (milon.aux)
+    aux = os.path.splitext(pdf)[0] + ".aux"
+    secs = {}
+    if os.path.exists(aux):
+        with open(aux, encoding="utf-8", errors="replace") as f:
+            for key, num in re.findall(r"\\milonsecpage\{([^}]*)\}\{(-?\d+)\}", f.read()):
+                secs[key] = int(num)
+    content = os.path.join(os.path.dirname(pdf), "content.tex")
+    lines = []
+    if os.path.exists(content):
+        with open(content, encoding="utf-8") as f:
+            lines = re.findall(r"\\milonfrontconline\{[^}]*\}\{([^}]*)\}\{([^}]*)\}", f.read())
+    import volumes
+    leader_rows = [[t.word for t in row] for _, _, rows in per_page for row in rows
+                   if any(LEADER.match(t.word) for t in row)]
+    for name, key in lines:
+        if not key:
+            continue
+        if key not in secs:
+            if book.start:      # the whole book (a slice before volume 2 lacks most sections)
+                bad.append(f"contents: '{name}' (key {key}): no section of the book writes that key")
+            continue
+        want = secs[key]
+        # the line with a dot leader that names it: its number is the token after the leader
+        shown = None
+        letters = LET.sub("", name)
+        for words in leader_rows:
+            if letters and LET.sub("", "".join(words)).startswith(letters):
+                k = max(i for i, w in enumerate(words) if LEADER.match(w))
+                shown = words[k + 1] if k + 1 < len(words) else None
+                break
+        if shown is None or volumes.numeral(LET.sub("", shown)) != want:
+            bad.append(f"contents: '{name}' shows {shown!r}, its section opens on page {want}")
+
+    # 6. the index's first printed number (reported)
+    import index_pdf
+    src = index_pdf.RAV_PDF if os.path.exists(index_pdf.RAV_PDF) else index_pdf.PDF
+    if os.path.exists(src):
+        num = index_pdf.first_number(src)
+        print(f"(the index's first page is numbered {num} in its PDF; the front takes {n} pages, so it opens on "
+              f"page {n + 1}{'' if num == n + 1 else ': for the Rav (10.7)'})")
+
+    # 8. the front's footnotes are LaTeX's own (\milonfrontnote): milonpage's record (milon.fnl) holds the body's only
+    fnl = os.path.join(os.path.dirname(pdf), "milon.fnl")
+    if os.path.exists(fnl) and os.path.exists(content):
+        with open(fnl, encoding="utf-8", errors="replace") as f:
+            rows = sum(1 for ln in f if ln.strip())
+        with open(content, encoding="utf-8") as f:
+            body_notes = f.read().count("\\myfootnote{")
+        if rows != body_notes:
+            bad.append(f"milon.fnl: {rows} rows, the body's \\myfootnote {body_notes}")
+
+    # 7. no header, number, rule or tab
+    for num in range(2, n + 1):
+        p = doc[num - 1]
+        top = [w for w in p.get_text("words") if w[1] < HEAD_Y]
+        white = [s for b in p.get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]
+                 if s["color"] == 0xFFFFFF and s["text"].strip()]
+        rules = [d for d in p.get_drawings() if d["rect"].y1 < HEAD_Y]
+        if top or white or rules:
+            bad.append(f"PDF page {num}: a header ({' '.join(w[4] for w in top)[:30]!r}), a tab or a rule")
+
+    kinds = {}
+    for g in groups:
+        kinds[g.kind] = kinds.get(g.kind, 0) + 1
+    print(f"{pdf}: the front = PDF pages 1-{n} (title page included); Word's groups {kinds}; "
+          f"{len(wb)} words and marks, {len(wn)} in notes; {len(bad)} findings")
+    for b in bad:
+        print("  " + b)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

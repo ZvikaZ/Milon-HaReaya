@@ -188,10 +188,22 @@ def printed_words(line: "Line", gap: float = 1.2, counted=re.compile(r"[א-תA-Z
     return sum(1 for w in words if counted.search(w))
 
 
-def load(path: str) -> List[Page]:
+def load(path: str, front: bool = False) -> List[Page]:
+    """The PDF's pages; without the pages printed from other DOCXs than the book's (front=False: volume 1's front,
+    פתיחה, and volume 2's opening pages, pages.Book.front_pages(): the book's checks read the body; since 4/12/2026,
+    docs/plan-front-matter.md, the front holds pages of running text, lists and LaTeX's own footnotes)."""
     doc = pymupdf.open(path)
+    skip = set()
+    if not front:
+        import os
+        import sys
+        sys.path.insert(0, os.path.dirname(__file__))
+        import pages as pages_mod
+        skip = pages_mod.Book(path).front_pages()
     pages = []
     for pg in doc:
+        if pg.number + 1 in skip:
+            continue
         page = Page(number=pg.number + 1)
         # footnote rule: the horizontal line under the header rule. It can be high on the page: a page whose
         # footnotes are long (milonpage.sty puts every footnote on its mark's page) or one long footnote.

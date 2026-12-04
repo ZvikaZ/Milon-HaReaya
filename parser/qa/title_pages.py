@@ -41,10 +41,17 @@ import volumes  # noqa: E402
 contents = {}
 
 
+def load_model(pdf_path: str):
+    """pdfmodel's pages, one per PDF page (indexed with the PDF's), the pages from other DOCXs empty (the front:
+    pages.Book.front_pages(), docs/plan-front-matter.md)."""
+    skip = pages_mod.Book(pdf_path).front_pages()
+    return [pdfmodel.Page(number=p.number) if p.number in skip else p for p in pdfmodel.load(pdf_path, front=True)]
+
+
 def contents_pages(pdf_path: str, ppages) -> dict:
     """Every big title's first word → its page's printed number (the first page it opens)."""
     book = pages_mod.Book(pdf_path)
-    model = pdfmodel.load(pdf_path)
+    model = load_model(pdf_path)
     out = {}
     for k, page in enumerate(model):
         for s in page.headings:
@@ -68,7 +75,7 @@ def word_pages(docx_path: str) -> List[WPage]:
 
 def pdf_pages(pdf_path: str):
     """Per PDF page: (letters of its big text, letters of its body text, letters of its running header)."""
-    model = pdfmodel.load(pdf_path)
+    model = load_model(pdf_path)
     doc = pymupdf.open(pdf_path)
     out = []
     for page, pg in zip(model, doc):
@@ -168,7 +175,7 @@ def column_headings(headings, pdf_path: str, ppages) -> List[str]:
     both columns, which start level under it (their first lines within 1pt), and the running header of the list's
     pages is the heading (without its colon) until the page where Word goes back to one column."""
     out = []
-    model = pdfmodel.load(pdf_path)
+    model = load_model(pdf_path)
     for text in headings:
         key = LET.sub("", text)
         n = next((k for k, (_, body, _) in enumerate(ppages) if key in body or key[::-1] in body), None)
@@ -325,7 +332,7 @@ def intro_pages(intros, pdf_path: str, ppages) -> List[str]:
     middle (Intro.one_column, 9.8) or else in two columns, the right one longer by two lines at most; a longer
     one runs under the header "<title>, הגדרות מבוא" (intro_headers checks the header after it)."""
     found = []
-    model = pdfmodel.load(pdf_path)
+    model = load_model(pdf_path)
     doc = pymupdf.open(pdf_path)
     motos = moto_titles()
     for it in intros:

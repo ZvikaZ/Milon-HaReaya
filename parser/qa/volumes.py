@@ -204,21 +204,22 @@ def title_rows(page):
 def opening1(vol1, doc, book, op, added) -> list:
     """Volume 1 opens as the Rav's files (3/12/2026, ledger 10.11: after the index "צריך לבוא כאן עוד עמוד שער עם
     מילון הראיה (בעמוד שמאלי. ועמוד ימני ריק אחריו) כמו בוורד אצלי"): its own title page (פתיחה's first page, the
-    editor's page markers aside), a blank page, the index, the book's title page (only the book's name, on a
-    left-hand page), a blank page, then the body from א on a left-hand page."""
+    editor's page markers aside), the rest of פתיחה (since 4/12/2026; qa/front_print.py), the index, the book's title
+    page (only the book's name, on a left-hand page), a blank page, then the body from א on a left-hand page."""
     import volume2
     import front
     out = []
     if not os.path.exists(front.PATH):
         print(f"  ({front.PATH} is not here: volume 1 opens with the book's title page, as before)")
         return out
-    if book.front != 2:
-        return [f"milon.aux: {book.front} front pages before the book's title page, not 2 (volume 1's title page, back)"]
+    # the front: the title page, then the rest of פתיחה (qa/front_print.py checks those pages; docs/plan-front-matter
+    # .md R7: an even count, the index after it)
+    if book.front != op or op < 2 or op % 2:
+        return [f"milon.aux: {book.front} front pages before the book's title page, the index after {op}: want one "
+                f"even count of 2 or more"]
     want = collections.Counter(letters(" ".join(ln.text for ln in volume2.title_lines(front.PATH))))
     if collections.Counter(letters(text(doc[0]))) != want:
         out.append(f"volume 1's page 1: not the title page of {front.PATH} ({text(doc[0])[:40]!r})")
-    if letters(text(doc[1])):
-        out.append(f"volume 1's page 2: not blank ({text(doc[1])[:30]!r})")
     k = op + added                                   # 0-based in milon-1.pdf: the page after the index
     name = vol1[k] if vol1 and k < vol1.page_count else None
     if name is None or letters(text(name)) not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or k % 2:
@@ -273,7 +274,7 @@ def main():
     if index is None and os.path.exists(index_pdf.DOCX):
         bad.append(f"{index_pdf.DOCX} is here but not its PDF: volume 1 has no מפתח הערכים")
     added = index_pdf.pages_added(index.page_count) if index else 0
-    op = index_pdf.OPENING_PAGES
+    op = index_pdf.front_pages(base + ".aux")   # the index after volume 1's front (\milonfrontpages)
     if None in parts:
         bad.append("milon-1.pdf or milon-2.pdf missing")
     else:

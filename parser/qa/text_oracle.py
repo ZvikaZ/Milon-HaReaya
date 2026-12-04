@@ -361,6 +361,36 @@ ACCEPTED: Dict[Tuple[str, str, str], str] = {}
 DASH_RULE = {("body", "–", "-"), ("body", "—", "-")}
 
 
+LEADER_MIN = 5  # a dot leader: at least this many "." in a row
+PAGE_NUMBER = re.compile(r"^[א-ת׳״]+$")
+
+
+def contents_rule(f: Finding) -> Optional[Tuple[int, int]]:
+    """A back's contents list (texer \\milonbackconline, the Rav's round 10, ledger 10.16): each "- <title>" line of
+    Word prints its title, a dot leader and its part's page, without the dash. (Word's dashes, the PDF's leaders) in
+    the finding when it is made of those only (each leader with an optional page number after it), else None."""
+    if f.part != "body" or any(t.word != "-" for t in f.lost):
+        return None
+    words, i, leaders = [t.word for t in f.added], 0, 0
+    while i < len(words):
+        j = i
+        while j < len(words) and words[j] == ".":
+            j += 1
+        if j - i < LEADER_MIN:
+            return None
+        leaders += 1
+        i = j + 1 if j < len(words) and PAGE_NUMBER.match(words[j]) else j
+    return len(f.lost), leaders
+
+
+def contents_line_count(content_tex: str) -> int:
+    """texer's contents lines (\\milonbackconline): the most the contents rule may account for, each side."""
+    try:
+        return open(content_tex, encoding="utf-8").read().count("\\milonbackconline")
+    except OSError:
+        return 0
+
+
 def dash_rule_count(debug_path: str) -> int:
     pages_ = json.load(open(debug_path, encoding="utf-8"))
     n = 0
@@ -394,12 +424,21 @@ def main(argv=None) -> int:
     expected = dash_rule_count(args.debug)
     if len(by_rule) == expected:
         found = [f for f in found if f.key() not in DASH_RULE]
+    by_contents = [(f, contents_rule(f)) for f in found]
+    by_contents = [(f, c) for f, c in by_contents if c is not None]
+    lines = contents_line_count(os.path.join(os.path.dirname(args.pdf), "content.tex"))
+    dashes_, leaders = (sum(c[k] for _, c in by_contents) for k in (0, 1))
+    contents_ok = dashes_ == leaders == lines
+    if contents_ok:
+        found = [f for f in found if f not in [g for g, _ in by_contents]]
     bad = [f for f in found if f.key() not in ACCEPTED]
     ok = [f for f in found if f.key() in ACCEPTED]
     kinds = collections.Counter(("lost" if not f.added else "added" if not f.lost else "changed") for f in bad)
     print(f"Word: body {len(wb)} tokens, notes {len(wn)}; PDF: body {len(pb)}, notes {len(pn)}")
     print(f"dashes after a headword printed '-' (dashes.py): {len(by_rule)}, the parse's {expected}"
           + ("" if len(by_rule) == expected else ": they differ, each listed below"))
+    print(f"contents lines printed with a dot leader for Word's dash (\\milonbackconline): {lines}; Word's dashes "
+          f"{dashes_}, the PDF's leaders {leaders}" + ("" if contents_ok else ": they differ, each listed below"))
     for f in ok:
         print("   accepted", f.describe(), "-", ACCEPTED[f.key()])
     print(f"{len(bad)} differences between Word's text and the PDF's {dict(kinds)}; {len(ok)} accepted")

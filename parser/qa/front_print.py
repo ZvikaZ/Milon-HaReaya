@@ -157,6 +157,7 @@ def main(argv=None):
                 break
         firsts.append((g.kind, toks[:3]))
     k = 0
+    starts = []
     for kind, toks in firsts:
         while k < len(per_page):
             page_toks = [t.word for t in per_page[k][1] if LET.sub("", t.word)]
@@ -168,7 +169,13 @@ def main(argv=None):
         if k == len(per_page):
             bad.append(f"no front page opens with the {kind} group {' '.join(toks)!r}")
             break
+        starts.append((kind, k))
         k += 1
+    # a contents page or a page of short lines is one Word page: one page here too (until 5/12/2026 the contents
+    # went on to a second page)
+    for (kind, a), (_, b) in zip(starts, starts[1:]):
+        if kind in ("contents", "placed") and b - a > 1:
+            bad.append(f"PDF page {per_page[a][0]}: the {kind} group takes {b - a} pages, Word's one")
 
     # 3. a placed page's lines at Word's heights
     area_top, area_h = 3.5 * 72 / 2.54, doc[0].rect.height - (3.5 + 1.8) * 72 / 2.54

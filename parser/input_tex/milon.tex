@@ -318,12 +318,13 @@
 \newcommand{\milonfronttabcont}[2]{\par{\fontsize{#1}{\dimexpr#1pt*7/5\relax}\selectfont
   \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
   \hangindent\milonfronttabwidth\hangafter\z@\noindent #2\par}}
-% (a contents page at Word's single line spacing, 1.2 of the size: Word fits it on one page)
-\newcommand{\milonfronthead}[3]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+% (a contents page at 1.1 of the size: Word fits it on one page at its single spacing, 1.2, on a taller page; at
+% 1.2 ours went on to a second page)
+\newcommand{\milonfronthead}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
   \noindent\ifnum#2=\@ne\bfseries\fi #3\par}}
-\newcommand{\milonfrontconline}[3]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+\newcommand{\milonfrontconline}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
   \noindent\hspace*{1em}#2\ifx\\#3\\\hfill\else\dotfill\milonpageof{#3}\fi\par}}
-\newcommand{\milonfrontconnum}[4]{\par{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont
+\newcommand{\milonfrontconnum}[4]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
   \noindent{\ifnum#2=\@ne\bfseries\fi #3}\dotfill#4\par}}
 \newcommand{\milonfrontnote}[2]{\footnote[#1]{\myfootnotesize #2}}
 % (after its last \clearpage the page holds LaTeX's zero-height \clearpage marker, \write\m@ne{}\vbox{}; with

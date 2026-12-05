@@ -9,6 +9,15 @@
 
 ## Now
 
+- **5/12, questions file 10 READY for the user to review, then send:** `parser/review/2026-12-05-rav-questions-10/`
+  (שאלות 10, 24 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`
+  from the frozen build `lab/b10q`). Q51 the front pages (for his marks), Q52 number the front?, Q53 the yeshiva's
+  logo in פתיחה (17×19cm, our Word draws it over the title page; not printed), Q54 the white markers "(עמ' 2)",
+  "(עמ' 5)", Q55 a request on מפתח הערכים (first number 21 now, not 23; the רצי"ה header; his own Word's PDF),
+  Q56-57 the circle links והכליון°, ומאור־השכל° (answers → the web session). Ledger 10.19-10.22. Fixed on the way
+  (check_all 19/19 each): a stray page before "מילון הראיה" (LaTeX's \clearpage marker), the contents on one page
+  (the front is now 20 pages, the index opens on 21), the dedication's lines evenly spaced (baselines).
+
 - **4/12, the front (פתיחה) in the printed book (ledger 10.6, 10.7; plan `docs/plan-front-matter.md`, reviewer
   REJECT x2 then APPROVE; your "אין צורך לצלם. תסתדר בלי": no photos of the old print, so built from Word's pages).**
   Volume 1: its title page, the rest of פתיחה (22 pages with the title page: dedication at Word's places, the

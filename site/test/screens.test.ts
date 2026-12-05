@@ -252,6 +252,9 @@ describe('search as you type', () => {
     await until(() => $$('ul.sugg .members a').length === g.n
       && $$('ul.sugg .members a').every((a) => a.textContent!.trim() && a.textContent!.trim() !== '…'), 'the members');
     expect(row.getAttribute('aria-expanded')).toBe('true');
+    // aria-controls names the list (one id: entry ids hold spaces)
+    expect(row.getAttribute('aria-controls')).not.toMatch(/\s/);
+    expect($('ul.sugg .members')!.id).toBe(row.getAttribute('aria-controls'));
     const links = $$('ul.sugg .members a');
     expect(links.map((a) => a.getAttribute('href'))).toEqual(g.members.map((x) => m.R.entryHash(x.id)));
     expect(new Set(links.map((a) => a.getAttribute('href'))).size).toBe(g.n);

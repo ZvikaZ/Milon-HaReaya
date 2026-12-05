@@ -295,7 +295,7 @@ function GroupRow({ g, q, open }: { g: Group; q: string; open: Opener }) {
         () => { asked.current = false; if (alive.current) setSnips(g.members.map(() => '')); });
     }
   };
-  const list = 'grp-' + g.id;
+  const list = 'grp-' + g.id.replace(/\s/g, '_');     // aria-controls is a list of ids: no spaces
   return (
     <Fragment>
       <button type="button" class={'grp' + (on ? ' on' : '')} aria-expanded={on} aria-controls={list} onClick={toggle}>

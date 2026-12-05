@@ -10,11 +10,13 @@
 ## Now
 
 - **5/12, questions file 10 READY for the user to review, then send:** `parser/review/2026-12-05-rav-questions-10/`
-  (שאלות 10, 24 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`
-  from the frozen build `lab/b10q`). Q51 the front pages (for his marks), Q52 number the front?, Q53 the yeshiva's
-  logo in פתיחה (17×19cm, our Word draws it over the title page; not printed), Q54 the white markers "(עמ' 2)",
-  "(עמ' 5)", Q55 a request on מפתח הערכים (first number 21 now, not 23; the רצי"ה header; his own Word's PDF),
-  Q56-57 the circle links והכליון°, ומאור־השכל° (answers → the web session). Ledger 10.19-10.22. Fixed on the way
+  (שאלות 10, 27 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`
+  from the frozen build `lab/b10q`; reviewed in 3 passes at the user's "ושוב ושוב"). Q51 the front pages (for his
+  marks), Q52 volume 1's contents (from פתיחה) against volume 2's: "שמות וכנויים תארים אלהיים" and 2 of the 4
+  appendix parts, Q53 number the front?, Q54 the yeshiva's logo in פתיחה (17×19cm, our Word draws it over the title
+  page; not printed), Q55 the white markers "(עמ' 2)", "(עמ' 5)", Q56 a request on מפתח הערכים (first number 21
+  now, not 23; the רצי"ה header; his own Word's PDF), Q57-58 the circle links והכליון°, ומאור־השכל° (answers → the
+  web session). Ledger 10.19-10.24. Fixed on the way
   (check_all 19/19 each): a stray page before "מילון הראיה" (LaTeX's \clearpage marker), the contents on one page
   (the front is now 20 pages, the index opens on 21), the dedication's lines evenly spaced (baselines).
 

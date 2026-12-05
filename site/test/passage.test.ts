@@ -169,6 +169,16 @@ describe('the passage (shownOf)', () => {
     expect(got.every((s) => s !== null)).toBe(true);
   });
 
+  it('a headword row\'s opening words (strict): a failed snip file rejects, and the next try fetches it again', async () => {
+    const S = await load();
+    net.fail = (rel) => rel.startsWith('snip/');
+    await expect(S.snippetsOf([0, 1], true)).rejects.toThrow('snip/000.json');
+    expect(await S.snippetsOf([0, 1])).toEqual(['', '']);      // not strict: as entries without a text
+    net.fail = null;
+    const got = await S.snippetsOf([0, 1], true);
+    expect(got.every((s) => s.length > 0)).toBe(true);
+  });
+
   it('prepareQuery fetches no shard: an opened entry\'s marks cost stop.json only', async () => {
     const S = await load();
     await S.prepareQuery('אמונה ובטחון');

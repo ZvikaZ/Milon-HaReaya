@@ -274,14 +274,18 @@ function loadStop(): Promise<Set<string>> {
   return getJson<string[]>('search/stop.json', []).then((a) => new Set(a));
 }
 
-function snipFile(n: number): Promise<string[]> {
-  return getJson<string[]>('snip/' + ('00' + n).slice(-3) + '.json', []);
+// `strict`: a file that did not come rejects, instead of reading as entries without a text
+function snipFile(n: number, strict = false): Promise<string[]> {
+  const u = 'snip/' + ('00' + n).slice(-3) + '.json';
+  if (!strict) return getJson<string[]>(u, []);
+  return getJson<string[] | null>(u, null).then((a) => { if (!a) throw new Error(u); return a; });
 }
 
-// The opening words of these entries (by their place in the book), '' for one without a text
-export async function snippetsOf(idxs: number[]): Promise<string[]> {
+// The opening words of these entries (by their place in the book), '' for one without a text. `strict`: rejects
+// when a file did not come (a headword row's entries, 5/12/2026: a lost signal is not "no text", and is retried).
+export async function snippetsOf(idxs: number[], strict = false): Promise<string[]> {
   const files = Array.from(new Set(idxs.map((i) => Math.floor(i / SNIP_ENTRIES))));
-  const got = new Map(await Promise.all(files.map(async (f) => [f, await snipFile(f)] as const)));
+  const got = new Map(await Promise.all(files.map(async (f) => [f, await snipFile(f, strict)] as const)));
   return idxs.map((i) => (got.get(Math.floor(i / SNIP_ENTRIES)) || [])[i % SNIP_ENTRIES] || '');
 }
 
@@ -660,7 +664,7 @@ export async function searchText(q: string, limit = 50): Promise<Result> {
   const need2: number[] = [];
   for (const [idx] of top) { const f = Math.floor(idx / SNIP_ENTRIES); if (!(f in files)) { files[f] = []; need2.push(f); } }
   const firstIdx = top.slice(0, FIRST_SHOWN).map((x) => x[0]);
-  const [got, shown] = await Promise.all([Promise.all(need2.map(snipFile)), shownFor(firstIdx, preds, TEXT_TIMEOUT)]);
+  const [got, shown] = await Promise.all([Promise.all(need2.map((f) => snipFile(f))), shownFor(firstIdx, preds, TEXT_TIMEOUT)]);
   need2.forEach((f, i) => { files[f] = got[i]; });
 
   const hits: Hit[] = [];

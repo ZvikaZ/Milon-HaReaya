@@ -18,7 +18,9 @@ test('store pictures', async ({ page, browser }) => {
   // 2. reading: the general entries, a little into the text
   await page.goto('/#/search?q=' + encodeURIComponent('אמונה'));
   await settle(page);
-  await page.locator('.sugg li a').first().click();
+  // אמונה's row holds 12 entries: it opens in place (5/12/2026); the first of them, as before
+  await page.locator('.sugg button.grp').first().click();
+  await page.locator('.sugg .members a').first().click();
   await settle(page);
   await shot('2-reader');
 

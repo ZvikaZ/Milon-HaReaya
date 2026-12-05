@@ -6,7 +6,7 @@ import { loadIndex, loadToc } from './data';
 import { addSearch, openTab, searches } from './state';
 import { Icon } from './icons';
 import {
-  didYouMean, headsReady, isExact, loadHeads, markerFor, searchText, shownFor, suggest, unquote, type Hit, type Preds,
+  didYouMean, headsReady, isExact, loadHeads, markerFor, searchText, shownFor, snippetsOf, suggest, unquote, type Hit, type Preds,
   type Shown,
   type Sugg,
 } from './search';
@@ -77,19 +77,22 @@ export function searchKey(e: KeyboardEvent, q: string) {
   }
 }
 
-type Group = { hw: string; sec: string; id: string; n: number; fuzzy?: boolean };
+// `members`: the row's entries, in the suggestions' order (the first is `id`, what Enter opens)
+type Group = { hw: string; sec: string; id: string; n: number; fuzzy?: boolean; members: { id: string; idx: number }[] };
 // `hq`: the query the text's hits are for. While the search for a newer one runs, the older hits stay, dimmed.
 // `dym`: "did you mean" for `hq`, when the text found nothing (#9); emptied at every keystroke.
 type Found = { q: string; groups: Group[]; hits: Hit[]; hq: string; total: number; match: (w: string) => boolean; preds: Preds; dym: string[] } | null;
 
-// the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"), opening the first; quote
-// marks aside ("אמון" and אמון are one headword)
+// the same headword in the same section is one row ("אהבה, ערכים כלליים, 4 ערכים"); quote marks aside ("אמון"
+// and אמון are one headword). Until 5/12/2026 the row opened the first entry, with no way to the others (the
+// user: "דמיון, 2 ערכים" gave one of them); now a click opens the row in place, listing them (GroupRow).
 const bare = (s: string) => s.replace(/["'״׳]/g, '').trim();
 function group(s: Sugg[]): Group[] {
   const out: Group[] = [];
   for (const x of s) {
     const g = out.find((y) => bare(y.hw) === bare(x.hw) && y.sec === x.sec);
-    if (g) g.n++; else out.push({ hw: x.hw, sec: x.sec, id: x.id, n: 1, fuzzy: x.fuzzy });
+    if (g) { g.n++; g.members.push({ id: x.id, idx: x.idx }); }
+    else out.push({ hw: x.hw, sec: x.sec, id: x.id, n: 1, fuzzy: x.fuzzy, members: [{ id: x.id, idx: x.idx }] });
   }
   return out;
 }
@@ -228,10 +231,13 @@ export function SearchView({ q }: { q: string }) {
             <h2>ערכים</h2>
             {found.groups[0].fuzzy && <h3 class="tier">בכתיב קרוב</h3>}
             <ul class={'sugg' + (found.groups[0].fuzzy ? ' near' : '')}>{found.groups.map((g) => (
-              <li key={g.id}><a href={entryHash(g.id)} {...open(g.id, g.hw)}>
-                <span class="t"><Head hw={g.hw} q={words} /></span>
-                <span class="s">{g.sec}{g.n > 1 ? ', ' + g.n + ' ערכים' : ''}</span>
-              </a></li>))}</ul>
+              // keyed by the query too: a new query closes an open row
+              <li key={found.q + '|' + g.id}>{g.n > 1
+                ? <GroupRow g={g} q={words} open={open} />
+                : <a href={entryHash(g.id)} {...open(g.id, g.hw)}>
+                  <span class="t"><Head hw={g.hw} q={words} /></span>
+                  <span class="s">{g.sec}</span>
+                </a>}</li>))}</ul>
           </section>
         )}
         {t && found && found.hits.length > 0 && (
@@ -264,6 +270,45 @@ export function SearchView({ q }: { q: string }) {
           : <p class="empty">לא נמצא דבר עבור "{t}". נסו מילה קצרה יותר, צורה אחרת של המילה או כתיב אחר.</p>)}
       </div>
     </div>
+  );
+}
+
+// A headword row of several entries (5/12/2026, docs/plan-search-groups.md): a button that opens in place, listing
+// each entry by its opening words (snip/, the text hits' files), fetched on the first open. A click on one opens
+// it; Ctrl+click or the middle button, in a new tab, as every result.
+type Opener = (id: string, hw: string) => { onClick: (e: MouseEvent) => void; onAuxClick: (e: MouseEvent) => void };
+// A file that did not come (a lost signal) names the entries by their headword for now; the next opening retries.
+// The row lives as long as its query (keyed by it), so a late answer only fills a row still shown.
+function GroupRow({ g, q, open }: { g: Group; q: string; open: Opener }) {
+  const [on, setOn] = useState(false);
+  const [snips, setSnips] = useState<string[] | null>(null);
+  const asked = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const toggle = () => {
+    const now = !on;
+    setOn(now);
+    if (now && !asked.current) {
+      asked.current = true;
+      snippetsOf(g.members.map((x) => x.idx), true).then(
+        (s) => { if (alive.current) setSnips(s); },
+        () => { asked.current = false; if (alive.current) setSnips(g.members.map(() => '')); });
+    }
+  };
+  const list = 'grp-' + g.id;
+  return (
+    <Fragment>
+      <button type="button" class={'grp' + (on ? ' on' : '')} aria-expanded={on} aria-controls={list} onClick={toggle}>
+        <span class="t"><Head hw={g.hw} q={q} /></span>
+        <span class="s">{g.sec + ', ' + g.n + ' ערכים'}<span aria-hidden="true"><Icon n="chev" size={16} /></span></span>
+      </button>
+      {on && (
+        <ul class="members" id={list}>{g.members.map((x, i) => (
+          <li key={x.id}><a href={entryHash(x.id)} {...open(x.id, g.hw)}>
+            <span>{snips ? (snips[i] || g.hw) : '…'}</span>
+          </a></li>))}</ul>
+      )}
+    </Fragment>
   );
 }
 

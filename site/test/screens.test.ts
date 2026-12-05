@@ -131,6 +131,8 @@ const pageBox = () => $('.sbox input') as HTMLInputElement;
 const headerBox = () => $('.searchpill input') as HTMLInputElement;
 // the entries a result list links to (a link of a text hit carries the query too: F8)
 const hitIds = () => $$('a.hit').map((a) => (a.getAttribute('href') || '').replace(/\?.*$/, ''));
+// a headword row: a link (one entry) or a button that opens in place (several, 5/12/2026); HW's is a button
+const ROW = 'ul.sugg > li > a, ul.sugg > li > button.grp';
 
 beforeEach(() => {
   ctl.calls = [];
@@ -208,7 +210,7 @@ describe('search as you type', () => {
     await searchReady(m);
     type(pageBox(), HW);
     await until(() => $$('a.hit').length > 0, 'the text results');
-    const first = $('ul.sugg li a')!;
+    const first = $(ROW)!;
     expect(first.querySelector('mark')!.textContent).toBe(HW);
     const r = ctl.results.get(HW)!;
     expect(text('section:last-of-type h2')).toContain(String(r.total));
@@ -219,18 +221,76 @@ describe('search as you type', () => {
     const m = await app('#/search');
     await searchReady(m);
     type(pageBox(), HW);
-    await until(() => $('ul.sugg li a'), 'the headwords');
-    const href = $('ul.sugg li a')!.getAttribute('href');
+    await until(() => $(ROW), 'the headwords');
+    // the first row's first entry (HW's row holds two: Enter opens the first, as before)
+    const V = await import('../src/searchview');
+    const href = m.R.entryHash(V.headRows(HW)[0].id);
     key(pageBox(), 'Enter');
     expect(location.hash).toBe(href);
     expect(m.S.searches.get()[0].q).toBe(HW);
+  });
+
+  // the user, 5/12/2026 ("דמיון, ערכים כלליים, 2 ערכים" opened the first, with no way to the second):
+  // a row of several entries opens in place, each entry with its opening words (docs/plan-search-groups.md)
+  it('a row of several entries opens in place and lists them; a click on one opens it', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const V = await import('../src/searchview');
+    const q = Array.from(new Set(ROWS.map((r) => r[1] || ''))).find((h) => h && V.headRows(h)[0]?.n > 1);
+    expect(q).toBeTruthy();
+    const g = V.headRows(q!)[0];
+    type(pageBox(), q!);
+    await until(() => $('ul.sugg li'), 'the headwords');
+    const row = $('ul.sugg li button.grp') as HTMLButtonElement;
+    expect(row).not.toBeNull();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(row.textContent).toContain(g.n + ' ערכים');
+    expect($('ul.sugg .members')).toBeNull();
+    const before = location.hash;
+    click(row);
+    expect(location.hash).toBe(before);
+    await until(() => $$('ul.sugg .members a').length === g.n
+      && $$('ul.sugg .members a').every((a) => a.textContent!.trim() && a.textContent!.trim() !== '…'), 'the members');
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    const links = $$('ul.sugg .members a');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(g.members.map((x) => m.R.entryHash(x.id)));
+    expect(new Set(links.map((a) => a.getAttribute('href'))).size).toBe(g.n);
+    click(row);
+    await until(() => !$('ul.sugg .members'), 'the row closed');
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    click(row);
+    await until(() => $$('ul.sugg .members a').length === g.n, 'the members again');
+    const second = $$('ul.sugg .members a')[1];
+    const href = second.getAttribute('href');
+    click(second);
+    expect(location.hash).toBe(href);
+    expect(m.S.searches.get()[0].q).toBe(q);
+  });
+
+  it('a new query closes an open row; a row of one entry stays a link', async () => {
+    const m = await app('#/search');
+    await searchReady(m);
+    const V = await import('../src/searchview');
+    const q = Array.from(new Set(ROWS.map((r) => r[1] || ''))).find((h) => h && V.headRows(h)[0]?.n > 1)!;
+    type(pageBox(), q);
+    await until(() => $('ul.sugg li button.grp'), 'the grouped row');
+    click($('ul.sugg li button.grp')!);
+    await until(() => $('ul.sugg .members'), 'the members');
+    expect(V.headRows(HW2).every((x) => x.n === 1)).toBe(true);
+    type(pageBox(), HW2);
+    await until(() => $('ul.sugg > li > a') && !$('ul.sugg .members'), 'the single rows');
+    expect($('ul.sugg li button.grp')).toBeNull();
+    type(pageBox(), q);
+    await until(() => $('ul.sugg li button.grp'), 'the grouped row again');
+    expect($('ul.sugg li button.grp')!.getAttribute('aria-expanded')).toBe('false');
+    expect($('ul.sugg .members')).toBeNull();
   });
 
   it('Escape clears the query', async () => {
     const m = await app('#/search');
     await searchReady(m);
     type(pageBox(), HW);
-    await until(() => $('ul.sugg li a'), 'the headwords');
+    await until(() => $(ROW), 'the headwords');
     key(pageBox(), 'Escape');
     expect(location.hash).toBe('#/search');
     await until(() => pageBox().value === '' && !$('ul.sugg'), 'the cleared screen');
@@ -341,7 +401,7 @@ describe('search as you type', () => {
     await searchReady(m);
     type(headerBox(), HW);
     await until(() => pageBox().value === HW, 'the page box following the header box');
-    await until(() => $('ul.sugg li a'), 'results from the header box');
+    await until(() => $(ROW), 'results from the header box');
     type(pageBox(), HW2);
     await until(() => headerBox().value === HW2, 'the header box following the page box');
     expect(m.R.route.get()).toEqual({ name: 'search', q: HW2 });
@@ -374,8 +434,8 @@ describe('search as you type', () => {
     expect($('.sbox .spin')).not.toBeNull();
     expect($('.results')!.getAttribute('aria-busy')).toBe('true');
     expect($('ul.sugg')).toBeNull();
-    await releaseAll(() => $('ul.sugg li a'), 'the headwords');
-    expect($('ul.sugg li a mark')!.textContent).toBe(HW);
+    await releaseAll(() => $(ROW), 'the headwords');
+    expect($('ul.sugg li .t mark')!.textContent).toBe(HW);
     expect($('.results .loading')).toBeNull();
     expect($('.results')!.getAttribute('aria-busy')).toBe('false');
     await releaseAll(() => $$('a.hit').length > 0, 'the text results');
@@ -390,7 +450,7 @@ describe('search as you type', () => {
     expect($('.sbox .spin')).toBeNull();
     net.fail = null;
     click(button('נסו שוב')!);
-    await until(() => $('ul.sugg li a'), 'the headwords after the retry');
+    await until(() => $(ROW), 'the headwords after the retry');
     expect(text('.results .empty')).toBeNull();
   });
 
@@ -415,13 +475,19 @@ describe('search as you type', () => {
     const m = await app('#/search');
     await searchReady(m);
     type(pageBox(), HW);
-    await until(() => $('ul.sugg li a'), 'the headwords');
-    const a = $('ul.sugg li a')!;
+    // HW's row holds two entries: open it, then each entry opens in a tab (Ctrl+click, the middle button)
+    await until(() => $('ul.sugg li button.grp'), 'the headwords');
+    click($('ul.sugg li button.grp')!);
+    await until(() => $$('ul.sugg .members a').length === 2, 'the row\'s entries');
+    const [a, b] = $$('ul.sugg .members a');
     const n = m.S.tabs.get().length;
     click(a, { ctrlKey: true });
     expect(m.S.tabs.get().length).toBe(n + 1);
     expect(m.S.currentTab().hash).toBe(a.getAttribute('href'));
     expect(m.S.searches.get()[0].q).toBe(HW);
+    b.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(m.S.tabs.get().length).toBe(n + 2);
+    expect(m.S.currentTab().hash).toBe(b.getAttribute('href'));
   });
 });
 

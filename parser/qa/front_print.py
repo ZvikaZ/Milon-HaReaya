@@ -35,6 +35,8 @@ LET = re.compile(r"[^א-ת]")
 LEADER = re.compile(r"^\.+$")
 HEAD_Y = 90       # pt: a running header's words above it
 LINE = 14.0       # pt: "within a line"
+PLACED_TOL = 1.5  # pt: a placed line from Word's place (until 5/12/2026 a line's third, and the dedication's lines
+                  # with vowel points sat up to 3pt high, unevenly spaced)
 
 
 def tokens(text):
@@ -187,7 +189,10 @@ def main(argv=None):
         hit = next((num for num, pt, _ in per_page if [t.word for t in pt if LET.sub("", t.word)][:2] == toks), None)
         if hit is None:
             continue
-        rows = sorted({round(ln["bbox"][1]) for b in doc[hit - 1].get_text("dict")["blocks"]
+        # a line's place: its baseline less its size, as front._pdf_pages measures Word's (a box's top rises with
+        # vowel points)
+        rows = sorted({round(max(s["origin"][1] for s in ln["spans"]) - max(s["size"] for s in ln["spans"]), 1)
+                       for b in doc[hit - 1].get_text("dict")["blocks"]
                        for ln in b.get("lines", ()) if "".join(s["text"] for s in ln["spans"]).strip()})
         merged = []
         for y in rows:
@@ -202,7 +207,7 @@ def main(argv=None):
             bad.append(f"PDF page {hit}: its first line {shift:.0f}pt from Word's place")
         for y, t in zip(merged, g.tops):
             want = area_top + t * area_h + shift
-            if abs(y - want) > LINE / 3:
+            if abs(y - want) > PLACED_TOL:
                 bad.append(f"PDF page {hit}: a line at {y:.0f}pt, Word's place {want:.0f}pt")
 
     # 4. the contents' numbers: every line with a leader shows its key's page (milon.aux)

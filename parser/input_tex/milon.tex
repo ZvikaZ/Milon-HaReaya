@@ -500,10 +500,13 @@
 % the line at Word's place, top and start (right) indent as fractions of the text area; never higher than the text
 % before it. (\penalty\@M: the page builder takes what came before, so \pagetotal is the page so far.)
 % (its own register: \vspace* sets \dimen@ to \prevdepth before it reads its argument)
+% (\prevdepth 0 after the space: the line's baseline one \baselineskip under its place whatever the line before it
+% holds; until 5/12/2026 the interline glue took off the previous line's depth, a point under a letter or a
+% descender, and the dedication's lines came 9-13pt apart for Word's even 10.7)
 \newdimen\milon@backdim
 \newcommand{\milonbackline}[3]{\par\penalty\@M
   \milon@backdim=\dimexpr#1\textheight-\pagetotal-\pagedepth\relax
-  \ifdim\milon@backdim>\z@\vspace*{\milon@backdim}\fi
+  \ifdim\milon@backdim>\z@\vspace*{\milon@backdim}\prevdepth\z@\fi
   \ifnum#3=\@ne\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\relax
   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\relax\fi
   \noindent\ifnum#3=\@ne\else\hspace*{#2\textwidth}\fi\ignorespaces}

@@ -187,9 +187,13 @@ def _pdf_pages(pdf_path):
             lines = []
             for b in page.get_text("dict")["blocks"]:
                 for ln in b.get("lines", []):
-                    t = "".join(s["text"] for s in ln["spans"] if s["color"] != 0xFFFFFF)
+                    spans = [s for s in ln["spans"] if s["color"] != 0xFFFFFF]
+                    t = "".join(s["text"] for s in spans)
                     if t.strip():
-                        lines.append((round(ln["bbox"][1]), -ln["bbox"][2], ln["bbox"][1], t))
+                        # a line's place: its baseline less its size (its box's top rises with vowel points and
+                        # quote marks: until 5/12/2026 the dedication's lines with them sat higher, unevenly spaced)
+                        y = max(s["origin"][1] for s in spans) - max(s["size"] for s in spans)
+                        lines.append((round(y), -ln["bbox"][2], y, t))
             lines.sort()
             # one row per printed line (Word's spans of one line may come as several PDF lines)
             rows = []
@@ -297,7 +301,14 @@ def print_pages(path=PATH, pdf_path=None):
     from docx.oxml.ns import qn
     segs, notes = _segments(path)
     # Word's text area (its last section's page): a placed line's top as a fraction of it
-    sect = docx.Document(path).element.body.find(qn("w:sectPr"))
+    body = docx.Document(path).element.body
+    # the book prints no picture (parse() warns of the main DOCX's too); the DOCX of 3/12/2026 holds one, the
+    # yeshiva's logo under the title page's last line, in a paragraph of exact 12pt spacing (a question for the Rav)
+    pictures = len(body.findall(".//" + qn("w:drawing"))) + len(body.findall(".//" + qn("w:pict"))) + \
+        len(body.findall(".//" + qn("w:object")))
+    if pictures:
+        logger.warning("פתיחה: %d picture(s) in the DOCX, not printed", pictures)
+    sect = body.find(qn("w:sectPr"))
     height, _ = word_pages._area(sect)
     mar = sect.find(qn("w:pgMar"))
     top = int(mar.get(qn("w:top"))) / 20 if mar is not None and mar.get(qn("w:top")) else 72.0

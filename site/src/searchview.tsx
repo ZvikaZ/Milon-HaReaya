@@ -304,6 +304,8 @@ function GroupRow({ g, q, open }: { g: Group; q: string; open: Opener }) {
       </button>
       {on && (
         <ul class="members" id={list}>{g.members.map((x, i) => (
+          // each its own card: as one block of lines they read as one paragraph (the user, 5/12; numbers beside
+          // them were tried and dropped: "a bit ugly")
           <li key={x.id}><a href={entryHash(x.id)} {...open(x.id, g.hw)}>
             <span>{snips ? (snips[i] || g.hw) : '…'}</span>
           </a></li>))}</ul>

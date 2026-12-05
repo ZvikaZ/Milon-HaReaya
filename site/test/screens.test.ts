@@ -258,6 +258,7 @@ describe('search as you type', () => {
     const links = $$('ul.sugg .members a');
     expect(links.map((a) => a.getAttribute('href'))).toEqual(g.members.map((x) => m.R.entryHash(x.id)));
     expect(new Set(links.map((a) => a.getAttribute('href'))).size).toBe(g.n);
+    expect(links.every((a) => a.querySelector('span')!.textContent!.trim().length > 0)).toBe(true);
     click(row);
     await until(() => !$('ul.sugg .members'), 'the row closed');
     expect(row.getAttribute('aria-expanded')).toBe('false');

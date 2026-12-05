@@ -389,14 +389,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sugg button.grp .s { display: inline-flex; align-items: center; gap: 4px; }
 .sugg button.grp svg { display: block; transition: transform .15s; }
 .sugg button.grp.on svg { transform: rotate(180deg); }
-/* each entry a bulleted item: one block of lines read as one paragraph (the user, 5/12/2026; numbers were "a bit
-   ugly", the user asked for small bullets) */
-.sugg .members { list-style: none; margin: 0; padding: 0 12px 8px; }
-.sugg .members a { display: flex; align-items: baseline; gap: 10px; padding: 7px 8px; border-radius: 6px;
-  font-size: 14px; color: var(--ink); text-decoration: none; }
-.sugg .members a::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--cobalt); transform: translateY(-2px); }
-.sugg .members a:hover, .sugg .members a:focus-visible { background: var(--card); }
+/* each entry its own card: one block of lines read as one paragraph (the user, 5/12/2026; numbers, then bullets,
+   were tried: the user chose plain cards) */
+.sugg .members { list-style: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+.sugg .members a { display: block; padding: 9px 12px; background: var(--card);
+  border: 1px solid var(--mist); border-radius: 8px; font-size: 14px; color: var(--ink); text-decoration: none; }
+.sugg .members a:hover, .sugg .members a:focus-visible { border-color: var(--cobalt); }
 .sugg .members a span { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) { .sugg button.grp svg { transition: none; } }
 .hit { display: block; margin-bottom: 8px; padding: 10px 12px; background: var(--card); border: 1px solid var(--mist); border-radius: 12px; text-decoration: none; }

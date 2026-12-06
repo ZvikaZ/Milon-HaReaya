@@ -17,7 +17,8 @@
   page; not printed; 6/12 the user: propose it: our mock `lab/tradeoffs10/logo_mock.pdf` by `lab/scripts/logo_mock.py`,
   the logo under the last line scaled to the room left), Q55 three requests on מפתח הערכים (first number 21 now,
   not 23; the רצי"ה header; his own Word's PDF; rewritten 6/12 as "do X / why"), Q56-57 the circle links והכליון°,
-  ומאור־השכל°, marked as the site only (answers → the web session). The white markers "(עמ' 2)", "(עמ' 5)": the
+  ומאור־השכל°, marked as the site only, each shown by a phone screenshot of the live site with the word's card
+  open (`lab/scripts/b64png.py`, `png2pdf.py`; the user: a screenshot, not the print) (answers → the web session). The white markers "(עמ' 2)", "(עמ' 5)": the
   user 6/12 "ברור שהם מיותרים": a notice line, no question. Ledger 10.19-10.24. Fixed on the way
   (check_all 19/19 each): a stray page before "מילון הראיה" (LaTeX's \clearpage marker), the contents on one page
   (the front is now 20 pages, the index opens on 21), the dedication's lines evenly spaced (baselines).

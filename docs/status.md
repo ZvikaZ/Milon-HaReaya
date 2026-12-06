@@ -9,7 +9,7 @@
 
 ## Now
 
-- **5/12, questions file 10 READY for the user to review, then send:** `parser/review/2026-12-05-rav-questions-10/`
+- **6/12, questions file 10 SENT to the Rav (by the user); waiting for his answers:** `parser/review/2026-12-05-rav-questions-10/`
   (שאלות 10, 27 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`
   from the frozen build `lab/b10q`; reviewed in 3 passes at the user's "ושוב ושוב"). Q51 the front pages (for his
   marks), Q52 volume 1's contents (from פתיחה) against volume 2's: "שמות וכנויים תארים אלהיים" and 2 of the 4

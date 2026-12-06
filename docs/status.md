@@ -14,9 +14,11 @@
   from the frozen build `lab/b10q`; reviewed in 3 passes at the user's "ושוב ושוב"). Q51 the front pages (for his
   marks), Q52 volume 1's contents (from פתיחה) against volume 2's: "שמות וכנויים תארים אלהיים" and 2 of the 4
   appendix parts, Q53 number the front?, Q54 the yeshiva's logo in פתיחה (17×19cm, our Word draws it over the title
-  page; not printed), Q55 the white markers "(עמ' 2)", "(עמ' 5)", Q56 a request on מפתח הערכים (first number 21
-  now, not 23; the רצי"ה header; his own Word's PDF), Q57-58 the circle links והכליון°, ומאור־השכל° (answers → the
-  web session). Ledger 10.19-10.24. Fixed on the way
+  page; not printed; 6/12 the user: propose it: our mock `lab/tradeoffs10/logo_mock.pdf` by `lab/scripts/logo_mock.py`,
+  the logo under the last line scaled to the room left), Q55 three requests on מפתח הערכים (first number 21 now,
+  not 23; the רצי"ה header; his own Word's PDF; rewritten 6/12 as "do X / why"), Q56-57 the circle links והכליון°,
+  ומאור־השכל°, marked as the site only (answers → the web session). The white markers "(עמ' 2)", "(עמ' 5)": the
+  user 6/12 "ברור שהם מיותרים": a notice line, no question. Ledger 10.19-10.24. Fixed on the way
   (check_all 19/19 each): a stray page before "מילון הראיה" (LaTeX's \clearpage marker), the contents on one page
   (the front is now 20 pages, the index opens on 21), the dedication's lines evenly spaced (baselines).
 

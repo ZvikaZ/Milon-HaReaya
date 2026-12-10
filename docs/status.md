@@ -21,7 +21,8 @@
   `lab/tradeoffs11/rav11.json`, frozen build `lab/b11q`. A notice of all done; Q58 (clarifies Q51: the front page for
   page, the approbations at 96%, the front's notes 9pt against Word's 9.5, Word's page beside ours); request 59
   (clarifies Q55.2, found on the second review 11/12: his index PDF has the רצי"ה part's header only on its even pages;
-  119, 121, 123 still "מפתח הערכים"); request 60 (his פתיחה: "כנויים" → "כינויים"; "של כתבי"
+  119, 121, 123 still "מפתח הערכים"; 118, the part's opening page, left to him); third review 11/12: the notice's
+  part-heading page shown (page שסח); request 60 (his פתיחה: "כנויים" → "כינויים"; "של כתבי"
   vs "לכתבי הרצי"ה"; the line "שני מכתבים" 9pt in Word, the others 11). The notice says the site "will" link: deploy
   before or with sending.
 

@@ -19,7 +19,9 @@
   (`6ab9e9b`), **not deployed: waiting for your OK.** **Questions file 11 ready to send** (10/12):
   `parser/review/2026-12-10-rav-questions-11/` (the file, 11 pages; both volumes; the cover note), spec
   `lab/tradeoffs11/rav11.json`, frozen build `lab/b11q`. A notice of all done; Q58 (clarifies Q51: the front page for
-  page, the approbations at 96%, Word's page beside ours); request 59 (his פתיחה: "כנויים" → "כינויים"; "של כתבי"
+  page, the approbations at 96%, the front's notes 9pt against Word's 9.5, Word's page beside ours); request 59
+  (clarifies Q55.2, found on the second review 11/12: his index PDF has the רצי"ה part's header only on its even pages;
+  119, 121, 123 still "מפתח הערכים"); request 60 (his פתיחה: "כנויים" → "כינויים"; "של כתבי"
   vs "לכתבי הרצי"ה"; the line "שני מכתבים" 9pt in Word, the others 11). The notice says the site "will" link: deploy
   before or with sending.
 

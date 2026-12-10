@@ -16,9 +16,12 @@
   the front sections' pages; the appendices' contents back with equal margins (11.11); no running-header text on a
   page that prints a part's or sub-section's heading (11.12); a paragraph Word aligns to its end prints flush left:
   the letters' signatures (11.13). Site: his two circle links (11.9, 11.10) and the new פתיחה's sections, committed
-  (`6ab9e9b`), **not deployed: waiting for your OK.** For the next questions file: the front set on our smaller page
-  (the approbations at 96%), is it good; the letter pages' "אות א" header over the heading "א" (11.12's scope); his
-  contents say "של כתבי הרצי"ה והרד"ך", the heading "לכתבי"; the signature rule (Word's own "end").
+  (`6ab9e9b`), **not deployed: waiting for your OK.** **Questions file 11 ready to send** (10/12):
+  `parser/review/2026-12-10-rav-questions-11/` (the file, 11 pages; both volumes; the cover note), spec
+  `lab/tradeoffs11/rav11.json`, frozen build `lab/b11q`. A notice of all done; Q58 (clarifies Q51: the front page for
+  page, the approbations at 96%, Word's page beside ours); request 59 (his פתיחה: "כנויים" → "כינויים"; "של כתבי"
+  vs "לכתבי הרצי"ה"; the line "שני מכתבים" 9pt in Word, the others 11). The notice says the site "will" link: deploy
+  before or with sending.
 
 - **6/12, questions file 10 SENT to the Rav (by the user); waiting for his answers:** `parser/review/2026-12-05-rav-questions-10/`
   (שאלות 10, 27 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`

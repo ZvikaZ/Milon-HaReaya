@@ -534,7 +534,7 @@ def heading_headers(ppages) -> List[str]:
     """No running header naming a heading printed on its own page (the Rav, round 11, 7/12/2026, ledger 11.12, on the
     appendices' parts: "אין צורך בכותרת הזו כאן וכמו כן כל הכותרות שבראש העמוד נמצאת הכותרת הראשית בעצמה. - למחוק את
     הכיתוב מעל הקו בראש העמוד"): a page whose header's letters are its big type's (a heading, >11.5pt) fails. The page
-    number and the rule stay; a letter's header ("אות א" over the heading "א") is not the heading."""
+    number and the rule stay. (A letter's opening page has no header text, only its tab and number.)"""
     found = []
     for n, (big, _, head) in enumerate(ppages):
         if head and len(head) > 2 and (head in big or head[::-1] in big):

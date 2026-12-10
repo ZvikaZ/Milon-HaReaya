@@ -1099,6 +1099,13 @@ def check(d, ref=None, limit=12):
                 R.skip(p, "no PDF")
         return R
     pages = pdftext.load(str(d / "milon.pdf"))
+    if (d / "milon.aux").exists():
+        # the pages from another DOCX (the front, volume 2's opening) are not milonpage's: their footnotes are
+        # LaTeX's own (round 11: a front page's notes under its text, in a minipage)
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import pages as book_pages
+        skip = book_pages.Book(str(d / "milon.pdf")).front_pages()
+        pages = [p for p in pages if p.number not in skip]
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8")) if (d / "manifest.json").exists() else None
     lay = read_lay(d / "milon.lay")
     if man:

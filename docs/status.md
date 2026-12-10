@@ -9,6 +9,17 @@
 
 ## Now
 
+- **10/12, the Rav's round 11 (his answers to file 10, notes on both volumes, a new פתיחה and his index; plan
+  `docs/plan-round-11.md`, ledger 11.1-11.13): built, check_all ALL PASS with the pagetest suite (15.6 min).**
+  The front prints page for page as his Word (21 pages and a blank: 11.1), numbered 5-21 from the contents, 22
+  blank and unnumbered, his own index PDF from 23 with no blank after it (11.3, 11.5, 11.7, 11.8); the contents show
+  the front sections' pages; the appendices' contents back with equal margins (11.11); no running-header text on a
+  page that prints a part's or sub-section's heading (11.12); a paragraph Word aligns to its end prints flush left:
+  the letters' signatures (11.13). Site: his two circle links (11.9, 11.10) and the new פתיחה's sections, committed
+  (`6ab9e9b`), **not deployed: waiting for your OK.** For the next questions file: the front set on our smaller page
+  (the approbations at 96%), is it good; the letter pages' "אות א" header over the heading "א" (11.12's scope); his
+  contents say "של כתבי הרצי"ה והרד"ך", the heading "לכתבי"; the signature rule (Word's own "end").
+
 - **6/12, questions file 10 SENT to the Rav (by the user); waiting for his answers:** `parser/review/2026-12-05-rav-questions-10/`
   (שאלות 10, 27 pages, both volumes, the cover note; built by `lab/scripts/tradeoffs.py lab/tradeoffs10/rav10.json`
   from the frozen build `lab/b10q`; reviewed in 3 passes at the user's "ושוב ושוב"). Q51 the front pages (for his

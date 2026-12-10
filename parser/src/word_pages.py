@@ -443,6 +443,20 @@ def page_lines(document, page: int = 0, skip=None) -> List[WLine]:
     return lines
 
 
+def end_lines(document) -> List[str]:
+    """The lettered lines of every body paragraph Word aligns to its end (its own w:jc right/end). Word reads "right"
+    as the paragraph's end in either direction: the credit under פסוקים' motto (right to left) prints at the left,
+    the two letters' signatures in the appendices (left to right, a slip) at the right. The book is Hebrew: its end
+    is the left (the Rav, round 11, 7/12/2026, ledger 11.13, on both signatures: "להזיח לצד השמאלי")."""
+    out = []
+    for p in document.paragraphs:
+        ppr = p._p.pPr
+        jc = ppr.find(qn("w:jc")) if ppr is not None else None
+        if jc is not None and jc.get(qn("w:val")) in ("right", "end"):
+            out += [ln.strip() for ln in p.text.split("\n") if LET.sub("", ln)]
+    return out
+
+
 def layout_rules(docx_path: str) -> List[tuple]:
     """(a paragraph's text, action, why) for every place the rules above apply in the DOCX; a "backline" has its
     WLine fourth."""
@@ -467,6 +481,8 @@ def layout_rules(docx_path: str) -> List[tuple]:
         out.append((first_line(it.after), "introend", "the entries after an introduction open a page (8.7, 8.13)"))
     for text in column_headings(document):
         out.append((text, "colheading", "a list's heading over its two columns, its pages' header (8.23, 8.24)"))
+    for text in end_lines(document):
+        out.append((text, "end", "a paragraph Word aligns to its end: flush left (11.13)"))
     for lines in back_layouts(document, sections, pages).values():
         for ln in lines:
             out.append((ln.text, "backline", "a back page's line at Word's place (8.20, 8.22)", ln))

@@ -244,6 +244,30 @@ def main(argv=None):
         if shown is None or volumes.numeral(LET.sub("", shown)) != want:
             bad.append(f"contents: '{name}' shows {shown!r}, its section opens on page {want}")
 
+    # 4b. a contents line naming a front section (\\milonfrontconlinenum, \\milonfrontconnum but the index's) shows the
+    # page its heading prints on (ledger 11.3; the front's page k is PDF page k)
+    named = []
+    if os.path.exists(content):
+        with open(content, encoding="utf-8") as f:
+            t = f.read()
+        named = re.findall(r"\\milonfrontconlinenum\{[^}]*\}\{([^}]*)\}\{(\d+)\}", t) + \
+            [(a, b) for a, b in re.findall(r"\\milonfrontconnum\{[^}]*\}\{\d\}\{([^}]*)\}\{(\d+)\}", t)
+             if int(b) <= n]
+    for name, num in named:
+        letters = LET.sub("", name)
+        row = next((w for w in leader_rows if letters and LET.sub("", "".join(w)).startswith(letters)), None)
+        k = max((i for i, w in enumerate(row or []) if LEADER.match(w)), default=None)
+        shown = row[k + 1] if row and k is not None and k + 1 < len(row) else None
+        if shown != num:
+            bad.append(f"contents: '{name}' shows {shown!r}, want {num}")
+        on = [LET.sub("", "".join(w.word for w in r)) for r in per_page[int(num) - 2][2]] \
+            if 2 <= int(num) <= n else []
+        import difflib       # (or 85% alike, as front.front_page_of takes it: a heading worded otherwise, logged)
+        if not any(r.startswith(letters) or r.startswith(letters[::-1]) or
+                   difflib.SequenceMatcher(None, letters, r[:len(letters) + 4]).ratio() >= 0.85 or
+                   difflib.SequenceMatcher(None, letters[::-1], r[-len(letters) - 4:]).ratio() >= 0.85 for r in on):
+            bad.append(f"contents: '{name}' says page {num}, which has no line starting with it")
+
     # 6. the index's first printed number (reported)
     import index_pdf
     src = index_pdf.RAV_PDF if os.path.exists(index_pdf.RAV_PDF) else index_pdf.PDF
@@ -262,15 +286,40 @@ def main(argv=None):
         if rows != body_notes:
             bad.append(f"milon.fnl: {rows} rows, the body's \\myfootnote {body_notes}")
 
-    # 7. no header, number, rule or tab
+    # 7. no header, rule or tab; the page number (Arabic, at the outer edge) from the contents page on, none on a
+    # blank page (the Rav, round 11, ledger 11.3: "עמוד התוכן הוא הראשון הממוספר וצ"ל: 5  22 הוא דף ריק שאינו ממוספר")
+    first = next((g.page for g in groups if g.kind == "contents"), None)
+    by_page = {g.page: g for g in groups}
     for num in range(2, n + 1):
         p = doc[num - 1]
         top = [w for w in p.get_text("words") if w[1] < HEAD_Y]
         white = [s for b in p.get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]
                  if s["color"] == 0xFFFFFF and s["text"].strip()]
         rules = [d for d in p.get_drawings() if d["rect"].y1 < HEAD_Y]
-        if top or white or rules:
-            bad.append(f"PDF page {num}: a header ({' '.join(w[4] for w in top)[:30]!r}), a tab or a rule")
+        g = by_page.get(num)
+        want = str(num) if first and g is not None and num >= first and g.kind != "blank" else None
+        words = [w[4] for w in top]
+        outer = all((w[0] < p.rect.width / 2) == bool(num % 2) for w in top)
+        if want is not None and (words != [want] or not outer):
+            bad.append(f"PDF page {num}: the header {' '.join(words)[:30]!r}, want the number {want} at the outer "
+                       f"edge")
+        if (want is None and top) or white or rules:
+            bad.append(f"PDF page {num}: a header ({' '.join(words)[:30]!r}), a tab or a rule")
+
+    # 9. one Word page, one page here (ledger 11.1: "בצורה שצריכה להשאר בדיוק כך"): Word's page k on PDF page k, the
+    # front Word's pages and a blank to an even count; pages set smaller to fit, listed for the Rav
+    word_n = len(front._pdf_pages(front.WORD_PDF)) if os.path.exists(front.WORD_PDF) else None
+    if word_n and n != word_n + word_n % 2:
+        bad.append(f"milon.aux: {n} front pages, Word's {word_n} (and a blank to an even count): "
+                   f"{word_n + word_n % 2}")
+    for (kind, k), g in zip(starts, groups):
+        if per_page[k][0] != g.page:
+            bad.append(f"Word's page {g.page} ({kind}) prints on PDF page {per_page[k][0]}")
+    if os.path.exists(aux):
+        with open(aux, encoding="utf-8", errors="replace") as f:
+            scaled = re.findall(r"\\milonfrontscale\{(\d+)\}\{([\d.]+)\}", f.read())
+        for page, factor in scaled:
+            print(f"(PDF page {page}: set at {float(factor):.0%} to fit as Word's page: for the Rav)")
 
     kinds = {}
     for g in groups:

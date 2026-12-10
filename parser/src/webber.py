@@ -403,7 +403,8 @@ def load_readings(path):
 
 def load_fixes(path):
     """xref_fixes.csv: {(entry id, word): target id or None (no link), note}: links the user or the Rav corrected
-    where the model's reading is wrong (docs/plan-xref-nlp-build.md)"""
+    where the model's reading is wrong (docs/plan-xref-nlp-build.md). An entry id ending in "*" stands for the ids
+    that start with it (a verse's id is the book's text, qa/text_guard.py)."""
     out = {}
     with open(path, encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
@@ -1189,6 +1190,10 @@ class Builder:
             word = w[k:-1]
             reading = self.reading_for(para, off, text, start, word)
             fix = (cur["id"], word)
+            if fix not in self.fixes:
+                # an entry given by its id's start and "*" (a verse's id is the book's text: qa/text_guard.py)
+                fix = next((k for k in self.fixes if k[1] == word and k[0].endswith("*")
+                            and cur["id"].startswith(k[0][:-1])), fix)
             if fix in self.fixes:
                 self.fixes_used.add(fix)
                 to = self.fixes[fix]

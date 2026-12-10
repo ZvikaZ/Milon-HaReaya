@@ -73,6 +73,19 @@ with tempfile.TemporaryDirectory() as d:
     want = [f"v{k}" for k in range(1, 23)] + ["i1", "i2", "i3", ""] + [f"v{k}" for k in range(23, 31)]
     if added != 4 or got != want:
         bad.append(f"add after 22: {added} added, pages {got[20:28]}")
+    # an even index gets no blank page after it (the Rav, round 11, ledger 11.8: his index ends on 124, "הדף הזה הריק
+    # הוא מיותר וצריך להתבטל")
+    doc = pymupdf.open()
+    for k in range(4):
+        doc.new_page(width=200, height=300).insert_text((20, 50), f"j{k + 1}")
+    doc.save(idx)
+    doc.close()
+    added = index_pdf.add(vol, idx, 2)
+    doc = pymupdf.open(vol)
+    got = [doc[k].get_text("text").strip() for k in range(6)]
+    doc.close()
+    if added != 4 or got != ["v1", "v2", "j1", "j2", "j3", "j4"]:
+        bad.append(f"add an even index: {added} added, pages {got}")
 
 # the kind of a group of Word pages, in order: a list of tab lines, a contents page, a page of short lines, running
 # text (synthetic lines: no book text, qa/text_guard.py)
@@ -83,10 +96,23 @@ cases = [
     ("tabs", [para("שם:")] + [para(f"א{k}\tב{k}") for k in range(5)]),
     ("tabs", [para("שם:")] + [para(f"א{k}   -   ב{k} ג") for k in range(5)]),
     ("contents", [para("שם:")] + [para(f"– שם {k}") for k in range(5)]),
+    # a preface's page listing sections with dashes is running text (round 11: Word's page 12)
+    ("running", [para("שם:")] + [para(f"– שם {k}") for k in range(5)] + [para(" ".join(["מילה"] * 40))]),
     ("placed", [para("שורה קצרה"), para("עוד שורה")]),
     ("running", [para(" ".join(["מילה"] * 30))] * 5),
     ("blank", [para("   ")]),
 ]
+# a paragraph cut where Word's next page starts (round 11, a Word page a page): at a word's start, the first part
+# marked cut (its last line full width), the second without the indent; a footnote mark stays with its word
+p = P([("אב גד", 10.0, False, ""), ("", 0, False, "", 3), (" הו זח", 10.0, False, "")], "j", 20.0, 6.0, 4.0, 1)
+a, b = front._split(p, 4)
+if a.text.strip() != "אב גד" or not a.cut or not any(len(pc) > 4 for pc in a.pieces) or a.after != 0 or \
+        b.text != "הו זח" or b.indent != 0 or b.before != 0 or b.after != 4.0 or b.cut:
+    bad.append(f"_split at 4: {a.text!r} cut {a.cut} | {b.text!r} indent {b.indent}")
+a, b = front._split(p, 3)      # mid-word: back to the word's start
+if a.text != "אב " or b.text != "גד הו זח":
+    bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")
+
 for want, paras in cases:
     if front._kind(paras) != want:
         bad.append(f"_kind: {front._kind(paras)}, want {want} ({paras[1].text if len(paras) > 1 else paras[0].text!r})")

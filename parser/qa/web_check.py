@@ -382,6 +382,13 @@ def check_xref_cases(arts, fail):
     with open(path, encoding="utf-8") as f:
         for case in csv.DictReader(f):
             a = by_id.get(case["entry"])
+            if case["entry"].endswith("*"):
+                # an id's start (a verse's id is the book's text: qa/text_guard.py), as xref_fixes.csv's: one entry
+                hits = [x for i, x in by_id.items() if i.startswith(case["entry"][:-1])
+                        and any(word == case["word"] for _, word in x["xrefs"])]
+                if len(hits) > 1:
+                    fail("xref case: %s matches %d entries" % (case["entry"], len(hits)))
+                a = hits[0] if len(hits) == 1 else None
             if a is None:
                 skipped += 1
                 continue

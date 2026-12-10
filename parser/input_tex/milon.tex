@@ -44,8 +44,19 @@
 \newcommand{\milonheadO}{}
 \newcommand{\setfancyheadtitleboth}[1]{\gdef\milonheadE{#1}\gdef\milonheadO{#1}}
 \newcommand{\setfancyheadtitleodd}[1]{\gdef\milonheadO{#1}}
-\fancyhead[CE]{\mynormalsize\removelinebreaks{\milonheadE}}
-\fancyhead[CO]{\mynormalsize\removelinebreaks{\milonheadO}}
+% No header text on a page that prints a heading the header would name (the Rav, round 11, 7/12/2026, ledger 11.12:
+% "אין צורך בכותרת הזו כאן וכמו כן כל הכותרות שבראש העמוד נמצאת הכותרת הראשית בעצמה. - למחוק את הכיתוב מעל הקו
+% בראש העמוד"): \mysubsection and \mypartsubsection write the page they ship on to milon.aux (\milonheadoff, a
+% \write: expanded when its page is shipped), and the header leaves that page's text out on the next pass; the
+% number and the rule stay. qa/title_pages.py heading_headers.
+\makeatletter
+\def\milonnohead#1{\global\expandafter\let\csname milon@nohead@#1\endcsname\@empty}
+\newcommand{\milonheadoff}{\write\@mainaux{\string\milonnohead{\the\ReadonlyShipoutCounter}}}
+\newcommand{\milonheadtext}[1]{\ifcsname milon@nohead@\the\numexpr\ReadonlyShipoutCounter+1\relax\endcsname
+  \else\mynormalsize\removelinebreaks{#1}\fi}
+\makeatother
+\fancyhead[CE]{\milonheadtext{\milonheadE}}
+\fancyhead[CO]{\milonheadtext{\milonheadO}}
 
 \fancyhead[RO]{\fancyheadlo}
 \fancyhead[LE]{\fancyheadre}
@@ -292,19 +303,50 @@
 % (\topskip 0: a placed page's first line at its place like the others; with the body's \topskip it sat a line lower)
 \newcommand{\milonfrontbegin}{\begingroup\pagestyle{milonclean}\parindent\z@\parskip\z@\topskip\z@
   \global\holdinginserts\z@}
-\newcommand{\milonfrontpage}{\par\clearpage\thispagestyle{milonclean}}
+% Round 11 (the Rav, 6-7/12/2026, ledger 11.1, 11.3; plan-round-11 A, B): one Word page is one page here
+% (\milonfrontpage{n} at each), numbered n from the contents page on (milonfrontnum: the number only, at the outer
+% edge, no rule or tab), 0 none; a page of running text in a box of the page's height (\milonfrontfit), its notes at
+% its foot, set smaller when it doesn't fit (written to milon.aux, \milonfrontscale{page}{factor}: qa/front_print.py
+% lists them for the Rav); the leading 1.2 of the size (Word's single spacing; until then 1.4, and a Word page took
+% more than one of ours).
+\def\milonfrontno{}
+\fancypagestyle{milonfrontnum}{%
+    \fancyhf{}
+    \renewcommand{\headrulewidth}{0pt}
+    \fancyhead[RO]{\mynormalsize\milonfrontno}
+    \fancyhead[LE]{\mynormalsize\milonfrontno}
+}
+\newcommand{\milonfrontpage}[1]{\par\clearpage
+  \ifnum#1>\z@\gdef\milonfrontno{#1}\thispagestyle{milonfrontnum}\else\thispagestyle{milonclean}\fi}
+\newsavebox{\milon@fpbox}
+\newcommand{\milonfrontmp}{\parindent\z@\parskip\z@\renewcommand{\thempfootnote}{\arabic{mpfootnote}}%
+  \renewcommand{\footnoterule}{\vspace*{6pt}\noindent\rule{.3\textwidth}{.4pt}\vspace*{2pt}}}
+\newcommand{\milonfrontfit}[1]{\par
+  \sbox{\milon@fpbox}{\begin{minipage}[b]{\textwidth}\milonfrontmp #1\end{minipage}}%
+  \dimen@=\ht\milon@fpbox
+  \ifdim\dimen@>\dimexpr\textheight-1pt\relax
+    \edef\milon@fpscale{\strip@pt\dimexpr\numexpr\dimexpr\textheight-1pt\relax*65536/\dimen@\relax sp\relax}%
+    \immediate\write\@mainaux{\string\milonfrontscale{\the\numexpr\ReadonlyShipoutCounter+1\relax}{\milon@fpscale}}%
+    \noindent\makebox[\textwidth]{\scalebox{\milon@fpscale}{\usebox{\milon@fpbox}}}%
+  \else
+    % (bottom-aligned: a box of depth 0 and the page's height less 1pt fits the page; [t] put its depth past
+    % \maxdepth and the box went to the next page, leaving an empty numbered page)
+    \noindent\begin{minipage}[b][\dimexpr\textheight-1pt][t]{\textwidth}\milonfrontmp #1\vfill\end{minipage}%
+  \fi\par}
+\def\milonfrontscale#1#2{}
 \newcommand{\milonfrontblank}{\null}
 % (a placed line's leading is below its size and \lineskip off: Word's pitch, scaled to our shorter page, is less
 % than ours, and \milonbackline never puts a line higher than the one before it, so at our leading a page of short
 % lines, the dedication, drifts down; so each line goes to its own place)
 \newcommand{\milonfrontplaced}[4]{\ifdim#1pt<\z@\par\noindent\else\milonbackline{#1}{0}{#3}\fi
   {\fontsize{#2}{\dimexpr#2pt*3/5\relax}\selectfont\lineskiplimit-\maxdimen #4\par}}
-\newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*7/5\relax}}
+\newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*6/5\relax}}
 \newcommand{\milonfrontpar}[6]{\par\ifdim#3pt>\z@\vspace{#3pt}\fi
-  {\fontsize{#2}{\dimexpr#2pt*7/5\relax}\selectfont
+  {\fontsize{#2}{\dimexpr#2pt*6/5\relax}\selectfont
    \if c#1\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\noindent
+   \else\if J#1\leftskip\z@\rightskip\z@\parfillskip\z@\noindent\hspace*{#5pt}%
    \else\if l#1\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hfill
-   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hspace*{#5pt}\fi\fi
+   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hspace*{#5pt}\fi\fi\fi
    #6\par}\ifdim#4pt>\z@\vspace{#4pt}\fi}
 % a list line: the first part (an abbreviation, a sign) at the start, its dash, then the rest at one indent
 % (\milonfronttabwidth), a wrapped line under the rest; \milonfronttabcont a continuation line at that indent
@@ -324,6 +366,9 @@
   \noindent\ifnum#2=\@ne\bfseries\fi #3\par}}
 \newcommand{\milonfrontconline}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
   \noindent\hspace*{1em}#2\ifx\\#3\\\hfill\else\dotfill\milonpageof{#3}\fi\par}}
+% a contents line naming a front section, its page (round 11, ledger 11.3: the front is numbered)
+\newcommand{\milonfrontconlinenum}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
+  \noindent\hspace*{1em}#2\dotfill#3\par}}
 \newcommand{\milonfrontconnum}[4]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
   \noindent{\ifnum#2=\@ne\bfseries\fi #3}\dotfill#4\par}}
 \newcommand{\milonfrontnote}[2]{\footnote[#1]{\myfootnotesize #2}}
@@ -456,7 +501,7 @@
     \milonendcols
     \milonsamepagedone
 
-    \subsection{#1}
+    \subsection{#1}\milonheadoff
     \setfancyheadtitleboth{#1}
     \resetfootnotecounter
 
@@ -472,7 +517,7 @@
     \milonendcols
     \newpage
 
-    \subsection[#2]{#2\milonsecmark}
+    \subsection[#2]{#2\milonsecmark}\milonheadoff
     \if\relax\detokenize{#1}\relax\else
         {\centering\mynormalsize #1\par}\vspace{2\baselineskip}%
     \fi
@@ -516,7 +561,12 @@
 \newcommand{\milonsized}[3]{{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont\ifnum#2=\@ne\bfseries\fi #3\par}}
 \newcommand{\milonbackconline}[4]{\par\ifnum#2=\@ne\vspace{\milonpitch}\fi
   \leftskip\z@\rightskip\z@\parfillskip\z@\relax
-  \noindent\hspace*{#1\textwidth}{\mynormalsize #3}\dotfill{\mynormalsize\milonpageof{#4}}\par}
+  \noindent\hspace*{#1\textwidth}{\mynormalsize #3}\dotfill{\mynormalsize\milonpageof{#4}}\hspace*{#1\textwidth}\par}
+% (the line ends as far from the text's left edge as it starts from the right: the Rav, round 11, 7/12/2026, ledger
+% 11.11: "השוליים השמאליים שיהיו ברוחב השוליים הימניים"; until then it ran to the left edge)
+% a line Word aligns to its end, flush left (texer: word_pages.end_lines; the Rav, round 11, 7/12/2026, ledger 11.13, on
+% the letters' signatures: "להזיח לצד השמאלי"): fill glue before it outstretches the paragraph's \parfillskip (fil)
+\newcommand{\milonalignend}{\leavevmode\hspace*{\fill}}
 \newcommand{\milonbackcols}{\global\milon@colsclosedfalse\begin{multicols}{2}}
 % A one-page introduction (texer, word_pages.introductions; the Rav, 2/12/2026, ledger 8.8, 8.13, 8.16): on the title
 % page's back (\global\milonpartbacktrue before the title), a clean page (milonclean: no running header, number,

@@ -27,6 +27,8 @@ Rules only (word_pages.introductions, the Rav's 2/12/2026, ledger 8.7, 8.8, 8.13
     colheading the heading of a Word section of more columns (the list of the entries' names): above both columns,
                which start level under it; the running header of its pages up to the next newpage
                (\\miloncolheading; the Rav, 2/12/2026, ledger 8.23, 8.24).
+    end        a line of a paragraph Word aligns to its end (word_pages.end_lines): flush left (\\milonalignend;
+               the Rav, round 11, 7/12/2026, ledger 11.13, on the letters' signatures: "להזיח לצד השמאלי").
     backline   (a back page's line, with its word_pages.WLine) the line at Word's place on the back: its height and
                start indent as fractions of the text area, or centered (\\milonbackline; the Rav, 2/12/2026, ledger
                8.20, 8.22).
@@ -90,7 +92,7 @@ class LayoutRequests:
             elif action == "chapter":
                 if heading and (text == key or key.startswith(text + " ")):
                     return action
-            elif action == "colheading":
+            elif action in ("colheading", "end"):
                 if text == key:
                     return action
             elif not heading and key.split()[:SAME_WORDS] == first:

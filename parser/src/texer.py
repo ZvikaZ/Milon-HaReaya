@@ -502,6 +502,9 @@ class LatexProcessor:
             self.in_back = True
         elif action == "newpage":
             data = data.rstrip() + "\n\n\\milonnewpage\n"
+        elif action == "end" and not (self.next_define_is_moto or self.next_define_ends_moto):
+            # a line Word aligns to its end: flush left (ledger 11.13; a motto's lines have their own \leftline)
+            data = data.rstrip() + "\n\n\\milonalignend "
         elif action == "chapter":
             self.heading_as_chapter = True
         elif action == "colheading":

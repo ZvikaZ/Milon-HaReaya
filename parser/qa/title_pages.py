@@ -530,6 +530,66 @@ def intro_headers(ppages) -> List[str]:
     return found
 
 
+def heading_headers(ppages) -> List[str]:
+    """No running header naming a heading printed on its own page (the Rav, round 11, 7/12/2026, ledger 11.12, on the
+    appendices' parts: "אין צורך בכותרת הזו כאן וכמו כן כל הכותרות שבראש העמוד נמצאת הכותרת הראשית בעצמה. - למחוק את
+    הכיתוב מעל הקו בראש העמוד"): a page whose header's letters are its big type's (a heading, >11.5pt) fails. The page
+    number and the rule stay; a letter's header ("אות א" over the heading "א") is not the heading."""
+    found = []
+    for n, (big, _, head) in enumerate(ppages):
+        if head and len(head) > 2 and (head in big or head[::-1] in big):
+            found.append(f"PDF page {n + 1}: its running header names the heading printed on it")
+    return found
+
+
+def leader_margins(doc) -> List[str]:
+    """A contents list (lines with a dot leader) ends as far from the text's left edge as it starts from the right
+    (the Rav, round 11, 7/12/2026, ledger 11.11, on the appendices' contents: "השוליים השמאליים שיהיו ברוחב השוליים
+    הימניים"; our text area is centred, so the page's margins are then equal too): on every page, its leader lines'
+    rightmost start and leftmost end, within 2mm."""
+    found = []
+    x0_area = AREA_X1 - AREA_W
+    for n, page in enumerate(doc):
+        rows = [ln["bbox"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
+                if "....." in "".join(s["text"] for s in ln["spans"]).replace(" ", "")]
+        if len(rows) < 2:
+            continue
+        right, left = AREA_X1 - max(r[2] for r in rows), min(r[0] for r in rows) - x0_area
+        if abs(right - left) > INDENT_TOL:
+            found.append(f"PDF page {n + 1}: a contents list {right:.0f}pt from the text's right edge, {left:.0f}pt "
+                         f"from its left")
+    return found
+
+
+def end_aligned(lines, doc) -> List[str]:
+    """Every line of a paragraph Word aligns to its end (word_pages.end_lines) prints flush left in its column (the
+    Rav, round 11, 7/12/2026, ledger 11.13: "להזיח לצד השמאלי"): its PDF line's left edge as far left as its block's
+    (the other lines of its column, or of a block across both, as a motto's) within 2mm. Body type only (11pt and
+    less: a title page's lines are bigger). A line not found in the PDF fails too."""
+    found = []
+    want = {LET.sub("", t) for t in lines if LET.sub("", t)}
+    seen = set()
+
+    def block(bb):          # the line's column, or "wide" for a line across the gutter
+        return "L" if bb[2] < pdfmodel.COL_X1["L"] + 5 else "R" if bb[0] > pdfmodel.COL_X0["R"] - 5 else "wide"
+    for n, page in enumerate(doc):
+        rows = [(LET.sub("", "".join(s["text"] for s in ln["spans"])), ln["bbox"],
+                 max(s["size"] for s in ln["spans"]))
+                for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ()) if ln["spans"]]
+        for t, bb, size in rows:
+            key = t if t in want else t[::-1] if t[::-1] in want else None
+            if key is None or size > 11.5:
+                continue
+            seen.add(key)
+            others = [o[1][0] for o in rows if o[0] and o[2] <= 11.5 and block(o[1]) == block(bb)
+                      and o[1][1] > pdfmodel.HEADER_RULE_Y and o[1][0] > pdfmodel.COL_X0["L"] - 5]   # (not a tab)
+            if bb[0] > min(others) + INDENT_TOL:
+                found.append(f"PDF page {n + 1}: '{key[:20]}' (Word aligns it to its end) starts at {bb[0]:.0f}pt, "
+                             f"its block at {min(others):.0f}pt")
+    found += [f"'{k[:20]}' (Word aligns it to its end): not found in the PDF" for k in want - seen]
+    return found
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--docx", default="מילון הראיה.docx")
@@ -546,6 +606,9 @@ def main(argv=None) -> int:
     found += intro_pages(wp_mod.introductions(wpages), args.pdf, ppages)
     found += column_headings(wp_mod.column_headings(document), args.pdf, ppages)
     found += motto_pages(args.pdf, ppages)
+    found += heading_headers(ppages)
+    found += leader_margins(pymupdf.open(args.pdf))
+    found += end_aligned(wp_mod.end_lines(document), pymupdf.open(args.pdf))
     for f in accepted if args.all else []:
         print("  " + f)
     for f in found:

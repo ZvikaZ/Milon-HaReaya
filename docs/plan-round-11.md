@@ -105,7 +105,7 @@ such a paragraph's lines end at the column's left edge.
 
 ## F. The site (11.9, 11.10)
 
-- `parser/xref_fixes.csv`: `פסוקים/כלה-שארי-ולבבי-צור-לבבי-וחלקי-אלהים-לעולם,והכליון,פסוקים/ככלות-הכל` (his answer).
+- `parser/xref_fixes.csv`: `פסוקים/כלה-שארי-ולבבי*,והכליון,פסוקים/ככלות-הכל` (the id's start: the whole verse is the book's text, qa/text_guard.py) (his answer).
 - `qa/xref_cases.csv`: both cases (והכליון → ככלות הכל; ומאור־השכל → מאור, as today).
 - His remark (a circle = a headword, one of its root's inflections, or its subject) goes to the circle-refs work
   (#25): the root (the model's lemma) as a rule — a candidate there, not here. Also there: "והכליון־הנפשי" in

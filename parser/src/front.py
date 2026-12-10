@@ -63,6 +63,7 @@ class FPara:
     before: float = 0.0         # Word's spacing before / after, pt
     after: float = 0.0
     index: int = -1             # the DOCX paragraph
+    cut: bool = False           # the paragraph goes on on the next Word page: its last line runs the full width
 
     @property
     def text(self) -> str:
@@ -84,6 +85,7 @@ class FGroup:
     paras: list = field(default_factory=list)
     tops: list = field(default_factory=list)       # placed: each lettered line's top, a fraction of Word's text area
     notes: dict = field(default_factory=dict)       # Word's footnote number -> its items (footer.analyze_footnote)
+    page: int = 0                                   # its Word page (1: the title page)
 
 
 def _align(p) -> str:
@@ -192,23 +194,59 @@ def _pdf_pages(pdf_path):
                     if t.strip():
                         # a line's place: its baseline less its size (its box's top rises with vowel points and
                         # quote marks: until 5/12/2026 the dedication's lines with them sat higher, unevenly spaced)
-                        y = max(s["origin"][1] for s in spans) - max(s["size"] for s in spans)
-                        lines.append((round(y), -ln["bbox"][2], y, t))
+                        base = max(s["origin"][1] for s in spans)
+                        y = base - max(s["size"] for s in spans)
+                        lines.append((round(base), -ln["bbox"][2], y, t))
             lines.sort()
-            # one row per printed line (Word's spans of one line may come as several PDF lines)
+            # one row per printed line (Word's spans of one line may come as several PDF lines), by its baseline: a
+            # line of two sizes (the dedication's name, 14pt and 12pt; the DOCX of 6/12/2026) is one row, at its
+            # largest size's place
             rows = []
-            for _, _, y, t in lines:
-                if rows and abs(rows[-1][0] - y) < 2:
-                    rows[-1] = (rows[-1][0], rows[-1][1] + _LET.sub("", t))
+            for base, _, y, t in lines:
+                if rows and abs(rows[-1][3] - base) < 2:
+                    rows[-1] = (min(rows[-1][0], y), rows[-1][1] + _LET.sub("", t), rows[-1][2] + t, rows[-1][3])
                 else:
-                    rows.append((y, _LET.sub("", t)))
-            out.append(rows)
+                    rows.append((y, _LET.sub("", t), t, base))
+            # the editor's markers left out (the DOCX of 6/12/2026 prints "(עמ' 5)" in black: the dedication's
+            # page had a row more than its lines, and its lines were stacked one under the other)
+            # (a PDF row's characters come in any order: by its letters, עמ' and a number, and a bracket)
+            out.append([(y, t) for y, t, raw, _ in rows
+                        if not (re.fullmatch("עמ[א-ת]{0,3}", t) and "(" in raw and len(raw.strip()) <= 12)])
     return out
 
 
-def _starts(segs, pdf_pages):
+def _split(p, at):
+    """A paragraph cut before its letter number `at` (Word's page starts there): (the part before, marked cut; the
+    part after, no indent or spacing before). A cut inside a run cuts the run; a footnote mark stays with its word."""
+    n, k = 0, 0
+    for k, pc in enumerate(p.pieces):
+        letters = len(_LET.sub("", pc[0]))
+        if n + letters > at:
+            break
+        n += letters
+    else:
+        return p, None
+    pc = p.pieces[k]
+    j, seen = 0, n
+    while j < len(pc[0]) and (seen < at or not _LET.sub("", pc[0][j])):
+        seen += bool(_LET.sub("", pc[0][j]))
+        j += 1
+    # back to the word's start (Word breaks at spaces)
+    while j > 0 and not pc[0][j - 1].isspace():
+        j -= 1
+    head = p.pieces[:k] + ([(pc[0][:j],) + tuple(pc[1:])] if pc[0][:j] else [])
+    tail = ([(pc[0][j:].lstrip(),) + tuple(pc[1:])] if pc[0][j:].strip() else []) + p.pieces[k + 1:]
+    a = FPara(head, p.align, p.indent, p.before, 0.0, p.index, cut=True)
+    b = FPara(tail, p.align, 0.0, 0.0, p.after, p.index, cut=p.cut)
+    _balance(a)
+    _balance(b)
+    return a, b
+
+
+def _starts(segs, pdf_pages, offsets=False):
     """For each page of Word's PDF: (the segment it opens with, whether it opens mid-segment), or None for a blank
-    page. Found by its first line's letters, searched forward in the segments' letters."""
+    page. Found by its first line's letters, searched forward in the segments' letters. offsets: (segment, its letters
+    before the page's start) instead."""
     stream, owner, first = [], [], {}
     for k, (p, _) in enumerate(segs):
         for ch in _LET.sub("", p.text):
@@ -257,7 +295,7 @@ def _starts(segs, pdf_pages):
         while not mid and k > 0 and not _lettered(segs[k - 1][0]) and not segs[k - 1][0].empty \
                 and not segs[k][1]:
             k -= 1
-        out.append((k, mid))
+        out.append((k, at - first[k] if offsets and mid else 0) if offsets else (k, mid))
         pos = at + 1
     return out
 
@@ -282,9 +320,12 @@ def _kind(paras) -> str:
               if _LET.sub("", ln) and ("\t" in ln or _SPACED.match(_MARKS.sub("", ln).strip()))]
     if len(tabbed) * 2 >= len(lines) and len(tabbed) >= 4:
         return "tabs"
-    # a contents page: a heading line ending in ":" before its "– name" lines, short lines (a name), most of them
+    # a contents page: a heading line ending in ":" before its "– name" lines, short lines (a name), most of them,
+    # and no running paragraph (round 11, a Word page a group: a preface's page listing the sections with dashes,
+    # Word's page 12, is running text)
     dashes = [ln for ln in lines if ln[:1] in "-–"]
     if len(dashes) >= 2 and len(dashes) * 5 >= len(lines) * 2 and all(len(ln.split()) <= 12 for ln in dashes) \
+            and all(len(ln.split()) <= 20 for ln in lines) \
             and any(ln.endswith(":") for ln in lines[:lines.index(dashes[0])]):
         return "contents"
     # a page of short lines (a credit, a dedication), as WPage.is_back but at any size
@@ -315,39 +356,51 @@ def print_pages(path=PATH, pdf_path=None):
     pdf_path = pdf_path or word_pdf(path)
     if pdf_path:
         pdf_pages = _pdf_pages(pdf_path)
-        starts = _starts(segs, pdf_pages)
+        starts = _starts(segs, pdf_pages, offsets=True)
     else:
         logger.warning("no Word PDF of %s: its pages by its explicit breaks only", path)
         pdf_pages = []
-        starts = [(0, False)] + [(k, False) for k, (_, b) in enumerate(segs) if b and k]
-    # a page opens a new page in the book when it opens after a break, or at a segment's start after white (an
-    # empty segment before it); a page that opens in running text (mid-segment, or right after text) flows on
-    groups, page_of = [], []            # page_of: (group index, PDF page) for placed tops
-    open_at = []                        # (segment index or None for blank, PDF page index)
+        starts = [(0, 0)] + [(k, 0) for k, (_, b) in enumerate(segs) if b and k]
+    # One Word page, one page of the book (the Rav, round 11, 6/12/2026, ledger 11.1: "שלחתי דפי הפתיחה בוורד בצורה
+    # שצריכה להשאר בדיוק כך בתוצאה הסופית"; until then a Word page that opened in running text flowed on, and the 16
+    # Word pages of 5/12 took 20): a paragraph that goes on on the next Word page is cut where that page starts
+    cuts = {}                           # segment -> [(its letters before the cut, Word page)]
+    for n, s in enumerate(starts):
+        if s is not None and s[0] != "?" and s[1]:
+            cuts.setdefault(s[0], []).append((s[1], n))
+    pieces, at_start = [], {}           # the segments after the cuts; Word page -> the piece it opens with
+    opens = {s[0]: n for n, s in enumerate(starts) if s is not None and s[0] != "?" and not s[1]}
+    for k, (p, b) in enumerate(segs):
+        if k in opens:
+            at_start[opens[k]] = len(pieces)
+        done = 0
+        for off, n in sorted(cuts.get(k, [])):
+            a, p = _split(p, off - done)
+            done += len(_LET.sub("", a.text))
+            pieces.append((a, b))
+            b = False
+            at_start[n] = len(pieces)
+            if p is None:
+                break
+        if p is not None:
+            pieces.append((p, b))
+    for n, s in enumerate(starts):
+        if s is not None and s[0] == "?":
+            logger.warning("פתיחה: Word's page %d not found: it goes on the page before", n + 1)
+    order = sorted(at_start.items(), key=lambda kv: kv[1])
+    bounds = {n: (i, order[j + 1][1] if j + 1 < len(order) else len(pieces)) for j, (n, i) in enumerate(order)}
+    groups = []
     for n, s in enumerate(starts):
         if s is None:
-            open_at.append((None, n))
+            groups.append(FGroup("blank", page=n + 1))
             continue
-        k, mid = s
-        if k == "?":
+        if n not in bounds:
             continue
-        before = k - 1               # the segment before, the editor's markers skipped
-        while before >= 0 and not segs[before][0].empty and not _lettered(segs[before][0]) \
-                and any(page_marker(ln) for ln in segs[before][0].text.split("\n")):
-            before -= 1
-        new = not mid and (segs[k][1] or before < 0 or segs[before][0].empty or n == 0)
-        if new:
-            open_at.append((k, n))
-    bounds = [k for k, _ in open_at if k is not None] + [len(segs)]
-    for j, (k, n) in enumerate(open_at):
-        if k is None:
-            groups.append(FGroup("blank"))
-            continue
-        end = next(b for b in bounds if b > k)
-        paras = [p for p, _ in segs[k:end]]
+        i, end = bounds[n]
+        paras = [p for p, _ in pieces[i:end]]
         while paras and paras[-1].empty:
             paras.pop()
-        g = FGroup(_kind(paras), paras)
+        g = FGroup(_kind(paras), paras, page=n + 1)
         g.notes = {num: notes[num] for p in paras for pc in p.pieces if len(pc) > 4 for num in [pc[4]]}
         if g.kind == "placed" and pdf_pages:
             g.tops = [(y - top) / height for y, _ in pdf_pages[n]]
@@ -420,42 +473,63 @@ def _text(pieces, size, notes, tab=r"\hfill ") -> str:
     return "".join(out).strip()
 
 
-def contents_key(name: str, front_names) -> str:
-    """A contents line's key (the page of the section it names, volume2.add_keys): volume2.key's first word, but
-    none for a line naming a front section (its pages print no number: a question for the Rav) - a front heading with
-    the line's first two words."""
-    import volume2
-    k = volume2.key(name)
-    two = [_LET.sub("", w) for w in name.split()[:2]]
-    for f in front_names:
-        if [_LET.sub("", w) for w in f.split()[:2]] == two or (len(two) == 1 and volume2.key(f) == k) or \
-                _LET.sub("", f) == _LET.sub("", name):
-            return ""
-    return k
-
-
 def tex(groups, index_first=None, index_name="מפתח הערכים") -> str:
     """The front after its title page: \\milonfrontbegin, each group from a new page, \\milonfrontend
     (docs/plan-front-matter.md R2-R7)."""
-    # the front's sections: each running or list group's first lines ("ב״ה" may come before its heading)
-    front_names = []
-    for g in groups:
-        if g.kind in ("running", "tabs"):
-            firsts = [ln for p in g.paras for ln in p.text.split("\n") if _LET.sub("", ln) and not page_marker(ln)]
-            front_names += [_MARKS.sub("", ln).replace("\t", " ").strip().rstrip(":").strip() for ln in firsts[:3]]
+    # page numbers from the contents page on, blank pages none (the Rav, round 11, 7/12/2026, ledger 11.3: "עמוד התוכן
+    # הוא הראשון הממוספר וצ"ל: 5  22 הוא דף ריק שאינו ממוספר. ואחריו בעמ' 23 יתחיל מפתח הערכים"): one Word page is
+    # one page here, so a page's number is its Word page's
+    first = next((g.page for g in groups if g.kind == "contents"), None)
+    pages_of = section_pages(groups)
     out = ["\\milonfrontbegin"]
     for g in groups:
-        out.append("\\milonfrontpage")
+        number = g.page if first and g.page >= first and g.kind != "blank" else 0
+        out.append("\\milonfrontpage{%d}" % number)
         if g.kind == "blank":
             out.append("\\milonfrontblank")
         elif g.kind == "placed":
             out.append(_placed(g))
         elif g.kind == "contents":
-            out.append(_contents(g, front_names, index_first, index_name))
+            out.append(_contents(g, index_first, index_name, pages_of))
         else:
-            out.append(_running(g, tabs=g.kind == "tabs"))
+            # running text in a box of the page's height, its notes at its foot; a page Word fits and we don't is
+            # set smaller to fit (\milonfrontfit; a question for the Rav, plan-round-11 A)
+            out.append("\\milonfrontfit{%s}" % _running(g, tabs=g.kind == "tabs"))
     out.append("\\milonfrontend")
     return "\n".join(out)
+
+
+def section_pages(groups) -> dict:
+    """{a line's letters: the Word page it prints on} for every lettered line of the front: a contents line naming a
+    front section shows the page its heading prints on (ledger 11.3)."""
+    out = {}
+    for g in groups:
+        if g.kind == "contents":
+            continue                # (its own lines name the sections)
+        for p in g.paras:
+            for ln in p.text.split("\n"):
+                key = _LET.sub("", ln)
+                if key and not page_marker(ln):
+                    out.setdefault(key, g.page)
+    return out
+
+
+def front_page_of(name, pages_of):
+    """The page of the front section a contents line names: a line that starts with the name's letters (a heading
+    may go on: "רשימת הקיצורים וביבליוגרפיה של כתבי הראי"ה:"), the shortest such; None."""
+    key = _LET.sub("", name)
+    hits = [(len(k), page) for k, page in pages_of.items() if key and k.startswith(key)]
+    if hits:
+        return min(hits)[1]
+    # else the closest line, its letters 85% alike (the DOCX of 6/12/2026: the contents' "רשימת הקיצורים
+    # וביבליוגרפיה של כתבי הרצי"ה והרד"ך", the heading "...לכתבי הרצי"ה..."; logged for the Rav)
+    import difflib
+    best = max(((difflib.SequenceMatcher(None, key, k[:len(key) + 4]).ratio(), page, k)
+                for k, page in pages_of.items() if key), default=None)
+    if best and best[0] >= 0.85:
+        logger.warning("פתיחה: the contents' %r is not a heading's text; the closest, on page %d, taken", name, best[1])
+        return best[1]
+    return None
 
 
 def _placed(g) -> str:
@@ -477,11 +551,14 @@ def _placed(g) -> str:
     return "\n".join("\\milonfrontplaced" + (r % ("%.4f" % t if t is not None else "-1")) for r, t in zip(rows, tops))
 
 
-def _contents(g, front_names, index_first, index_name) -> str:
+def _contents(g, index_first, index_name, pages_of=None) -> str:
     """A contents page: "– name" lines with a dot leader and the page of the section they name, other lines at
     Word's size and weight; the index's line with its first printed number (R6)."""
     import volume2
     out = []
+    # the lines above the index's name the front's sections (the contents follow the book's order: the front, the
+    # index, the body), each with the page its heading prints on (ledger 11.3); below it, the body's sections
+    front_part = pages_of is not None
     for p in g.paras:
         if p.empty:
             out.append("\\milonfrontskip{%.2f}" % (p.size * 6 / 7))   # a line at Word's single spacing, 1.2
@@ -494,12 +571,28 @@ def _contents(g, front_names, index_first, index_name) -> str:
             bold = all(pc[2] for pc in line if _LET.sub("", pc[0]))
             if text[:1] in "-–":
                 name = text.lstrip("-–").strip()
-                out.append("\\milonfrontconline{%g}{%s}{%s}" % (size, _esc(name), contents_key(name, front_names)))
+                page = front_page_of(name, pages_of) if front_part else None
+                if page:
+                    # a front section's line: its page (ledger 11.3)
+                    out.append("\\milonfrontconlinenum{%g}{%s}{%d}" % (size, _esc(name), page))
+                else:
+                    # (a body section, by its name's key; until round 11 contents_key told the front's by the first
+                    # lines of its pages, which page by page took a preface's list of the body's sections)
+                    key = "" if front_part else volume2.key(name)
+                    out.append("\\milonfrontconline{%g}{%s}{%s}" % (size, _esc(name), key))
             elif index_first and volume2.key(text) == volume2.key(index_name) and \
                     _LET.sub("", text) == _LET.sub("", index_name):
                 out.append("\\milonfrontconnum{%g}{%d}{%s}{%d}" % (size, bold, _esc(text), index_first))
+                front_part = False
             else:
-                out.append("\\milonfronthead{%g}{%d}{%s}" % (size, bold, _esc(text)))
+                # a line naming a front section without a dash ("הסכמות"): its page too (ledger 11.3); not a
+                # heading ("התוכן:", a volume's name, larger than the lines)
+                page = front_page_of(text, pages_of) if front_part and not text.endswith(":") and size <= 12 \
+                    else None
+                if page:
+                    out.append("\\milonfrontconnum{%g}{%d}{%s}{%d}" % (size, bold, _esc(text), page))
+                else:
+                    out.append("\\milonfronthead{%g}{%d}{%s}" % (size, bold, _esc(text)))
     return "\n".join(out)
 
 
@@ -516,7 +609,9 @@ def _running(g, tabs=False) -> str:
             out += _list_lines(p, g.notes)
             continue
         body = "\\\\\n".join(_text(line, size, g.notes) for line in _line_pieces(p))
-        out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%s}" % (p.align, size, p.before, p.after, p.indent, body))
+        # (J: a paragraph cut at Word's page end: its last line justified to the full width, as Word goes on)
+        out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%s}" % ("J" if p.cut else p.align, size, p.before, p.after,
+                                                                 p.indent, body))
     return "\n".join(out)
 
 
@@ -547,6 +642,11 @@ def _list_lines(p, notes):
         elif _SPACED.match(plain):
             m = _SPACED.match(plain)
             cells = [_esc(m.group(1)), m.group(2), _esc(m.group(3))]
+            # its footnote marks after the rest (the line is cut from its plain text: until round 11 they were lost,
+            # Word's note 8 on its page 12)
+            marks = [pc for pc in line if len(pc) > 4]
+            if marks:
+                cells[-1] += _text(marks, size, notes)
         if cells:
             first = cells[0].rstrip()
             # a dash at the first part's end ("ג״ר (א-ו, ז)  -") is the list's dash

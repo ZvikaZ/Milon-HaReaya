@@ -2,6 +2,7 @@
 // start page says how, until it is closed or the app runs from the home screen. Everything is read when asked (the
 // tests change the user agent per test), never at import.
 import { load, save, store } from './store';
+import { inApp } from './native';
 
 type Nav = { userAgent: string; maxTouchPoints?: number; standalone?: boolean };
 
@@ -18,7 +19,7 @@ export function isStandalone(nav: Nav, mm?: (q: string) => { matches: boolean })
 }
 
 export function showIosHint(): boolean {
-  if (typeof navigator === 'undefined') return false;
+  if (typeof navigator === 'undefined' || inApp()) return false;   // the App Store app is installed already
   const mm = typeof matchMedia === 'function' ? (q: string) => matchMedia(q) : undefined;
   return isIos(navigator as Nav) && !isStandalone(navigator as Nav, mm) && !load('iosHint', false);
 }
@@ -64,7 +65,7 @@ export function desktopInstall(ev: PromptEvent | null): 'prompt' | 'safari' | nu
 /** The same, the start page's note closed or not: the settings offer it always (the user, 21/11/2026: one who
  *  closed the note "but later regrets"). */
 export function canInstall(ev: PromptEvent | null): 'prompt' | 'safari' | null {
-  if (typeof navigator === 'undefined') return null;
+  if (typeof navigator === 'undefined' || inApp()) return null;
   const nav = navigator as Nav;
   // called through a function: a detached matchMedia throws ("Illegal invocation") in browsers
   const mm = typeof matchMedia === 'function' ? (q: string) => window.matchMedia(q) : null;

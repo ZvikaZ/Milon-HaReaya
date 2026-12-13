@@ -12,6 +12,7 @@ import {
 import { Icon } from './icons';
 import { OfflineRow } from './offlinerow';
 import { canInstall, installEvent, installNow } from './install';
+import { linkBase, share as shareText } from './native';
 import { cardEnter, cardLeave, hoverReset } from './peek';
 import { snippetsOf } from './search';
 import { booksOf, sourceData, type Book } from './sources';
@@ -212,17 +213,13 @@ function Note({ html, num, anchor, entry }: { html: string; num: string; anchor?
     const div = document.createElement('div');
     div.innerHTML = html;
     const head = (hwOf() ? hwOf() + ', ' : '') + 'הערה ' + num;
-    return head + '\n' + (div.textContent || '').trim() + '\n' + location.origin + location.pathname + noteHash(entry!, num);
+    return head + '\n' + (div.textContent || '').trim() + '\n' + linkBase() + noteHash(entry!, num);
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(text()); setCopied(true); } catch { setCopied(false); }
   };
-  const share = async () => {
-    try {
-      if (navigator.share) { await navigator.share({ title: 'מילון הראיה', text: text() }); return; }
-    } catch { /* cancelled */ }
-    copy();
-  };
+  // native.ts: iOS's share sheet in the app (a cancel copies nothing); in a browser its share, else a copy
+  const share = () => shareText('מילון הראיה', text(), copy);
   return (
     <div class="sheet-body">
       <div class="sh-sec">הערה {num}</div>
@@ -280,17 +277,12 @@ function SourceCard({ text, books }: { text: string; books: Book[] }) {
 function EntryMenu({ id, hw, sec }: { id: string; hw: string | null; sec: string }) {
   useStore(saved);
   const on = isSaved(id);
-  const url = location.origin + location.pathname + entryHash(id);
+  const url = linkBase() + entryHash(id);   // the website's address in the app too (native.ts)
   const text = () => {
     const a = document.getElementById(id);
     return (a ? a.innerText.trim() : hw || '') + '\n' + url;
   };
-  const share = async () => {
-    try {
-      if (navigator.share) { await navigator.share({ title: hw || 'מילון הראיה', text: text() }); return; }
-    } catch { /* cancelled */ }
-    copy();
-  };
+  const share = () => shareText(hw || 'מילון הראיה', text(), copy);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text()); setCopied(true); } catch { setCopied(false); }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { backupSoon } from './native';
 
 // A tiny observable value, and a hook that re-renders on its changes.
 export type Store<T> = { get(): T; set(v: T): void; sub(f: (v: T) => void): () => void };
@@ -46,6 +47,7 @@ export function load<T>(key: string, dflt: T): T {
 
 export function save(key: string, v: unknown) {
   try { localStorage.setItem('milon.' + key, JSON.stringify(v)); } catch { /* storage unavailable */ }
+  backupSoon();   // the iPhone app's copy (native.ts); nothing in a browser
 }
 
 // A store kept in localStorage.

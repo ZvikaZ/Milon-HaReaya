@@ -1,6 +1,7 @@
 import { load, persisted, store } from './store';
 import { entryHash, go, parse, route } from './route';
 import type { Book } from './sources';
+import { statusBar } from './native';
 
 // ---- reader settings (CSS variables on <html>, no re-render) ----
 // The background is light unless chosen otherwise (the user, 18/11/2026: "make light mode the default"; until then
@@ -21,6 +22,7 @@ function applySettings(s: Settings) {
   const dark = s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   d.dataset.theme = s.theme === 'sepia' ? 'sepia' : dark ? 'dark' : 'light';
   d.dataset.sources = s.sources ? 'on' : 'off';
+  statusBar(s.theme);   // the iPhone app's status bar (native.ts)
   const meta = document.querySelector('meta[name=theme-color]');
   if (meta) meta.setAttribute('content', getComputedStyle(d).getPropertyValue('--paper').trim() || '#FAFBFC');
 }

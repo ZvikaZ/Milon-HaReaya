@@ -19,3 +19,9 @@ export function idsProblem(webdata: string, deploy: boolean): string | null {
     + 'parser/web_ids.json, so the deploy build refuses them. Build the whole book: `uv run src/main.py --web --load '
     + 'dict_100.pkl` in parser/ (its report says why ids were not recorded)';
 }
+
+// Which builds the guard holds: the deploy's (site/dist from parser/webdata) and the iPhone app's (MILON_APP=1,
+// docs/plan-ios-app.md 5: the app carries the book's ids inside it, whatever folder its data came from).
+export function guarded(env: Record<string, string | undefined>, outDir: string, dist: string): boolean {
+  return env.MILON_APP === '1' || (!env.MILON_DATA && outDir === dist);
+}

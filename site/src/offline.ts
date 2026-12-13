@@ -4,6 +4,7 @@
 import { DATA, built, dataUrl, loadToc } from './data';
 import { isIos, isStandalone } from './install';
 import { load, save, store } from './store';
+import { inApp } from './native';
 
 const DATA_CACHE = 'data-v1';
 const SHELL_CACHE = 'shell-v1';
@@ -20,7 +21,8 @@ export const book = store<BookState>({ k: 'none' });
 
 type List = { files: [string, number][]; bytes: number };
 
-const hasCaches = () => typeof caches !== 'undefined';
+// the iPhone app carries the whole book inside it (docs/plan-ios-app.md 2): nothing to save
+const hasCaches = () => typeof caches !== 'undefined' && !inApp();
 // an iPhone's or iPad's browser tab: Safari keeps its storage apart from the home-screen app's (plan 5a.6)
 const isIosTab = () => typeof navigator !== 'undefined' && isIos(navigator)
   && !isStandalone(navigator, typeof matchMedia === 'function' ? (q) => matchMedia(q) : undefined);

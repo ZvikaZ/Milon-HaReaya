@@ -1,0 +1,7 @@
+{
+  "appId": "com.haramaty.zvika.milon",
+  "appName": "מילון הראיה",
+  "webDir": "build/www",
+  "backgroundColor": "#FAFBFC",
+  "ios": { "path": "build/native" }
+}

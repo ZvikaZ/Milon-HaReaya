@@ -9,6 +9,15 @@
 
 ## Now
 
+- **13/12, the iPhone app (the user, 11/12: "how can we upload the milon to iphone?"; then "yes" to plan and build
+  locally, no push, no upload).** Plan `docs/plan-ios-app.md` (reviewer REJECT x2, then APPROVE). Capacitor 8.6.0 around
+  the site, the whole book inside, entries in the iPhone's search; folder `ios/`, workflows `ios-check.yml`,
+  `ios-upload.yml`. Built and tested here (site unit tests, `ios` tests on Capacitor's template, the app's build in
+  WebKit). **Waiting for the user:** a push (Swift compiles and the simulator test runs only on GitHub's Mac); the App
+  Store Connect API key (Apple's "An error has occurred", 11/12; the ma-roim session has the details); the store texts
+  and privacy wording in `ios/store/` (gitignored); a Support URL and a Privacy Policy URL; written permission for the
+  text. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on the 10/12 webdata (also without these changes).
+
 - **13/12, the user's screenshot of the approbations ("whats this??"): every paragraph's first line hung 18pt out.**
   The front misread Word's indents. Fixed in general, from Word's structure (`src/front.py`, `milon.tex`
   `\milonfrontfitat`, parser/CLAUDE.md "The front's geometry as Word's"): Word's measure and place, its start/end/first

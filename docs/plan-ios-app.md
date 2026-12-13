@@ -148,3 +148,18 @@ Policy URL** (proposed: a `privacy.html` on the site, Hebrew and English, the us
 - **The book ages inside the app:** a new DOCX needs a new app version. Accepted for 1.0; an update over the network is a
   later question for the user.
 - **The same saved entries are not shared** between the PWA and the app (separate storage). Accepted.
+
+## 9. Built (13/12/2026), and where it departs from the plan
+
+- `ios/package.json` (with its lock) holds the pinned Capacitor packages instead of a throwaway one: `npm ci` in
+  `build.sh`, and the tests on Windows read Capacitor's template from it. The site's `package.json` gains only the
+  script `e2e:ios`.
+- The icon is the design's master `design/icons/icon-1024.png` (`parser/lab/scripts/make_icons.py`, RGB, no alpha),
+  not a copy in `ios/`.
+- No Clipboard plugin: the copy uses `navigator.clipboard` (the simulator test is where it would show otherwise).
+- The site's start: `main.tsx` (fonts, styles, `install.ts`, `native.ts`) and `boot.tsx` (everything else, imported
+  after the restore).
+- Tests: `site/test/native.test.ts` (17), `site/test/ids-guard.test.ts` (+3), `ios/configure.test.mjs` (6, on the real
+  template), `site/e2e/app.ios.ts` (4, the app's build in WebKit with a fake bridge: `npm --prefix site run e2e:ios`
+  after `build.sh` step 2), `ios/sim_test.sh` (GitHub, not run yet).
+- Not run yet (needs a push): `build.sh` steps 3-5, Swift's compilation, the simulator test.

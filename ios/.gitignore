@@ -1,0 +1,5 @@
+node_modules/
+# the app's build: the site with the whole book's text, and the generated Xcode project
+build/
+# the App Store listing's texts and pictures (docs/plan-ios-app.md 7), as Play's listing
+store/

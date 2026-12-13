@@ -1,0 +1,55 @@
+name: iPhone upload to TestFlight
+
+# The iPhone app (docs/plan-ios-app.md 5): a signed build, uploaded to App Store Connect. Only when started by hand:
+# Actions -> iPhone upload to TestFlight -> Run workflow. Nothing is sent to Apple's review: the build shows up in
+# TestFlight, and sending it to the App Store is done in App Store Connect.
+# Needs these repository secrets (Settings -> Secrets and variables -> Actions):
+#   ASC_KEY_P8      the contents of the AuthKey_XXXXXXXXXX.p8 file of an App Store Connect API key
+#   ASC_KEY_ID      its Key ID
+#   ASC_ISSUER_ID   the Issuer ID shown above the list of keys
+#   APPLE_TEAM_ID   the Team ID (developer.apple.com/account -> Membership details)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version shown in the App Store (1.0.0, 1.0.1, ...)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build, sign and upload
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VERSION_NAME: ${{ inputs.version }}
+        run: |
+          for v in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || { echo "missing secret $v"; exit 1; }
+          done
+          mkdir -p ios/build
+          export ASC_KEY_FILE="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_FILE"
+          bash ios/build.sh > ios/build/upload.log 2>&1 || { tail -80 ios/build/upload.log; exit 1; }
+          tail -20 ios/build/upload.log
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-upload-log
+          path: ios/build/upload.log
+          if-no-files-found: ignore

@@ -1,0 +1,39 @@
+name: iPhone build check
+
+# The iPhone app (docs/plan-ios-app.md 5, 6): built for the simulator with the live site's book, then run on it in
+# Hebrew (ios/sim_test.sh). Only when started by hand: Actions -> iPhone build check -> Run workflow.
+# The logs and screenshots are a workflow artifact: anyone signed in to GitHub can download a public repo's
+# artifacts (the book's text in them is on the live site anyway).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26-intel # ma-roim's experience: the arm64 ones (macos-26) were not available for hours
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build for the simulator
+        run: |
+          mkdir -p ios/build
+          EXTRA_JS="$PWD/ios/sim_test.js" bash ios/build.sh > ios/build/build.log 2>&1 || { tail -80 ios/build/build.log; exit 1; }
+          tail -5 ios/build/build.log
+      - name: Run it on the simulator
+        run: bash ios/sim_test.sh
+      - name: Keep the logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-check
+          path: |
+            ios/build/build.log
+            ios/build/test/
+          if-no-files-found: ignore

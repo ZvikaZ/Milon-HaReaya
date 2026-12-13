@@ -123,8 +123,13 @@ class MilonPlugin: CAPPlugin, CAPBridgedPlugin {
             attrs.contentDescription = sec.isEmpty ? "מילון הראיה" : "מילון הראיה · " + sec
             items.append(CSSearchableItem(uniqueIdentifier: id, domainIdentifier: MilonPlugin.domain, attributeSet: attrs))
         }
+        print("MILON spotlight: indexing \(items.count) entries of \(built)")
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [MilonPlugin.domain]) { error in
-            if error == nil { self.add(items, from: 0, built: built) }
+            if let error = error {
+                print("MILON spotlight error: \(error.localizedDescription)")
+                return
+            }
+            self.add(items, from: 0, built: built)
         }
     }
 
@@ -132,11 +137,16 @@ class MilonPlugin: CAPPlugin, CAPBridgedPlugin {
     private func add(_ items: [CSSearchableItem], from: Int, built: String) {
         if from >= items.count {
             UserDefaults.standard.set(built, forKey: MilonPlugin.indexedKey)
+            print("MILON spotlight: indexed \(items.count) of \(built)")
             return
         }
         let to = min(from + 500, items.count)
         CSSearchableIndex.default().indexSearchableItems(Array(items[from..<to])) { error in
-            if error == nil { self.add(items, from: to, built: built) }
+            if let error = error {
+                print("MILON spotlight error: \(error.localizedDescription)")
+                return
+            }
+            self.add(items, from: to, built: built)
         }
     }
 }

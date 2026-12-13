@@ -34,8 +34,12 @@ run 1; background; xcrun simctl terminate "$SIM" $ID || true
 run 2; xcrun simctl terminate "$SIM" $ID || true          # no background: the wiped storage is not copied
 run 3; background; xcrun simctl terminate "$SIM" $ID || true
 run 4 -milonOpen "$ENTRY"; xcrun simctl terminate "$SIM" $ID || true
-INDEXED=$(xcrun simctl spawn "$SIM" defaults read $ID milon.spotlight.built 2>/dev/null || echo none)
-echo "MILON spotlight: $INDEXED" | tee "$OUT/spotlight.log"
+# the stamp the app keeps after its last batch: in its own settings file, inside its container (simctl's
+# `defaults read` does not see an app's container)
+PREFS="$(xcrun simctl get_app_container "$SIM" $ID data)/Library/Preferences/$ID.plist"
+INDEXED=$(plutil -extract milon.spotlight.built raw "$PREFS" 2>/dev/null || echo none)
+echo "MILON spotlight stamp: $INDEXED" | tee "$OUT/spotlight.log"
+grep -h "MILON spotlight" "$OUT"/run*.log | tee -a "$OUT/spotlight.log" || true
 
 grep -h "MILON" "$OUT"/run*.log || true
 fail=0
@@ -49,7 +53,7 @@ checkre run1.log '"articles":[1-9]' 'an entry opens'
 check run2.log '"marked":true' 'the stored values kept from one start to the next'
 check run3.log 'MILON restored: true' 'a wiped storage restored'
 check run4.log "MILON opened: #/e/$ENTRY" 'a cold start on an entry'
-check spotlight.log 'MILON spotlight: 20' 'the book in Spotlight'
+check spotlight.log 'MILON spotlight stamp: 20' 'the book in Spotlight'
 for n in 1 2 3 4; do check run$n.log "MILON done: $n" "run $n ended"; done
 if grep -h "MILON ERROR\|MILON REJECTED" "$OUT"/run*.log; then fail=1; fi
 exit $fail

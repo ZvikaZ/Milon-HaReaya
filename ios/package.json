@@ -5,7 +5,7 @@
   "type": "module",
   "description": "The iPhone app: the site wrapped by Capacitor (docs/plan-ios-app.md). Built on macOS by build.sh.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test configure.test.mjs"
   },
   "dependencies": {
     "@capacitor/cli": "8.6.0",

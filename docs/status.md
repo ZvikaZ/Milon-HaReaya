@@ -9,14 +9,16 @@
 
 ## Now
 
-- **13/12, the iPhone app (the user, 11/12: "how can we upload the milon to iphone?"; then "yes" to plan and build
-  locally, no push, no upload).** Plan `docs/plan-ios-app.md` (reviewer REJECT x2, then APPROVE). Capacitor 8.6.0 around
-  the site, the whole book inside, entries in the iPhone's search; folder `ios/`, workflows `ios-check.yml`,
-  `ios-upload.yml`. Built and tested here (site unit tests, `ios` tests on Capacitor's template, the app's build in
-  WebKit). **Waiting for the user:** a push (Swift compiles and the simulator test runs only on GitHub's Mac); the App
-  Store Connect API key (Apple's "An error has occurred", 11/12; the ma-roim session has the details); the store texts
-  and privacy wording in `ios/store/` (gitignored); a Support URL and a Privacy Policy URL; written permission for the
-  text. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on the 10/12 webdata (also without these changes).
+- **13/12, the iPhone app: build 585 (1.0.0) uploaded to App Store Connect (TestFlight), run 49113433316.** The user
+  asked 11/12 ("how can we upload the milon to iphone?"), then "push. iphone store is ready". Plan `docs/plan-ios-app.md`
+  (reviewer REJECT x2, then APPROVE); folder `ios/`; workflows `ios-check.yml` (simulator, green: run 49113931511) and
+  `ios-upload.yml` (signed upload; secrets on the repo); the user's steps `docs/ios-testflight-steps.md`. Signing as
+  ma-roim's fix: the archive unsigned, the export signs. **Not tested anywhere yet: the entries in the iPhone's search**
+  (GitHub's simulator has no indexer, CoreSpotlight -1003): the friend's TestFlight check. **Waiting for the user:**
+  TestFlight's test information, an external group and Beta App Review (the user has no iPhone: a friend tests); the
+  store texts and privacy wording in `ios/store/` (gitignored); a Support URL and a Privacy Policy URL; screenshots.
+  Apple: from April 2027 uploads need Xcode 27. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on
+  the 10/12 webdata.
 
 - **13/12, questions file 11 reviewed again (the user: "review the questions again"): the front's line spacing was not
   Word's.** Q58 told the Rav the front is as his Word; its lines were at 1.2 of their size (Word: an exact 16pt),

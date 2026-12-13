@@ -42,7 +42,7 @@
   the front sections' pages; the appendices' contents back with equal margins (11.11); no running-header text on a
   page that prints a part's or sub-section's heading (11.12); a paragraph Word aligns to its end prints flush left:
   the letters' signatures (11.13). Site: his two circle links (11.9, 11.10) and the new פתיחה's sections, committed
-  (`6ab9e9b`), **not deployed: waiting for your OK.** **Questions file 11 ready to send** (10/12):
+  (`6ab9e9b`), deployed 13/12 (above). **Questions file 11 ready to send** (10/12):
   `parser/review/2026-12-10-rav-questions-11/` (the file, 11 pages; both volumes; the cover note), spec
   `lab/tradeoffs11/rav11.json`, frozen build `lab/b11q`. A notice of all done; Q58 (clarifies Q51: the front page for
   page, the approbations at 96%, the front's notes 9pt against Word's 9.5, Word's page beside ours); request 59

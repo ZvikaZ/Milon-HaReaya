@@ -28,6 +28,10 @@
   121, 123; on 118 the box hides only "מפתח הערכים"): rewritten; request 60's note named 3 of the 5 lines with 10pt
   words, with partial quotes: all 5, quoted whole; Q58 again names the contents page as an exception, and the font;
   seven pages tightened (6, 7, 9, 13, 14, 15, 18). check_all ALL PASS (11.3 min). Packed again, **ready to send**.
+  A third pass (the user: "review the questions again"): request 59 now quotes file 10's request word for word (it had
+  two words more); request 60 (1) also names the "כנויים" in the fourth edition's preface (Word's page 13). The rest
+  checked and right: the appendices' contents back (margins 156pt each side), the motto's credit flush left, the
+  index's boxes (white, 122's with a white border too), the cover note. Packed again.
 
 - **13/12, questions file 11 reviewed again (the user: "review the questions again"): the front's line spacing was not
   Word's.** Q58 told the Rav the front is as his Word; its lines were at 1.2 of their size (Word: an exact 16pt),

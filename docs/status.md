@@ -27,7 +27,8 @@
   `qa/front_units_test.py`. A full Word page now prints at about 91% (our page is 8.5% shorter than A4). Then the
   editor's six signatures after their dates at the line's end, as Word (justified line breaks, long space runs).
   check_all ALL PASS (13/12, 11.9 min).
-  **Questions file 11's Q58 shows the old page 6: rebuild `lab/b11q`, the file and its pack before sending.**
+  Questions file 11 rebuilt on it (13/12): `lab/b11q` from the full build, Q58's text (91%, the lines as Word's),
+  request 60's page-20 frame; packed in `parser/review/2026-12-10-rav-questions-11/`, ready to send.
 
 - **10/12, the Rav's round 11 (his answers to file 10, notes on both volumes, a new פתיחה and his index; plan
   `docs/plan-round-11.md`, ledger 11.1-11.13): built, check_all ALL PASS with the pagetest suite (15.6 min).**

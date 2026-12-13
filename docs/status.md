@@ -18,6 +18,15 @@
   and privacy wording in `ios/store/` (gitignored); a Support URL and a Privacy Policy URL; written permission for the
   text. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on the 10/12 webdata (also without these changes).
 
+- **13/12, questions file 11 reviewed again (the user: "review the questions again"): the front's line spacing was not
+  Word's.** Q58 told the Rav the front is as his Word; its lines were at 1.2 of their size (Word: an exact 16pt),
+  blank lines of one height, the contents page's headings centred (Word: at the right), the lists' headings in the
+  text column. Fixed from the DOCX (parser/CLAUDE.md "Line spacing as Word's"); no page is set smaller any more: six
+  pages (6, 7, 9, 13, 14, 18) have their lines 1-10% tighter. New checks in `qa/front_print.py` (46 findings on the
+  build packed before, 0 now). check_all ALL PASS (13.6 min). File 11 rebuilt and packed again with both volumes
+  (Q58's text and its pair, now page 14, the tightest; the site links "now" live), **ready to send**. The packs of
+  before this are void.
+
 - **13/12, the user's screenshot of the approbations ("whats this??"): every paragraph's first line hung 18pt out.**
   The front misread Word's indents. Fixed in general, from Word's structure (`src/front.py`, `milon.tex`
   `\milonfrontfitat`, parser/CLAUDE.md "The front's geometry as Word's"): Word's measure and place, its start/end/first

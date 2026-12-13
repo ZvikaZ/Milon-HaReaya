@@ -17,6 +17,9 @@ otherwise every 8-word run is looked up; a hit is a finding).
 Exit code: 0 clean, 1 any finding, 3 SKIP (no debug.json, or fewer than 200,000 words: a --percent or spec build).
 The full output is also written to output/text_guard.txt (utf-8: the console may not show Hebrew).
 Hidden option: --file PATH checks one extra file (also untracked), for testing the detection.
+--commits RANGE (e.g. origin/pdf-revival..HEAD): instead of the tracked files, every version of every file that a
+commit of RANGE adds or changes: a push publishes the whole history, and a text removed later stays in its commit.
+Run it before every push.
 """
 import argparse
 import json
@@ -129,6 +132,7 @@ def main():
     ap.add_argument("--debug", default="debug.json")
     ap.add_argument("--front", default="debug_front.json")
     ap.add_argument("--file", help="check one extra file (testing)")
+    ap.add_argument("--commits", help="every file version a commit of this range adds or changes (before a push)")
     args = ap.parse_args()
     parser_dir = os.getcwd()
     root = os.path.abspath(os.path.join(parser_dir, ".."))
@@ -154,14 +158,42 @@ def main():
             % (args.debug, nwords, MIN_WORDS))
         finish(3)
 
-    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
-    tracked = [p for p in out.decode("utf-8").split("\0") if p]
+    def git(*a):
+        return subprocess.run(["git", "-c", "core.quotepath=off", *a], cwd=root, capture_output=True, check=True).stdout
+
+    def from_disk(full):
+        if not os.path.isfile(full):
+            return None
+        if os.path.getsize(full) > MAX_BYTES:
+            return b"\0BIG"
+        with open(full, "rb") as f:
+            return f.read()
+
+    if args.commits:
+        # (label, path, reader): each file version once (by its blob id)
+        todo, seen = [], set()
+        raw = git("log", "--format=%H", "--raw", "--no-abbrev", "--no-renames", "--diff-filter=AM", args.commits).decode("utf-8")
+        commit = ""
+        for line in raw.splitlines():
+            if re.fullmatch(r"[0-9a-f]{40}", line):
+                commit = line
+            elif line.startswith(":"):
+                meta, path = line.split("\t", 1)
+                blob = meta.split()[3]
+                if blob in seen:
+                    continue
+                seen.add(blob)
+                todo.append(("%s (%s)" % (path, commit[:7]), path, lambda b=blob: git("cat-file", "blob", b)))
+        tracked = todo
+    else:
+        out = git("ls-files", "-z")
+        tracked = [p for p in out.decode("utf-8").split("\0") if p]
+        todo = [(p, p, lambda f=os.path.join(root, p): from_disk(f)) for p in tracked]
     findings, skipped_dec, skipped_big = [], [], []
     n_allowed = n_icons = n_text = 0
-    todo = [(p, os.path.join(root, p)) for p in tracked]
     if args.file:
-        todo.append((args.file, args.file))
-    for rel, full in todo:
+        todo.append((args.file, args.file, lambda f=args.file: from_disk(f)))
+    for label, rel, read in todo:
         low = rel.lower()
         if rel != args.file or not args.file:
             if any(rel.startswith(a) for a in ALLOWED):
@@ -171,27 +203,26 @@ def main():
                 n_icons += 1
                 continue
         if low.endswith(BINARY_EXT):
-            findings.append("%s: binary file (docx/pdf/pkl/zip/image...) on no allowed list" % rel)
+            findings.append("%s: binary file (docx/pdf/pkl/zip/image...) on no allowed list" % label)
             continue
-        if not os.path.isfile(full):
+        raw = read()
+        if raw is None:
             continue
-        if os.path.getsize(full) > MAX_BYTES:
-            skipped_big.append(rel)
+        if raw == b"\0BIG" or len(raw) > MAX_BYTES:
+            skipped_big.append(label)
             continue
-        with open(full, "rb") as f:
-            raw = f.read()
         try:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
-            skipped_dec.append(rel)
+            skipped_dec.append(label)
             continue
         n_text += 1
         n, first = scan(words(text), runs)
         if n:
-            findings.append("%s: %d hits; first: %s" % (rel, n, first))
+            findings.append("%s: %d hits; first: %s" % (label, n, first))
 
-    say("tracked files: %d (allowed %d, icon images %d, text files read %d)"
-        % (len(tracked), n_allowed, n_icons, n_text))
+    say("%s: %d (allowed %d, icon images %d, text files read %d)"
+        % ("file versions in " + args.commits if args.commits else "tracked files", len(tracked), n_allowed, n_icons, n_text))
     say("skipped, not UTF-8 (%d): %s" % (len(skipped_dec), ", ".join(skipped_dec)))
     say("skipped, over 50 MB (%d): %s" % (len(skipped_big), ", ".join(skipped_big)))
     if findings:

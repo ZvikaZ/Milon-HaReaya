@@ -24,7 +24,9 @@
   indents from each Word section's margins, w:jc "right" = the end (the signatures, at the left), Word's layout
   spaces, list pages' columns from Word's tabs and hangings, the front's notes' number at the line's start.
   `qa/front_print.py` checks the line starts and the end-set lines against Word's pages; units in
-  `qa/front_units_test.py`. A full Word page now prints at about 91% (our page is 8.5% shorter than A4).
+  `qa/front_units_test.py`. A full Word page now prints at about 91% (our page is 8.5% shorter than A4). Then the
+  editor's six signatures after their dates at the line's end, as Word (justified line breaks, long space runs).
+  check_all ALL PASS (13/12, 11.9 min).
   **Questions file 11's Q58 shows the old page 6: rebuild `lab/b11q`, the file and its pack before sending.**
 
 - **10/12, the Rav's round 11 (his answers to file 10, notes on both volumes, a new פתיחה and his index; plan

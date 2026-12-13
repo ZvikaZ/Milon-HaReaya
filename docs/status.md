@@ -31,8 +31,7 @@
   request 60's page-20 frame; packed in `parser/review/2026-12-10-rav-questions-11/`, ready to send.
   **Site deployed 13/12 (the user's "yes")**: webdata rebuilt (`--web --load dict_100.pkl`), check_web ALL PASS, preview
   e2e 86/86, then live. It includes the iPhone session's site commit `877835f` (app-only behaviour, but the start now
-  loads `boot.tsx` as its own file in browsers too). **e2e:live was stopped by the user before it finished: run
-  `npm --prefix site run e2e:live` next.** Fixed on the way: `qa/web_check.py` read xref_fixes.csv's "*" ids whole
+  loads `boot.tsx` as its own file in browsers too). e2e:live then passed too. Fixed on the way: `qa/web_check.py` read xref_fixes.csv's "*" ids whole
   (the Rav's והכליון row read as dead); `site/test/local/full-heads.json` was stale since the new פתיחה (13 more
   front entries: the parity test's 20 "failures"), rewritten by `qa/web_fixtures.py --full dict_100.pkl`.
 

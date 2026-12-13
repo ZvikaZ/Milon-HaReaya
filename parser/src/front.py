@@ -70,6 +70,7 @@ class FPara:
     line: tuple = (False, 1.0)  # Word's line spacing: (True, pt) exact, (False, n) n single lines (LINE_GAP)
     mark: float = 10.0          # its paragraph mark's size: an empty paragraph's line
     section_end: bool = False   # it holds a section break
+    opened: object = None       # the empty piece a page break left before it (Word shows its line atop the page)
 
     def pitch(self, size=None) -> float:
         """Word's distance between its lines, pt."""
@@ -227,14 +228,16 @@ def _segments(path):
         out.append((cur, broken))
         broken = i in sections
     # a break that ends its paragraph leaves an empty piece after it: its flag goes to the next segment
-    kept, carry = [], False
+    kept, carry = [], None
     for p, b in out:
         _balance(p)
         if b and not p.pieces:
-            carry = True
+            carry = p
             continue
-        kept.append((p, b or carry))
-        carry = False
+        if carry is not None:
+            p.opened = carry
+        kept.append((p, b or carry is not None))
+        carry = None
     return kept, notes
 
 
@@ -258,6 +261,45 @@ def _balance(p):
     p.pieces = [(("".join(ch for j, ch in enumerate(pc[0]) if (k, j) not in drop),) + tuple(pc[1:]))
                 for k, pc in enumerate(p.pieces)]
     p.pieces = [pc for pc in p.pieces if pc[0] or len(pc) > 4 or pc[0] in ("\n", "\t")]
+
+
+def _top_blanks(pdf_path) -> list:
+    """Each page of Word's PDF: how many empty lines it shows above its first lettered line (Word writes an empty
+    paragraph's line as a row of spaces)."""
+    import pymupdf
+    out = []
+    with pymupdf.open(pdf_path) as doc:
+        for page in doc:
+            rows = {}
+            for b in page.get_text("dict")["blocks"]:
+                for ln in b.get("lines", []):
+                    spans = [s for s in ln["spans"] if s["color"] != 0xFFFFFF]
+                    if spans:
+                        base = round(max(s["origin"][1] for s in spans))
+                        key = next((k for k in rows if abs(k - base) < 2), base)
+                        rows[key] = rows.get(key, "") + "".join(s["text"] for s in spans)
+            first = min((y for y, t in rows.items() if _LET.sub("", t)), default=None)
+            out.append(0 if first is None else sum(1 for y, t in rows.items() if y < first and not t.strip() and
+                                                    y > 60))
+    return out
+
+
+def _lead_paras(pieces, i, blanks) -> list:
+    """The empty paragraphs that make up the `blanks` lines above piece i (each its line breaks and one), less the
+    empty lines piece i opens with itself: those before it, back to a page break (the lines before a break are the
+    page before's), and the empty piece the break left (FPara.opened)."""
+    own = len(pieces[i][0].text) - len(pieces[i][0].text.lstrip("\n")) if i < len(pieces) else 0
+    need, k, out = blanks - own, i, []
+    while need > 0:
+        if pieces[k][1] or k == 0 or not pieces[k - 1][0].empty:
+            opened = pieces[k][0].opened
+            if pieces[k][1] and opened is not None:
+                out.insert(0, opened)
+            break
+        k -= 1
+        out.insert(0, pieces[k][0])
+        need -= pieces[k][0].text.count("\n") + 1
+    return out
 
 
 def _pdf_pages(pdf_path):
@@ -438,8 +480,10 @@ def print_pages(path=PATH, pdf_path=None):
     mar = sect.find(qn("w:pgMar"))
     top = int(mar.get(qn("w:top"))) / 20 if mar is not None and mar.get(qn("w:top")) else 72.0
     pdf_path = pdf_path or word_pdf(path)
+    blanks = []
     if pdf_path:
         pdf_pages = _pdf_pages(pdf_path)
+        blanks = _top_blanks(pdf_path)
         starts = _starts(segs, pdf_pages, offsets=True)
     else:
         logger.warning("no Word PDF of %s: its pages by its explicit breaks only", path)
@@ -485,15 +529,11 @@ def print_pages(path=PATH, pdf_path=None):
         while paras and paras[-1].empty:
             paras.pop()
         g = FGroup(_kind(paras), paras, page=n + 1)
-        if g.kind in ("running", "tabs") and not pieces[i][1]:
-            # the empty paragraphs between the page's break and its first line: Word's page opens with them (the
-            # fourth edition's preface, three lines down); a page that is only full has no break, they end the one before
-            lead = i
-            while lead > 0 and pieces[lead - 1][0].empty:
-                lead -= 1
-                if pieces[lead][1]:
-                    g.paras = [p for p, _ in pieces[lead:i]] + paras
-                    break
+        if g.kind in ("running", "tabs") and blanks:
+            # the empty lines Word shows above the page's first line (its PDF's rows of spaces): as many of the empty
+            # paragraphs before it, a page break's or a full page's (13/12/2026: until then those after a break only,
+            # and 8 pages started up to 52pt higher than Word's)
+            g.paras = _lead_paras(pieces, i, blanks[n]) + paras
         g.notes = {num: notes[num] for p in paras for pc in p.pieces if len(pc) > 4 for num in [pc[4]]}
         if g.kind == "placed" and pdf_pages:
             g.tops = [(y - top) / height for y, _ in pdf_pages[n]]
@@ -518,6 +558,8 @@ def _piece(pc, size) -> str:
     # ({} after a command: a space opening the run would go with the command's name)
     if pc[1] and abs(pc[1] - size) > 0.4:
         t = "{\\fontsize{%g}{%g}\\selectfont{}%s}" % (pc[1], pc[1] * 1.4, t)
+    if "miriam" in (pc[3] or "").lower():
+        t = "{\\hebrewfonttt{}%s}" % t        # (Miriam: the signs page's example of the light font)
     if "hadassah" in (pc[3] or "").lower():
         t = "{\\hebrewfonthadassah{}%s}" % t
     return "\\textbf{%s}" % t if pc[2] else t

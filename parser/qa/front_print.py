@@ -262,6 +262,21 @@ def row_starts(page):
     return {k: (page.rect.width - x1, t) for k, (_, x1, t) in zip(keys, got) if len(k) >= 3 and keys.count(k) == 1}
 
 
+def first_baseline(page):
+    """The first lettered row's baseline (the header and the page number left out), pt; None."""
+    ys = [max(s["origin"][1] for s in ln["spans"]) for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
+          if ln["bbox"][1] > HEAD_Y * 0.65 and re.search("[א-ת*◊]", "".join(s["text"] for s in ln["spans"]))]
+    return min(ys) if ys else None
+
+
+def word_top_margin():
+    """Word's top margin, pt (פתיחה's last section)."""
+    import docx
+    from docx.oxml.ns import qn
+    mar = docx.Document(front.PATH).element.body.find(qn("w:sectPr")).find(qn("w:pgMar"))
+    return int(mar.get(qn("w:top"))) / 20
+
+
 def baselines(page):
     """The baselines of the page's text rows, the header and the notes left out (the notes: under a short rule in the
     page's lower half, else the rows under 9.6pt below the last larger one)."""
@@ -537,6 +552,25 @@ def main(argv=None):
             if len(ow) != len(ww) or any(abs(a - b * k) > 3.5 for a, b in zip(ow, ww)):
                 bad.append(f"PDF page {g.page}: blank gaps {[round(x) for x in ow]}pt, Word's (at {k:.0%}) "
                            f"{[round(x * k) for x in ww]}")
+
+    # 13. the white above a page's first line, Word's (13/12/2026, file 11's seventh review: Word shows the empty lines
+    # that open a page, a full page's last ones too; 8 pages started up to 52pt higher than Word's), within 6pt
+    lead = {}
+    if os.path.exists(aux):
+        with open(aux, encoding="utf-8", errors="replace") as f:
+            lead = {int(a): int(b) / 100 for a, b in re.findall(r"\\milonfrontlead\{(\d+)\}\{(\d+)\}", f.read())}
+    if os.path.exists(front.WORD_PDF):
+        top = word_top_margin()
+        for g in groups:
+            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            o, w_ = first_baseline(doc[g.page - 1]), first_baseline(wdoc[g.page - 1])
+            if o is None or w_ is None:
+                continue
+            # (times the page's own factor when its spacing was tightened to fit, \\milonfrontlead)
+            o, w_ = o - area_top, (w_ - top) * lead.get(g.page, 1.0)
+            if abs(o - w_) > 6:
+                bad.append(f"PDF page {g.page}: its first line {o:.0f}pt under the text's top, on Word's page {w_:.0f}")
 
     # 12. a contents page's headings ("התוכן:", a volume's name) where Word has them: at the line's start or centred
     # (13/12/2026: centred here, at the start in Word: the centring of the page before)

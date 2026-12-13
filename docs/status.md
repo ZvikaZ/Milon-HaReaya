@@ -20,6 +20,15 @@
   Apple: from April 2027 uploads need Xcode 27. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on
   the 10/12 webdata.
 
+- **13/12 (night), questions file 11 rebuilt and reviewed once more (the user: "rebuild questions file 11 and review it
+  again"): every claim checked against the packed volumes, Word's PDFs and the site's data.** Found and fixed: 8 front
+  pages started higher than Word's (Word shows the empty lines opening a page; `front._top_blanks`, `_lead_paras`,
+  `FPara.opened`; front_print 13); the signs page's light-font example printed in Times (Miriam now). The file's text:
+  request 59 was wrong about the cause (his PDF has white text boxes over the header on 120, 122, 124, none on 119,
+  121, 123; on 118 the box hides only "מפתח הערכים"): rewritten; request 60's note named 3 of the 5 lines with 10pt
+  words, with partial quotes: all 5, quoted whole; Q58 again names the contents page as an exception, and the font;
+  seven pages tightened (6, 7, 9, 13, 14, 15, 18). check_all ALL PASS (11.3 min). Packed again, **ready to send**.
+
 - **13/12, questions file 11 reviewed again (the user: "review the questions again"): the front's line spacing was not
   Word's.** Q58 told the Rav the front is as his Word; its lines were at 1.2 of their size (Word: an exact 16pt),
   blank lines of one height, the contents page's headings centred (Word: at the right), the lists' headings in the

@@ -213,6 +213,25 @@ got = front._list_lines(P([("אב", 10.0, False, ""), ("\n", 0, False, ""), ("  
                            ("גד", 10.0, False, ""), ("\n", 0, False, "")], line=(True, 14.0)), {})
 if [x.split("{")[0] for x in got] != ["\\milonfrontpar", "\\milonfrontskip", "\\milonfronttabcont", "\\milonfrontskip"]:
     bad.append(f"a list's empty lines: {got}")
+# Miriam (the book's light font) where Word has it: the signs page shows it as an example (13/12/2026)
+if front._piece(("אב", 8.0, False, "Miriam"), 10.0).count("\\hebrewfonttt") != 1:
+    bad.append(f"a Miriam run: {front._piece(('אב', 8.0, False, 'Miriam'), 10.0)}")
+# the empty lines Word shows above a page's first line: taken from the empty paragraphs before it, by their lines
+# (not across a page break: the lines before it are the page before's; the empty line a break leaves after it, which
+# the reading drops, is kept on the piece after it, `opened`)
+E = lambda n=0: P([("\n", 0, False, "")] * n)
+x, y = P([("אב", 10.0, False, "")]), P([("גד", 10.0, False, "")])
+e0, e1, e2 = E(), E(1), E()
+pieces = [(x, False), (e0, False), (e1, False), (e2, False), (y, False)]
+for blanks, want in ((0, []), (1, [e2]), (3, [e1, e2]), (4, [e0, e1, e2]), (9, [e0, e1, e2])):
+    if front._lead_paras(pieces, 4, blanks) != want:
+        bad.append(f"_lead_paras with {blanks} blank rows: {len(front._lead_paras(pieces, 4, blanks))} paragraphs")
+after = E()
+y2 = P([("גד", 10.0, False, "")], opened=after)
+pieces = [(x, False), (e0, False), (e1, False), (y2, True)]
+for blanks, want in ((0, []), (1, [after]), (3, [after])):
+    if front._lead_paras(pieces, 3, blanks) != want:
+        bad.append(f"_lead_paras after a break, {blanks} blank rows: {len(front._lead_paras(pieces, 3, blanks))}")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")

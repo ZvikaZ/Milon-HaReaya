@@ -20,7 +20,7 @@ echo "version $VERSION_NAME build $BUILD_NUMBER"
 if [ -n "${ASC_KEY_FILE:-}" ] && [ -n "${EXTRA_JS:-}" ]; then echo "EXTRA_JS is only for tests" >&2; exit 1; fi
 
 W="$HERE/build"
-rm -rf "$W/www" "$W/native" "$W/dd" "$W/App.app" "$W/App.xcarchive" "$W/export"
+rm -rf "$W/www" "$W/native" "$W/dd" "$W/spm" "$W/App.app" "$W/App.xcarchive" "$W/export"
 mkdir -p "$W"
 
 # 1. the book
@@ -50,17 +50,28 @@ node "$HERE/configure.mjs" "$W/native/App"
 # 4. Xcode
 cd "$W/native/App"
 VERSIONS=(MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NUMBER")
+# Swift packages in a folder of our own, resolved first with retries: GitHub's runners' shared SwiftPM cache failed
+# twice in ma-roim ("cannot change to .../org.swift.swiftpm/repositories/...")
+PKGS=(-disablePackageRepositoryCache -clonedSourcePackagesDirPath "$W/spm")
+for try in 1 2 3; do
+  xcodebuild -project App.xcodeproj -scheme App "${PKGS[@]}" -resolvePackageDependencies && break
+  [ "$try" = 3 ] && exit 1
+  rm -rf "$W/spm"; sleep 20
+done
 if [ -z "${ASC_KEY_FILE:-}" ]; then
   xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
-    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$W/dd" CODE_SIGNING_ALLOWED=NO "${VERSIONS[@]}" build
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$W/dd" "${PKGS[@]}" CODE_SIGNING_ALLOWED=NO "${VERSIONS[@]}" build
   cp -R "$W/dd/Build/Products/Debug-iphonesimulator/App.app" "$W/"
   echo "built $W/App.app"
   exit 0
 fi
 
+# The archive unsigned: automatic signing there wants a Development profile, which needs a registered device ("Your
+# team has no devices", ma-roim run 49094459607). The export signs it for the App Store, making the distribution
+# certificate and profile itself (ma-roim run 49100655761, to TestFlight).
 AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-  -archivePath "$W/App.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" "${VERSIONS[@]}" "${AUTH[@]}" archive
+xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' "${PKGS[@]}" \
+  -archivePath "$W/App.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO "${VERSIONS[@]}" archive
 cat > "$W/export.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

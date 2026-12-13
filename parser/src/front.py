@@ -67,6 +67,15 @@ class FPara:
     end: float = 0.0            # the end indent (w:right: the left side), every line, pt
     first: float = 0.0          # the first line's own move inward from the start indent (w:firstLine - w:hanging), pt
     margins: tuple = (0.0, 0.0, 0.0)  # its Word section's start (right) and end (left) margins, its paper width, pt
+    line: tuple = (False, 1.0)  # Word's line spacing: (True, pt) exact, (False, n) n single lines (LINE_GAP)
+    mark: float = 10.0          # its paragraph mark's size: an empty paragraph's line
+    section_end: bool = False   # it holds a section break
+
+    def pitch(self, size=None) -> float:
+        """Word's distance between its lines, pt."""
+        import word_pages
+        exact, v = self.line
+        return round(v if exact else v * word_pages.LINE_GAP * (size or (self.mark if self.empty else self.size)), 3)
 
     @property
     def start_at(self) -> float:
@@ -113,6 +122,25 @@ def _align(p) -> str:
     if "RIGHT" in a or "END" in a:
         return "l"
     return "r"
+
+
+def _line(p) -> tuple:
+    """Word's line spacing of a paragraph, its own or its style's: (True, pt) exact (or at least: the front's are all
+    above their lines' height), (False, n) a multiple of a single line. Until 13/12/2026 not read: every line at 1.2 of
+    its size, where Word sets the front's running text at an exact 16pt and one approbation at 1.15."""
+    pf, st = p.paragraph_format, p.style
+    value = pf.line_spacing
+    while value is None and st is not None:
+        value, st = st.paragraph_format.line_spacing, st.base_style
+    return (True, value.pt) if hasattr(value, "pt") else (False, float(value or 1.0))
+
+
+def _mark_size(resolver, p) -> float:
+    """The paragraph mark's size as Word shows it (its w:pPr/w:rPr, else the styles'): an empty paragraph's line."""
+    from types import SimpleNamespace
+    from docx.oxml.ns import qn
+    mark = SimpleNamespace(_r=SimpleNamespace(rPr=p._p.find(qn("w:pPr") + "/" + qn("w:rPr"))))
+    return resolver.resolve(mark, p, "size") or 10.0
 
 
 def _section_margins(document) -> list:
@@ -170,7 +198,9 @@ def _segments(path):
         before, after = word_pages._pformat(p, "space_before"), word_pages._pformat(p, "space_after")
         cur = FPara([], _align(p), twips("w:left", "w:start"), before.pt if before is not None else 0.0,
                     after.pt if after is not None else 0.0, i, end=twips("w:right", "w:end"),
-                    first=twips("w:firstLine") - twips("w:hanging"), margins=margins[i])
+                    first=twips("w:firstLine") - twips("w:hanging"), margins=margins[i], line=_line(p),
+                    mark=_mark_size(resolver, p),
+                    section_end=p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None)
         # each run's text with bidi.py's marks (a stretch Word prints left to right), as the body's (parse.py)
         texts = bidi.isolate_paragraph(directions, p, p.runs)
         for r, nr, rt in zip(p.runs, np_.runs, texts):
@@ -179,7 +209,8 @@ def _segments(path):
                 if part == word_pages.MARK:
                     out.append((cur, broken))
                     broken = True
-                    cur = FPara([], cur.align, cur.indent, 0.0, cur.after, i, end=cur.end, margins=cur.margins)
+                    cur = FPara([], cur.align, cur.indent, 0.0, cur.after, i, end=cur.end, margins=cur.margins,
+                                line=cur.line, mark=cur.mark, section_end=cur.section_end)
                 elif part in ("\n", "\t"):
                     cur.pieces.append((part, 0, False, ""))
                 elif part:
@@ -286,9 +317,11 @@ def _split(p, at):
         j -= 1
     head = p.pieces[:k] + ([(pc[0][:j],) + tuple(pc[1:])] if pc[0][:j] else [])
     tail = ([(pc[0][j:].lstrip(),) + tuple(pc[1:])] if pc[0][j:].strip() else []) + p.pieces[k + 1:]
-    a = FPara(head, p.align, p.indent, p.before, 0.0, p.index, cut=True, end=p.end, first=p.first, margins=p.margins)
+    a = FPara(head, p.align, p.indent, p.before, 0.0, p.index, cut=True, end=p.end, first=p.first, margins=p.margins,
+              line=p.line, mark=p.mark)
     # (the rest: the paragraph's indents, its first line is no first line)
-    b = FPara(tail, p.align, p.indent, 0.0, p.after, p.index, cut=p.cut, end=p.end, margins=p.margins)
+    b = FPara(tail, p.align, p.indent, 0.0, p.after, p.index, cut=p.cut, end=p.end, margins=p.margins, line=p.line,
+              mark=p.mark, section_end=p.section_end)
     _balance(a)
     _balance(b)
     return a, b
@@ -452,6 +485,15 @@ def print_pages(path=PATH, pdf_path=None):
         while paras and paras[-1].empty:
             paras.pop()
         g = FGroup(_kind(paras), paras, page=n + 1)
+        if g.kind in ("running", "tabs") and not pieces[i][1]:
+            # the empty paragraphs between the page's break and its first line: Word's page opens with them (the
+            # fourth edition's preface, three lines down); a page that is only full has no break, they end the one before
+            lead = i
+            while lead > 0 and pieces[lead - 1][0].empty:
+                lead -= 1
+                if pieces[lead][1]:
+                    g.paras = [p for p, _ in pieces[lead:i]] + paras
+                    break
         g.notes = {num: notes[num] for p in paras for pc in p.pieces if len(pc) > 4 for num in [pc[4]]}
         if g.kind == "placed" and pdf_pages:
             g.tops = [(y - top) / height for y, _ in pdf_pages[n]]
@@ -508,11 +550,12 @@ FILL_SPACES = 5         # a run of this many spaces between words: what follows 
 
 
 def _spaced(pc, size, start, lead) -> list:
-    """A run's text with Word's layout spaces kept (11/12/2026): spaces opening a line after a line break (Word keeps
-    them: a signature 5 spaces in, on Word's page 11; those opening a paragraph it drops: its page 15) and a run of two
+    """A run's text with Word's layout spaces kept (11/12/2026): spaces opening a line (Word keeps them, after a line
+    break and at a paragraph's start: its page 15, a signature whose w:ind lies 11pt out and whose five spaces bring it
+    back; until 13/12/2026 those were dropped and it stuck out) and a run of two
     or more inside a line (a date at the start, a name at the end of one line) print as wide as Word's, \\hspace*;
-    TeX drops the first and squeezes the second to one. start: nothing on the line yet; lead: the line follows a line
-    break."""
+    TeX drops the first and squeezes the second to one. start: nothing on the line yet; lead: keep the spaces
+    opening it."""
     w = SPACE_EM * (pc[1] or size)
     out = []
     for seg in re.split("( +)", pc[0]):
@@ -667,7 +710,7 @@ def _contents(g, index_first, index_name, pages_of=None) -> str:
     front_part = pages_of is not None
     for p in g.paras:
         if p.empty:
-            out.append("\\milonfrontskip{%.2f}" % (p.size * 6 / 7))   # a line at Word's single spacing, 1.2
+            out.append("\\milonfrontskip{%.2f}" % (p.size * 36 / 35))
             continue
         for line in _line_pieces(p):
             text = re.sub("[⁦-⁩]", "", "".join(pc[0] for pc in line if len(pc) < 5)).strip()
@@ -698,7 +741,7 @@ def _contents(g, index_first, index_name, pages_of=None) -> str:
                 if page:
                     out.append("\\milonfrontconnum{%g}{%d}{%s}{%d}" % (size, bold, _esc(text), page))
                 else:
-                    out.append("\\milonfronthead{%g}{%d}{%s}" % (size, bold, _esc(text)))
+                    out.append("\\milonfronthead{%g}{%d}{%d}{%s}" % (size, bold, p.align == "c", _esc(text)))
     return "\n".join(out)
 
 
@@ -714,13 +757,16 @@ def _running(g, tabs=False) -> str:
             out.append("\\setlength{\\milonfronttabwidth}{%gpt}\\setlength{\\milonfrontdashwidth}{%gpt}" % (tab, dash))
     for p in g.paras:
         if p.empty:
-            out.append("\\milonfrontskip{%g}" % p.size)
+            # (an empty paragraph that only ends a Word section has no height in Word: the approbations' page)
+            if not p.section_end:
+                # (a line break in it: one line more; "\n\n\n" between two prefaces is four)
+                out.append("\\milonfrontskip{%g}" % round(p.pitch() * (p.text.count("\n") + 1), 3))
             continue
         size = p.size
         if tabs:
             out += _list_lines(p, g.notes, (p.start_at - _list_start(g), tab) if tab else None)
             continue
-        body = _join_lines([(line, _text(line, size, g.notes, spaces=True, lead=k > 0))
+        body = _join_lines([(line, _text(line, size, g.notes, spaces=True, lead=True))
                             for k, line in enumerate(_line_pieces(p))], p.align in ("j", "J") or p.cut)
         # (J: a paragraph cut at Word's page end: its last line justified to the full width, as Word goes on)
         end = round(p.end_at - end0, 2)
@@ -728,8 +774,8 @@ def _running(g, tabs=False) -> str:
             # a long run of spaces sends the signature to the page's common end, not further: Word's six at 126-132pt
             # from the paper's left, the block's edge, though their paragraphs' own end lies 42pt further out
             end = max(end, 0.0)
-        out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%g}{%g}{%s}" % (
-            "J" if p.cut else p.align, size, p.before, p.after, round(p.start_at - start0, 2), end, p.first, body))
+        out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%g}{%g}{%g}{%s}" % (
+            "J" if p.cut else p.align, size, p.pitch(), p.before, p.after, round(p.start_at - start0, 2), end, p.first, body))
     return "\n".join(out)
 
 
@@ -816,20 +862,22 @@ def _page_edges(g, tabs=False):
 
 
 def _list_lines(p, notes, column=None):
-    """A list's paragraph, line by line (\\milonfronttab{size}{first}{dash}{rest}): a line cut at its tabs, or at
+    """A list's paragraph, line by line (\\milonfronttab{size}{pitch}{first}{dash}{rest}): a line cut at its tabs, or at
     spaces around a dash ("א״ק (א-ד)    -    אורות הקודש"), prints its first part, a dash when one follows it, then
     the rest at the list's one indent; a line without one: a heading line, or (indented, or after the first line) a
     continuation at that indent (\\milonfronttabcont). column: (the paragraph's start from the list's, the text
     column's), pt: a line Word starts in the column is a continuation whatever it holds (the signs' "גדולות
     ומודגשות - ...", w:left at the column: until 11/12/2026 cut at its dash and printed at the page's edge)."""
-    out, size = [], p.size
-    for n, line in enumerate(_line_pieces(p)):
+    out, size, at = [], p.size, (p.size, p.pitch())
+    lines = _line_pieces(p)
+    for n, line in enumerate(lines):
         plain = _MARKS.sub("", "".join(pc[0] for pc in line if len(pc) < 5)).strip()
         if not plain and not any(len(pc) > 4 for pc in line):
+            out.append("\\milonfrontskip{%g}" % at[1])     # (an empty line: until 13/12/2026 dropped)
             continue
         cells = None
         if column and column[0] + (p.first if n == 0 else 0.0) >= column[1] - 4:
-            out.append("\\milonfronttabcont{%g}{%s}" % (size, _text(line, size, notes)))
+            out.append("\\milonfronttabcont{%g}{%g}{%s}" % (*at, _text(line, size, notes)))
             continue
         if any(pc[0] == "\t" for pc in line):
             parts, cur = [], []
@@ -864,15 +912,16 @@ def _list_lines(p, notes, column=None):
             if m and not re.search(r"\s[-–]$", _MARKS.sub("", first)):
                 cells = [cells[0], m.group(1), m.group(2)]
             if len(cells) >= 3 and _MARKS.sub("", cells[1]).strip() in ("-", "–"):
-                out.append("\\milonfronttab{%g}{%s}{%s}{%s}" % (size, cells[0], cells[1].strip(), " ".join(cells[2:])))
+                out.append("\\milonfronttab{%g}{%g}{%s}{%s}{%s}" % (*at, cells[0], cells[1].strip(), " ".join(cells[2:])))
             elif _MARKS.sub("", cells[0]).strip() in ("-", "–"):
-                out.append("\\milonfronttab{%g}{}{%s}{%s}" % (size, cells[0].strip(), " ".join(cells[1:])))
+                out.append("\\milonfronttab{%g}{%g}{}{%s}{%s}" % (*at, cells[0].strip(), " ".join(cells[1:])))
             else:
-                out.append("\\milonfronttab{%g}{%s}{}{%s}" % (size, cells[0], " ".join(cells[1:])))
-        elif p.indent > 0 or n > 0:
-            out.append("\\milonfronttabcont{%g}{%s}" % (size, _text(line, size, notes)))
+                out.append("\\milonfronttab{%g}{%g}{%s}{}{%s}" % (*at, cells[0], " ".join(cells[1:])))
+        elif column is None and (p.indent > 0 or n > 0):
+            out.append("\\milonfronttabcont{%g}{%g}{%s}" % (*at, _text(line, size, notes)))
         else:
-            out.append("\\milonfrontpar{r}{%g}{0}{0}{0}{0}{0}{%s}" % (size, _text(line, size, notes)))
+            out.append("\\milonfrontpar{r}{%g}{%g}{0}{0}{%g}{0}{0}{%s}" % (
+                *at, round(column[0] + (p.first if n == 0 else 0.0), 2) if column else 0, _text(line, size, notes)))
     if p.after:
         out.append("\\vspace{%gpt}" % p.after)
     return out

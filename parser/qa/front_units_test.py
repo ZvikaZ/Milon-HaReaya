@@ -119,7 +119,7 @@ if a.text.strip() != "אב גד" or not a.cut or not any(len(pc) > 4 for pc in a
 # 9pt further out than the rest: it sticks out 9pt; a short line's end indent -42: the others keep the full width)
 def par_args(tex):
     import re
-    return [tuple(float(x) for x in m) for m in re.findall(r"\\milonfrontpar\{\w\}\{[\d.]+\}\{[\d.]+\}\{[\d.]+\}"
+    return [tuple(float(x) for x in m) for m in re.findall(r"\\milonfrontpar\{\w\}\{[\d.]+\}\{[\d.]+\}\{[\d.]+\}\{[\d.]+\}"
                                                           r"\{(-?[\d.]+)\}\{(-?[\d.]+)\}\{(-?[\d.]+)\}", tex)]
 g = front.FGroup("running", [P([("א " * 30, 10.0, False, "")], "j", -19.15), P([("ב " * 30, 10.0, False, "")], "j", -19.15)])
 if par_args(front._running(g)) != [(0, 0, 0), (0, 0, 0)]:
@@ -175,12 +175,12 @@ if par_args(front._running(sig))[1][1] != 0:
     bad.append(f"a signature line's end: {par_args(front._running(sig))}")
 # a list line whose dash opens the part after the tab: the dash in its own column
 got = front._list_lines(P([("אב (א־ד) \t    -         גד הו", 10.0, False, "")]), {})
-if not got or not got[0].startswith("\\milonfronttab{10}{אב (א־ד)") or "}{-}{גד הו}" not in got[0]:
+if not got or not got[0].startswith("\\milonfronttab{10}{11.5}{אב (א־ד)") or "}{-}{גד הו}" not in got[0]:
     bad.append(f"a dash opening the text after the tab: {got}")
 # a paragraph Word starts in the text column is a continuation, a spaced dash in it no list dash; a hanging one's first
 # line (in the dash's place) is cut at its tab
 got = front._list_lines(P([("אב גד - הו זח", 10.0, False, "")]), {}, (73.0, 73.0))
-if got != ["\\milonfronttabcont{10}{אב גד - הו זח}"]:
+if got != ["\\milonfronttabcont{10}{11.5}{אב גד - הו זח}"]:
     bad.append(f"a line in the text column: {got}")
 got = front._list_lines(P([("–", 10.0, False, ""), ("\t", 10.0, False, ""), ("אב גד", 10.0, False, "")],
                           first=-36.0), {}, (73.3, 73.0))
@@ -188,6 +188,31 @@ if not got or not got[0].startswith("\\milonfronttab{"):
     bad.append(f"a hanging item in a list: {got}")
 if "\\setlength{\\milonfronttabwidth}" not in front._running(g, tabs=True):
     bad.append("a list page sets Word's column width")
+# Word's line spacing (13/12/2026, found on the sixth review of questions file 11: every page set at 1.2 of its size,
+# Word's running text at an exact 16pt): exact / at least in pt, else a multiple of the single line, 1.15 of the size;
+# an empty paragraph is a line of its mark's size; one that holds a continuous section break has no height in Word
+for line, want in (((True, 16.0), 16.0), ((False, 1.15), 13.225), ((False, 1.0), 11.5)):
+    if abs(P([("אב", 10.0, False, "")], line=line).pitch() - want) > 0.001:
+        bad.append(f"pitch of {line}: {P([('אב', 10.0, False, '')], line=line).pitch()}, want {want}")
+got = front._running(front.FGroup("running", [P([("אב", 11.0, False, "")], line=(True, 16.0)), P([], mark=5.0),
+                                              P([], mark=5.0, section_end=True),
+                                              P([("גד", 11.0, False, "")], line=(True, 16.0))]))
+if got.count("\\milonfrontpar{j}{11}{16}") != 2 or got.count("\\milonfrontskip{5.75}") != 1 or \
+        got.count("\\milonfrontskip") != 1:
+    bad.append(f"line spacing and empty paragraphs: {got}")
+# an empty paragraph with line breaks: a line more for each
+got = front._running(front.FGroup("running", [P([("אב", 11.0, False, "")]), P([("\n", 0, False, "")] * 3, line=(True, 12.0))]))
+if "\\milonfrontskip{48}" not in got:
+    bad.append(f"an empty paragraph with three line breaks: {got}")
+# a list's heading Word starts at the list's start, though the list itself is indented: there, not in the text column
+got = front._list_lines(P([("שם הרשימה:", 11.0, False, "")], "r", 30.6), {}, (0.0, 77.8))
+if not got or not got[0].startswith("\\milonfrontpar{r}{11}"):
+    bad.append(f"a list's heading: {got}")
+# a list's empty lines (inside its paragraphs, or a line break at a paragraph's end) are lines of white too
+got = front._list_lines(P([("אב", 10.0, False, ""), ("\n", 0, False, ""), ("  ", 10.0, False, ""), ("\n", 0, False, ""),
+                           ("גד", 10.0, False, ""), ("\n", 0, False, "")], line=(True, 14.0)), {})
+if [x.split("{")[0] for x in got] != ["\\milonfrontpar", "\\milonfrontskip", "\\milonfronttabcont", "\\milonfrontskip"]:
+    bad.append(f"a list's empty lines: {got}")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")
@@ -198,6 +223,10 @@ line = [("     אב גד", 10.0, False, ""), ("    ", 10.0, True, ""), ("הו", 
 got = front._text(line, 10.0, {}, spaces=True, lead=True)
 if got != "\\hspace*{12.5pt}אב גד\\hspace*{10pt plus 4\\fontdimen3\\font minus 4\\fontdimen4\\font}\\textbf{הו}":
     bad.append(f"layout spaces after a line break: {got!r}")
+# (and those opening a paragraph, 13/12/2026: a signature's w:ind lies 11pt out, its five spaces bring it back)
+got = front._running(front.FGroup("running", [P(line)]))
+if "{\\hspace*{12.5pt}אב גד" not in got:
+    bad.append(f"layout spaces opening a paragraph, running text: {got!r}")
 got = front._text(line, 10.0, {}, spaces=True)
 if got != "אב גד\\hspace*{10pt plus 4\\fontdimen3\\font minus 4\\fontdimen4\\font}\\textbf{הו}":
     bad.append(f"layout spaces opening a paragraph: {got!r}")

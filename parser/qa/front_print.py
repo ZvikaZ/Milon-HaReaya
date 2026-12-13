@@ -118,11 +118,14 @@ def rows(page):
     """The page's lettered rows, (x0, x1) each: the pieces of one baseline joined (Word's PDF splits a Hebrew line in
     pieces, read as lines of their own); the header (the page number) left out."""
     by = {}
-    for b in page.get_text("dict")["blocks"]:
+    for b in page.get_text("rawdict")["blocks"]:
         for ln in b.get("lines", ()):
-            x0, y0, x1, y1 = ln["bbox"]
-            if y0 <= HEAD_Y or not LET.sub("", "".join(s["text"] for s in ln["spans"])):
+            _, y0, _, y1 = ln["bbox"]
+            chars = [c for s in ln["spans"] for c in s["chars"]]
+            if y0 <= HEAD_Y or not LET.sub("", "".join(c["c"] for c in chars)):
                 continue
+            # (from the first printed character to the last: Word's PDF holds the spaces opening a line too, 11pt)
+            x0, x1 = (f(c["bbox"][i] for c in chars if c["c"].strip()) for f, i in ((min, 0), (max, 2)))
             # (one row: boxes overlapping by half the smaller's height; a row of two sizes, a signature beside a date,
             # has two baselines)
             key = next((k for k in by if min(k[1], y1) - max(k[0], y0) >= min(k[1] - k[0], y1 - y0) / 2), (y0, y1))
@@ -231,6 +234,62 @@ def end_edge_misses(page, tails):
                 if tail in t or tail[::-1] in t:
                     found.setdefault(tail, []).append(ln["bbox"][0])
     return [t for t in tails if not any(abs(x - common_left) <= 6 for x in found.get(t, []))]
+
+
+def rows_of(page):      # (main has a local name `rows`)
+    return rows(page)
+
+
+def row_starts(page):
+    """{a row's letters, sorted (the two PDFs order a line's characters differently): (where its first letter starts,
+    pt from the paper's right, its text)}, rows of three letters or more, each once on the page."""
+    got = []
+    for b in page.get_text("rawdict")["blocks"]:
+        for ln in b.get("lines", ()):
+            if ln["bbox"][1] <= HEAD_Y * 0.65:
+                continue
+            for s in ln["spans"]:
+                for c in s["chars"]:
+                    if not LET.sub("", c["c"]):
+                        continue
+                    row = next((r for r in got if abs(r[0] - c["origin"][1]) <= 2), None)
+                    if row is None:
+                        got.append([c["origin"][1], c["bbox"][2], c["c"]])
+                    else:
+                        row[1] = max(row[1], c["bbox"][2])
+                        row[2] += c["c"]
+    keys = ["".join(sorted(t)) for _, _, t in got]
+    return {k: (page.rect.width - x1, t) for k, (_, x1, t) in zip(keys, got) if len(k) >= 3 and keys.count(k) == 1}
+
+
+def baselines(page):
+    """The baselines of the page's text rows, the header and the notes left out (the notes: under a short rule in the
+    page's lower half, else the rows under 9.6pt below the last larger one)."""
+    rule = min((d["rect"].y0 for d in page.get_drawings() if d["rect"].height < 2 and 40 < d["rect"].width < 250 and
+                d["rect"].y0 > page.rect.height / 3), default=page.rect.height)
+    got = {}
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", ()):
+            spans = [s for s in ln["spans"] if re.search("[א-ת◊*]", s["text"]) and s["color"] != 0xFFFFFF]
+            if not spans or front.page_marker("".join(s["text"] for s in ln["spans"])):
+                continue
+            y = max(s["origin"][1] for s in spans)
+            if y < rule:
+                key = next((k for k in got if abs(k - y) <= 3), y)
+                got[key] = max(got.get(key, 0), max(s["size"] for s in spans))
+    return sorted(got)
+
+
+def line_gaps(page):
+    """(the commonest distance between the page's lines, the wider ones, blank lines between, in order), pt."""
+    ys = baselines(page)
+    gaps = [b - a for a, b in zip(ys, ys[1:])]
+    if not gaps:
+        return 0.0, []
+    tenths = [round(g) for g in gaps]
+    common = max(set(tenths), key=tenths.count)
+    common = sorted(g for g in gaps if round(g) == common)[0]
+    return common, [g for g in gaps if g > 1.3 * common]
 
 
 INNER = 25      # pt: a line starting this far in from the page's common start or less is an indent, not centred
@@ -457,6 +516,41 @@ def main(argv=None):
         for page, factor in scaled:
             print(f"(PDF page {page}: set at {float(factor):.0%} to fit as Word's page: for the Rav)")
 
+    # 11. the lines' spacing, Word's (13/12/2026, questions file 11's sixth review: every page at 1.2 of its size, where
+    # Word has an exact 16pt): the commonest, and each wider gap (blank lines), times the page's own factor when it was
+    # set tighter to fit (\\milonfrontlead, listed)
+    if os.path.exists(front.WORD_PDF):
+        lead = {}
+        if os.path.exists(aux):
+            with open(aux, encoding="utf-8", errors="replace") as f:
+                lead = {int(a): int(b) / 100 for a, b in re.findall(r"\\milonfrontlead\{(\d+)\}\{(\d+)\}", f.read())}
+        for page, factor in sorted(lead.items()):
+            print(f"(PDF page {page}: its lines at {factor:.0%} of Word's spacing, to fit; the letters at Word's size)")
+        wdoc = pymupdf.open(front.WORD_PDF)
+        for g in groups:
+            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            k = lead.get(g.page, 1.0)
+            (oc, ow), (wc, ww) = line_gaps(doc[g.page - 1]), line_gaps(wdoc[g.page - 1])
+            if abs(oc - wc * k) > 0.5:
+                bad.append(f"PDF page {g.page}: lines {oc:.1f}pt apart, Word's {wc:.1f} (at {k:.0%}: {wc * k:.1f})")
+            if len(ow) != len(ww) or any(abs(a - b * k) > 3.5 for a, b in zip(ow, ww)):
+                bad.append(f"PDF page {g.page}: blank gaps {[round(x) for x in ow]}pt, Word's (at {k:.0%}) "
+                           f"{[round(x * k) for x in ww]}")
+
+    # 12. a contents page's headings ("התוכן:", a volume's name) where Word has them: at the line's start or centred
+    # (13/12/2026: centred here, at the start in Word: the centring of the page before)
+    if os.path.exists(front.WORD_PDF):
+        for g in groups:
+            if g.kind != "contents" or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            def centred(page):
+                w = page.rect.width
+                return sum(1 for x0, x1 in rows_of(page) if abs((x0 + x1) / 2 - w / 2) < 12 and x1 - x0 < w / 2)
+            o, w = centred(doc[g.page - 1]), centred(wdoc[g.page - 1])
+            if o != w:
+                bad.append(f"PDF page {g.page}: {o} centred headings on the contents page, on Word's {w}")
+
     # 10. a running page's lines start where Word's do: how far its outermost line start (the right edge) sticks out
     # beyond the page's common one, as on Word's page (11/12/2026, the user's screenshot of the approbations: Word's
     # paragraph indent, w:left -383 = every line 19pt out, printed as the first line's only, a hanging first line)
@@ -466,6 +560,15 @@ def main(argv=None):
         for g in groups:
             if g.page > doc.page_count or g.page > wdoc.page_count:
                 continue
+            if g.kind in ("tabs", "running"):
+                # each row that prints the same words as a row of Word's page starts where it does (a list's heading
+                # and closing note printed in its text column, 46pt in, until 13/12/2026)
+                ours, word = row_starts(doc[g.page - 1]), row_starts(wdoc[g.page - 1])
+                ratio = doc[g.page - 1].rect.width / wdoc[g.page - 1].rect.width
+                off = [k for k in ours if k in word and abs(ours[k][0] - word[k][0] * ratio) > 6]
+                for k in off[:5]:
+                    bad.append(f"PDF page {g.page}: the row {ours[k][1][:30]!r} starts {ours[k][0]:.0f}pt in, on Word's "
+                               f"page {word[k][0] * ratio:.0f}")
             if g.kind == "tabs":
                 # a list's text column where Word's is (11/12/2026: the template's 9.5em, then the hanging items'
                 # first lines, 37pt, taken for it; Word's 73), on our paper's width

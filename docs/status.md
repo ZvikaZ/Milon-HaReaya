@@ -29,6 +29,12 @@
   check_all ALL PASS (13/12, 11.9 min).
   Questions file 11 rebuilt on it (13/12): `lab/b11q` from the full build, Q58's text (91%, the lines as Word's),
   request 60's page-20 frame; packed in `parser/review/2026-12-10-rav-questions-11/`, ready to send.
+  **Site deployed 13/12 (the user's "yes")**: webdata rebuilt (`--web --load dict_100.pkl`), check_web ALL PASS, preview
+  e2e 86/86, then live. It includes the iPhone session's site commit `877835f` (app-only behaviour, but the start now
+  loads `boot.tsx` as its own file in browsers too). **e2e:live was stopped by the user before it finished: run
+  `npm --prefix site run e2e:live` next.** Fixed on the way: `qa/web_check.py` read xref_fixes.csv's "*" ids whole
+  (the Rav's והכליון row read as dead); `site/test/local/full-heads.json` was stale since the new פתיחה (13 more
+  front entries: the parity test's 20 "failures"), rewritten by `qa/web_fixtures.py --full dict_100.pkl`.
 
 - **10/12, the Rav's round 11 (his answers to file 10, notes on both volumes, a new פתיחה and his index; plan
   `docs/plan-round-11.md`, ledger 11.1-11.13): built, check_all ALL PASS with the pagetest suite (15.6 min).**
@@ -298,6 +304,19 @@
   - `848f560`: exact search and closeness (#52, #52b).
 
 ## Handoff notes (for the next session: details not written anywhere else)
+
+**The front's geometry (13/12).** Lab tools (gitignored `parser/lab/scripts/`, run `uv run python lab/scripts/X.py`
+from `parser/`): `line_edges.py PDF PAGE` (each line's left and right margin), `line_boxes.py PDF PAGE Y0 Y1`,
+`render_pages.py PDF OUT_PREFIX PAGE...` (PNGs to compare with Word's `input_dict/פתיחה.pdf`), `front_paras.py KIND
+[PAGE]` (each paragraph's start/end/first/indent as front.py reads them), `ppr.py DOCX TEXT` (a paragraph's w:pPr),
+`para_repr.py DOCX TEXT` (its runs, spaces visible), `space_runs.py`, `jc_list.py`, `compat.py` (settings.xml's
+w:compat), `front_text_all.py PDF` (front_print's text findings without its cap of 30), `strip_bom.py` (PowerShell
+5.1's `Set-Content -Encoding utf8` writes a BOM: don't use it on source files). Facts measured against Word's PDF:
+Word reads a list's tab stops, not the template's widths; it justifies a line ending in a line break in a justified
+paragraph; its editor's signatures after 19-61 spaces all end at the block's edge whatever the count. Open, not
+asked for: the dash items of the signs page (21) print close to Word's but not exactly (a "–" typed with spaces, not
+a tab, stays in the text column); `end_edge_misses` accepts a page when any of its signatures is at the edge.
+The machine was slow on 13/12: a 5% slice took up to 10 min (normally ~1), check_all 12-14 min.
 
 **webber** (committed `67cd329`; the numbers after it: 7612 entries, 16577 links / 1356 unlinked). Lab tools for comparing builds:
 - `lab/scripts/snap_web.py DIR` keeps a build's entries, report and toc;

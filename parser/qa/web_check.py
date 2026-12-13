@@ -459,8 +459,12 @@ def check_fixes(arts, fail):
     n = 0
     with open(path, encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            a = by_id.get(row["entry"])
-            got = [to for to, word in a["xrefs"] if word == row["word"]] if a else []
+            # (an id ending in "*" stands for the ids starting with it, as in webber.read_fixes: a verse's id is the
+            # book's text; until 13/12/2026 it was looked up whole, and the Rav's row of 6/12 read as dead)
+            e = row["entry"]
+            arts_of = [a for i, a in by_id.items() if i.startswith(e[:-1])] if e.endswith("*") else \
+                [by_id[e]] if e in by_id else []
+            got = [to for a in arts_of for to, word in a["xrefs"] if word == row["word"]]
             want = None if row["target"] == "-" else row["target"]
             if not got:
                 fail("xref_fixes.csv: %s holds no circle word %r (a dead row)" % (row["entry"], row["word"]))

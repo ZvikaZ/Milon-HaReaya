@@ -154,6 +154,25 @@ if front._list_start(g) != 106.25 or front._tab_widths(g) not in ((73.0, 36.0), 
                                                                    (73.3, 35.7)):
     bad.append(f"list columns, signs (a hanging '–⇥' item, hanging 36): start {front._list_start(g)} "
                f"widths {front._tab_widths(g)}")
+# Word justifies a line ending in a line break in a justified paragraph (a signature at the line's end after spaces),
+# not in a ragged one, nor a line with no letters
+got = front._running(front.FGroup("running", [P([("אב גד", 10.0, False, ""), ("\n", 10.0, False, ""),
+                                                 ("הו", 10.0, False, "")], "j")]))
+if "אב גד\\linebreak" not in got:
+    bad.append(f"a justified paragraph's line break: {got}")
+got = front._running(front.FGroup("running", [P([("אב גד", 10.0, False, ""), ("\n", 10.0, False, ""),
+                                                 ("הו", 10.0, False, "")], "r")]))
+if "\\linebreak" in got:
+    bad.append(f"a ragged paragraph's line break: {got}")
+# a run of five spaces or more between words sends what follows to the line's end (the signature after the date)
+got = front._text([("אב גד" + " " * 19 + "הו זח", 10.0, False, "")], 10.0, {}, spaces=True)
+if got != "אב גד\\hspace*{47.5pt plus 1fill}הו זח":
+    bad.append(f"a long run of spaces before a signature: {got}")
+# ... to the page's common end, though its paragraph's own end lies further out (w:right 0 among 42.55)
+sig = front.FGroup("running", [P([("א " * 90, 10.0, False, "")], "j", 0.0, end=42.55),
+                               P([("אב" + " " * 19 + "גד", 10.0, False, "")], "j", 0.0, end=0.0)])
+if par_args(front._running(sig))[1][1] != 0:
+    bad.append(f"a signature line's end: {par_args(front._running(sig))}")
 # a list line whose dash opens the part after the tab: the dash in its own column
 got = front._list_lines(P([("אב (א־ד) \t    -         גד הו", 10.0, False, "")]), {})
 if not got or not got[0].startswith("\\milonfronttab{10}{אב (א־ד)") or "}{-}{גד הו}" not in got[0]:
@@ -177,10 +196,10 @@ if a.text != "אב " or b.text != "גד הו זח":
 # print as wide as Word's (0.25 of the size each); those opening a paragraph Word drops; one space between words stays
 line = [("     אב גד", 10.0, False, ""), ("    ", 10.0, True, ""), ("הו", 10.0, True, "")]
 got = front._text(line, 10.0, {}, spaces=True, lead=True)
-if got != "\\hspace*{12.5pt}אב גד\\hspace*{10pt}\\textbf{הו}":
+if got != "\\hspace*{12.5pt}אב גד\\hspace*{10pt plus 4\\fontdimen3\\font minus 4\\fontdimen4\\font}\\textbf{הו}":
     bad.append(f"layout spaces after a line break: {got!r}")
 got = front._text(line, 10.0, {}, spaces=True)
-if got != "אב גד\\hspace*{10pt}\\textbf{הו}":
+if got != "אב גד\\hspace*{10pt plus 4\\fontdimen3\\font minus 4\\fontdimen4\\font}\\textbf{הו}":
     bad.append(f"layout spaces opening a paragraph: {got!r}")
 if front._text([("  אב", 10.0, False, "")], 10.0, {}) != "אב":
     bad.append("layout spaces outside running text: kept")

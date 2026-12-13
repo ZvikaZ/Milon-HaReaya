@@ -504,6 +504,7 @@ def _line_pieces(p):
 
 
 SPACE_EM = 0.25         # Times New Roman's space, of its size (Word's spaces that make a layout print so wide)
+FILL_SPACES = 5         # a run of this many spaces between words: what follows goes to the line's end
 
 
 def _spaced(pc, size, start, lead) -> list:
@@ -521,7 +522,17 @@ def _spaced(pc, size, start, lead) -> list:
             if lead:
                 out.append("\\hspace*{%gpt}" % round(w * len(seg), 2))
         elif seg.startswith(" ") and len(seg) > 1:
-            out.append("\\hspace*{%gpt}" % round(w * len(seg), 2))
+            # (stretching as that many spaces: a justified line Word fills shares its white among its spaces, the
+            # run's too; rigid, the run kept its width and the line's few word gaps took it all, 13/12/2026)
+            n = len(seg)
+            if n >= FILL_SPACES and not start:
+                # (and a long run sends what follows to the line's end: the editor's signature after the date, Word's
+                # pages 10-17, six lines of 19-61 spaces each at Word's end edge whatever its count; counted, two
+                # fell short by 11pt, one run being split over three of Word's runs, 13/12/2026)
+                out.append("\\hspace*{%gpt plus 1fill}" % round(w * n, 2))
+            else:
+                out.append("\\hspace*{%gpt plus %d\\fontdimen3\\font minus %d\\fontdimen4\\font}"
+                           % (round(w * n, 2), n, n))
         else:
             out.append(_piece((seg,) + tuple(pc[1:]), size))
         if seg.strip():
@@ -709,12 +720,16 @@ def _running(g, tabs=False) -> str:
         if tabs:
             out += _list_lines(p, g.notes, (p.start_at - _list_start(g), tab) if tab else None)
             continue
-        body = "\\\\\n".join(_text(line, size, g.notes, spaces=True, lead=k > 0)
-                             for k, line in enumerate(_line_pieces(p)))
+        body = _join_lines([(line, _text(line, size, g.notes, spaces=True, lead=k > 0))
+                            for k, line in enumerate(_line_pieces(p))], p.align in ("j", "J") or p.cut)
         # (J: a paragraph cut at Word's page end: its last line justified to the full width, as Word goes on)
+        end = round(p.end_at - end0, 2)
+        if "plus 1fill" in body:
+            # a long run of spaces sends the signature to the page's common end, not further: Word's six at 126-132pt
+            # from the paper's left, the block's edge, though their paragraphs' own end lies 42pt further out
+            end = max(end, 0.0)
         out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%g}{%g}{%s}" % (
-            "J" if p.cut else p.align, size, p.before, p.after, round(p.start_at - start0, 2),
-            round(p.end_at - end0, 2), p.first, body))
+            "J" if p.cut else p.align, size, p.before, p.after, round(p.start_at - start0, 2), end, p.first, body))
     return "\n".join(out)
 
 
@@ -759,6 +774,20 @@ def _tab_widths(g):
     tab = max(cols, key=cols.get)
     dash = max(hangs, key=hangs.get) if hangs else min(tab / 2, 18.0)
     return tab, min(dash, tab)
+
+
+def _join_lines(lines, justified) -> str:
+    """A paragraph's lines (its pieces, their TeX), joined at Word's line breaks. In a justified paragraph Word
+    justifies a line ending in a line break (no doNotExpandShiftReturn in פתיחה's compat): \\linebreak; a line with no
+    letters, or in another alignment, ends ragged (\\\\). Until 13/12/2026 all ragged: "...תשנ״א.      יוסף קלנר", a
+    signature Word sets at the line's end by stretching its spaces, printed mid-line."""
+    out = []
+    for k, (pieces, tex) in enumerate(lines):
+        out.append(tex)
+        if k < len(lines) - 1:
+            lettered = _LET.sub("", "".join(pc[0] for pc in pieces if len(pc) < 5))
+            out.append("\\linebreak\n" if justified and lettered else "\\\\\n")
+    return "".join(out)
 
 
 def _page_edges(g, tabs=False):

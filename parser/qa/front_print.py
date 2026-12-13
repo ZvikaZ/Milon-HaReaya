@@ -198,6 +198,41 @@ def list_column(page):
     return max(weight, key=weight.get) if weight else None
 
 
+def after_spaces(groups):
+    """{page: [letters]}: the words a run of front.FILL_SPACES spaces or more sends to the line's end, Word's page by
+    page (the editor's signature after the date)."""
+    out = {}
+    for g in groups:
+        if g.kind != "running":
+            continue
+        for p in g.paras:
+            for line in front._line_pieces(p):
+                text = "".join(pc[0] for pc in line if len(pc) < 5)
+                m = re.search(r"\S( {%d,})(\S.*)$" % front.FILL_SPACES, text)
+                words = [LET.sub("", w) for w in m.group(2).split()] if m else []
+                if words and words[-1]:
+                    out.setdefault(g.page, []).append(words[-1])
+    return out
+
+
+def end_edge_misses(page, tails):
+    """The tails' last words (after_spaces) whose leftmost print on the page is not within 6pt of the page's common
+    line end (a Hebrew line's left edge)."""
+    rs = rows(page)
+    lefts = [round(x0) for x0, _ in rs]
+    if not lefts:
+        return list(tails)
+    common_left = max(set(lefts), key=lefts.count)
+    found = {}
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", ()):
+            t = LET.sub("", "".join(s["text"] for s in ln["spans"]))
+            for tail in tails:
+                if tail in t or tail[::-1] in t:
+                    found.setdefault(tail, []).append(ln["bbox"][0])
+    return [t for t in tails if not any(abs(x - common_left) <= 6 for x in found.get(t, []))]
+
+
 INNER = 25      # pt: a line starting this far in from the page's common start or less is an indent, not centred
 STEP = 4        # pt: offsets this close are one
 
@@ -427,6 +462,7 @@ def main(argv=None):
     # paragraph indent, w:left -383 = every line 19pt out, printed as the first line's only, a hanging first line)
     if os.path.exists(front.WORD_PDF):
         wdoc = pymupdf.open(front.WORD_PDF)
+        tails = after_spaces(groups)
         for g in groups:
             if g.page > doc.page_count or g.page > wdoc.page_count:
                 continue
@@ -459,6 +495,10 @@ def main(argv=None):
             oe, we = end_flush(doc[g.page - 1]), end_flush(wdoc[g.page - 1])
             if oe != we:
                 bad.append(f"PDF page {g.page}: {oe} short lines at the end (left) edge, on Word's page {we}")
+            # and the words a long run of spaces sends to the line's end, there (the signature after the date: 11pt
+            # short on page 16 until 13/12/2026)
+            for miss in end_edge_misses(doc[g.page - 1], tails.get(g.page, [])):
+                bad.append(f"PDF page {g.page}: {miss!r}, after a long run of spaces in Word, not at the line's end")
 
     kinds = {}
     for g in groups:

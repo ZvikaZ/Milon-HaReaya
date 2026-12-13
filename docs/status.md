@@ -9,6 +9,15 @@
 
 ## Now
 
+- **13/12, the user's screenshot of the approbations ("whats this??"): every paragraph's first line hung 18pt out.**
+  The front misread Word's indents. Fixed in general, from Word's structure (`src/front.py`, `milon.tex`
+  `\milonfrontfitat`, parser/CLAUDE.md "The front's geometry as Word's"): Word's measure and place, its start/end/first
+  indents from each Word section's margins, w:jc "right" = the end (the signatures, at the left), Word's layout
+  spaces, list pages' columns from Word's tabs and hangings, the front's notes' number at the line's start.
+  `qa/front_print.py` checks the line starts and the end-set lines against Word's pages; units in
+  `qa/front_units_test.py`. A full Word page now prints at about 91% (our page is 8.5% shorter than A4).
+  **Questions file 11's Q58 shows the old page 6: rebuild `lab/b11q`, the file and its pack before sending.**
+
 - **10/12, the Rav's round 11 (his answers to file 10, notes on both volumes, a new פתיחה and his index; plan
   `docs/plan-round-11.md`, ledger 11.1-11.13): built, check_all ALL PASS with the pagetest suite (15.6 min).**
   The front prints page for page as his Word (21 pages and a blank: 11.1), numbered 5-21 from the contents, 22
@@ -401,6 +410,7 @@ The card stands beside the column, up to ~600 px from the mark: if the e2e shows
 | 61 | 5/12 | On a screenshot of "דמיון": **"דמיון, ערכים כלליים, 2 ערכים" opened one of them, with no way to choose the other.** A row of several entries now opens in place, each entry by its opening words; a click on one opens it, Ctrl+click or the middle button in a tab; Enter still opens the first (`docs/plan-search-groups.md`, reviewer REJECT then APPROVE) | ✅ tested (`8a4075b`, `daf83bb`): screens fail without it; unit (a lost snip file retried); check_web ALL PASS; preview 86/86; live deployed 5/12. Then the user: "not clear enough these are two results": each entry its own card (numbers, then bullets, tried; the user chose plain cards, `5a6227d`); live 5/12, e2e:live 86/86 |
 | 62 | 5/12 | Same screenshot, my note: the active tab in the tab strip cut at the right edge (offered, not yet asked) | ⬜ |
 | 52 | 23:05 | **Exact search too** ("חשוב גם לאפשר חיפוש מדויק"). Today there is none: every word also finds its ו/י spellings, the last word also finds longer words that begin with it, and quote marks are thrown away. Done as #52b says: words in quotes are exact (no other spellings, no completion, the query's word kept whole: לשם is not שם; a prefix letter on the book's word still allowed: ולשם, הרמח"ל), not required side by side but the closest first; an "מדויק" switch adds or removes the quotes. With #9 later: the typo tolerance must keep the exact hits first | ✅ tested |
+| 63 | 11-13/12 | Questions file 11: **a comparison must show both places** ("של כתבי vs לכתבי, but showed only one of them. fix it for all similar things"); then a screenshot of the approbations page, **"whats this??"** (each paragraph's first line hung out) | ✅ request 60 shows both places for each item; the front's geometry from Word's (Now, 13/12): units, `qa/front_print.py` 0 findings on the slice |
 
 ## Found along the way (not requested)
 

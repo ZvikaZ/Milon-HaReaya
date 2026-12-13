@@ -84,7 +84,12 @@ def pdf_tokens(pdf, n_front):
         body += mine
         per_page.append((page.number, mine, rows))
         for ln in text_oracle.group_lines(page.footnote_spans):
-            notes += [text_oracle.Tok(t, (page.number, None)) for t in text_oracle.line_tokens(ln, note=True)]
+            toks = text_oracle.line_tokens(ln, note=True)
+            # (a note's number opens its first line, as Word's (\milonfrontmp, since 11/12/2026): no text; until then
+            # it hung in the margin, right of the text, where line_tokens leaves the body's out)
+            if toks and toks[0].isdigit():
+                toks = toks[1:]
+            notes += [text_oracle.Tok(t, (page.number, None)) for t in toks]
     return body, notes, per_page
 
 
@@ -107,6 +112,102 @@ def contents_findings(found, content):
         ids = {id(f) for f, _ in rule}
         return [f for f in found if id(f) not in ids]
     return found
+
+
+def rows(page):
+    """The page's lettered rows, (x0, x1) each: the pieces of one baseline joined (Word's PDF splits a Hebrew line in
+    pieces, read as lines of their own); the header (the page number) left out."""
+    by = {}
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", ()):
+            x0, y0, x1, y1 = ln["bbox"]
+            if y0 <= HEAD_Y or not LET.sub("", "".join(s["text"] for s in ln["spans"])):
+                continue
+            # (one row: boxes overlapping by half the smaller's height; a row of two sizes, a signature beside a date,
+            # has two baselines)
+            key = next((k for k in by if min(k[1], y1) - max(k[0], y0) >= min(k[1] - k[0], y1 - y0) / 2), (y0, y1))
+            a, c = by.get(key, (x0, x1))
+            by[key] = (min(a, x0), max(c, x1))
+    return list(by.values())
+
+
+def line_starts(page):
+    """Where each row starts (a Hebrew line's right edge), from the paper's right, pt, and the commonest. (None, None):
+    no rows."""
+    starts = [round(page.rect.width - x1) for _, x1 in rows(page)]
+    if not starts:
+        return None, None
+    return starts, max(set(starts), key=starts.count)
+
+
+def start_spread(page):
+    """How far the outermost line start is beyond the commonest one, pt; None: no lines."""
+    starts, common = line_starts(page)
+    return None if starts is None else common - min(starts)
+
+
+def end_flush(page):
+    """How many short lines (under a third of the common line's width) end at the page's common line end (a Hebrew line's
+    left edge): a signature set at the end."""
+    rs = rows(page)
+    if not rs:
+        return 0
+    lefts = [round(x0) for x0, _ in rs]
+    common_left = max(set(lefts), key=lefts.count)
+    starts, common = line_starts(page)
+    width = page.rect.width - common - common_left
+    # (a third: a verse beside a deep indent, half the measure, is no signature)
+    return sum(1 for x0, x1 in rs if abs(x0 - common_left) <= 6 and x1 - x0 < width / 3)
+
+
+def run_start(page, run):
+    """A stretch of letters' start (its right edge) from the paper's right, pt, and its letters."""
+    return page.rect.width - max(c["bbox"][2] for c in run), len(run)
+
+
+def list_column(page):
+    """A list page's text column: the commonest start of the stretches of letters (pymupdf's spans, a span's run of
+    words up to a wide gap: the text after a dash or a tab is one of its own) starting 10pt or more in from the
+    outermost start, pt from it, by letters; None: none."""
+    starts = []
+    for b in page.get_text("rawdict")["blocks"]:
+        for ln in b.get("lines", ()):
+            if ln["bbox"][1] <= HEAD_Y:
+                continue
+            for s in ln["spans"]:
+                # right to left: a new stretch where a letter starts more than 12pt left of the last one's left edge
+                chars = sorted(s["chars"], key=lambda c: -c["bbox"][2])
+                run, left = [], None
+                for c in chars:
+                    if left is not None and left - c["bbox"][2] > 12:
+                        if run:
+                            starts.append(run_start(page, run))
+                        run = []
+                    if LET.sub("", c["c"]):
+                        run.append(c)
+                    left = c["bbox"][0]
+                if run:
+                    starts.append(run_start(page, run))
+    if not starts:
+        return None
+    edge = min(s for s, _ in starts)
+    weight = {}
+    for s, n in starts:
+        if s - edge >= 10:
+            weight[round(s - edge)] = weight.get(round(s - edge), 0) + n
+    return max(weight, key=weight.get) if weight else None
+
+
+INNER = 25      # pt: a line starting this far in from the page's common start or less is an indent, not centred
+STEP = 4        # pt: offsets this close are one
+
+
+def inner_offsets(page):
+    """The offsets (in STEPs) of the lines starting a little in from the common start: a paragraph's indent."""
+    starts, common = line_starts(page)
+    if starts is None:
+        return set()
+    return {round((s - common) / STEP) for s in starts if STEP <= s - common <= INNER}
 
 
 def main(argv=None):
@@ -320,6 +421,44 @@ def main(argv=None):
             scaled = re.findall(r"\\milonfrontscale\{(\d+)\}\{([\d.]+)\}", f.read())
         for page, factor in scaled:
             print(f"(PDF page {page}: set at {float(factor):.0%} to fit as Word's page: for the Rav)")
+
+    # 10. a running page's lines start where Word's do: how far its outermost line start (the right edge) sticks out
+    # beyond the page's common one, as on Word's page (11/12/2026, the user's screenshot of the approbations: Word's
+    # paragraph indent, w:left -383 = every line 19pt out, printed as the first line's only, a hanging first line)
+    if os.path.exists(front.WORD_PDF):
+        wdoc = pymupdf.open(front.WORD_PDF)
+        for g in groups:
+            if g.page > doc.page_count or g.page > wdoc.page_count:
+                continue
+            if g.kind == "tabs":
+                # a list's text column where Word's is (11/12/2026: the template's 9.5em, then the hanging items'
+                # first lines, 37pt, taken for it; Word's 73), on our paper's width
+                oc, wc = list_column(doc[g.page - 1]), list_column(wdoc[g.page - 1])
+                if wc is not None:
+                    wc *= doc[g.page - 1].rect.width / wdoc[g.page - 1].rect.width
+                if oc is None or wc is None or abs(oc - wc) > 4:
+                    bad.append(f"PDF page {g.page}: the list's text column {oc}pt in, on Word's page "
+                               f"{None if wc is None else round(wc)}")
+                continue
+            if g.kind != "running":
+                continue
+            ours, word = start_spread(doc[g.page - 1]), start_spread(wdoc[g.page - 1])
+            if ours is not None and word is not None and abs(ours - word) > 3:
+                bad.append(f"PDF page {g.page}: a line starts {ours:.0f}pt beyond the page's common line start, "
+                           f"on Word's page {word:.0f}pt")
+            # and the lines a little in (up to INNER): the same indents as Word's page (the approbations' first
+            # section started 18pt in, as if its margin were the second's, until the sections' margins were read)
+            oi, wi = inner_offsets(doc[g.page - 1]), inner_offsets(wdoc[g.page - 1])
+            near = lambda o, s: any(abs(o - x) <= 1 for x in s)
+            extra = sorted(o * STEP for o in oi if not near(o, wi))
+            if extra:
+                bad.append(f"PDF page {g.page}: lines start {extra}pt in from the page's common line start; on "
+                           f"Word's page {sorted(o * STEP for o in wi)}")
+            # and the short lines set at the end (w:jc "right" = the end: the approbations' signatures printed at the
+            # start until 11/12/2026)
+            oe, we = end_flush(doc[g.page - 1]), end_flush(wdoc[g.page - 1])
+            if oe != we:
+                bad.append(f"PDF page {g.page}: {oe} short lines at the end (left) edge, on Word's page {we}")
 
     kinds = {}
     for g in groups:

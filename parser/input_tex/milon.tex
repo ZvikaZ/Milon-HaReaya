@@ -290,7 +290,7 @@
 % בהדפסה הקודמת", without photos of it: by Word's pages, for his marks): one column, no running header, number,
 % rule or tab (R5); each group of Word's pages from a new page (\milonfrontpage); a blank Word page a blank page;
 % a short page's lines at Word's heights (\milonfrontplaced, as \milontitleline); running text at Word's size,
-% alignment and spacing (\milonfrontpar{align c/r/l/j}{size}{before}{after}{indent}{text}); an empty paragraph
+% alignment and spacing (\milonfrontpar{align c/r/l/j}{size}{before}{after}{start}{end}{first}{text}); an empty paragraph
 % a line of white (\milonfrontskip{size}); a list's tab line (\milonfronttab{size}{first}{second}{rest}); a
 % contents page (\milonfronthead, \milonfrontconline with its section's page, \milonfrontconnum with the index's
 % printed number); footnotes with Word's numbers through LaTeX's own \footnote (\milonfrontnote: not milonpage's
@@ -319,11 +319,15 @@
 \newcommand{\milonfrontpage}[1]{\par\clearpage
   \ifnum#1>\z@\gdef\milonfrontno{#1}\thispagestyle{milonfrontnum}\else\thispagestyle{milonclean}\fi}
 \newsavebox{\milon@fpbox}
+% (a note as Word's: its number at the text's start edge, the text after it, its next lines at that edge; the body's
+% \deffootnote hung the number 17pt out into the margin, until 11/12/2026; local to the page's minipage)
 \newcommand{\milonfrontmp}{\parindent\z@\parskip\z@\renewcommand{\thempfootnote}{\arabic{mpfootnote}}%
-  \renewcommand{\footnoterule}{\vspace*{6pt}\noindent\rule{.3\textwidth}{.4pt}\vspace*{2pt}}}
+  \renewcommand{\footnoterule}{\vspace*{6pt}\noindent\rule{.3\textwidth}{.4pt}\vspace*{2pt}}%
+  \long\def\@makefntext##1{\parindent\z@\leftskip\z@\rightskip\z@\noindent
+    {\myfootnotesize\thefootnotemark}\hspace{.3em}##1}}
 \newcommand{\milonfrontfit}[1]{\par
   \sbox{\milon@fpbox}{\begin{minipage}[b]{\textwidth}\milonfrontmp #1\end{minipage}}%
-  \dimen@=\ht\milon@fpbox
+  \dimen@=\dimexpr\ht\milon@fpbox+\dp\milon@fpbox\relax
   \ifdim\dimen@>\dimexpr\textheight-1pt\relax
     \edef\milon@fpscale{\strip@pt\dimexpr\numexpr\dimexpr\textheight-1pt\relax*65536/\dimen@\relax sp\relax}%
     \immediate\write\@mainaux{\string\milonfrontscale{\the\numexpr\ReadonlyShipoutCounter+1\relax}{\milon@fpscale}}%
@@ -334,6 +338,26 @@
     \noindent\begin{minipage}[b][\dimexpr\textheight-1pt][t]{\textwidth}\milonfrontmp #1\vfill\end{minipage}%
   \fi\par}
 \def\milonfrontscale#1#2{}
+% (11/12/2026) the same at Word's measure and place: #1, #2 the page's common line start (the right) and end (the
+% left) from the paper's edges, in 1/10000 of Word's paper width; here of ours (20.7cm, Word's A4 21cm), so a line
+% breaks where Word's does. The text area's own place: the paper's middle
+\newdimen\milon@fw\newdimen\milon@fo
+\newcommand{\milonfrontfitat}[3]{\par
+  \milon@fw=\dimexpr\paperwidth*\numexpr10000-#1-#2\relax/10000\relax
+  \milon@fo=\dimexpr\paperwidth*#1/10000-(\paperwidth-\textwidth)/2\relax
+  % (the line holding the box: no skips; the front's context leaves a centring on, and the offset counted half)
+  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
+  \sbox{\milon@fpbox}{\begin{minipage}[b]{\milon@fw}\milonfrontmp #3\end{minipage}}%
+  % (its depth too: the last line's, a note's; by the height alone a page set smaller still went to the next page)
+  \dimen@=\dimexpr\ht\milon@fpbox+\dp\milon@fpbox\relax
+  \ifdim\dimen@>\dimexpr\textheight-1pt\relax
+    \edef\milon@fpscale{\strip@pt\dimexpr\numexpr\dimexpr\textheight-1pt\relax*65536/\dimen@\relax sp\relax}%
+    \immediate\write\@mainaux{\string\milonfrontscale{\the\numexpr\ReadonlyShipoutCounter+1\relax}{\milon@fpscale}}%
+    \noindent\hspace*{\milon@fo}\scalebox{\milon@fpscale}{\usebox{\milon@fpbox}}\hss
+  \else
+    \noindent\hspace*{\milon@fo}\begin{minipage}[b][\dimexpr\textheight-1pt][t]{\milon@fw}\milonfrontmp #3\vfill
+    \end{minipage}\hss
+  \fi\par}
 \newcommand{\milonfrontblank}{\null}
 % (a placed line's leading is below its size and \lineskip off: Word's pitch, scaled to our shorter page, is less
 % than ours, and \milonbackline never puts a line higher than the one before it, so at our leading a page of short
@@ -341,13 +365,17 @@
 \newcommand{\milonfrontplaced}[4]{\ifdim#1pt<\z@\par\noindent\else\milonbackline{#1}{0}{#3}\fi
   {\fontsize{#2}{\dimexpr#2pt*3/5\relax}\selectfont\lineskiplimit-\maxdimen #4\par}}
 \newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*6/5\relax}}
-\newcommand{\milonfrontpar}[6]{\par\ifdim#3pt>\z@\vspace{#3pt}\fi
+% (#5 the start indent, every line: the right side, \leftskip in a Hebrew paragraph (the bidi package's RTL: TeX's
+% left is the line's start); #6 the end indent, \rightskip; #7 the first line's own move inward: Word's w:firstLine
+% less w:hanging; front.py measures #5 and #6 from the page's common indents, so either may be negative. Until
+% 11/12/2026 one indent, the first line's only: a negative one stuck the first line out)
+\newcommand{\milonfrontpar}[8]{\par\ifdim#3pt>\z@\vspace{#3pt}\fi
   {\fontsize{#2}{\dimexpr#2pt*6/5\relax}\selectfont
-   \if c#1\leftskip\z@ plus 1fil\rightskip\z@ plus 1fil\parfillskip\z@\noindent
-   \else\if J#1\leftskip\z@\rightskip\z@\parfillskip\z@\noindent\hspace*{#5pt}%
-   \else\if l#1\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hfill
-   \else\leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil\noindent\hspace*{#5pt}\fi\fi\fi
-   #6\par}\ifdim#4pt>\z@\vspace{#4pt}\fi}
+   \if c#1\leftskip#5pt plus 1fil\rightskip#6pt plus 1fil\parfillskip\z@\noindent
+   \else\if J#1\leftskip#5pt\rightskip#6pt\parfillskip\z@\noindent\hspace*{#7pt}%
+   \else\if l#1\leftskip#5pt\rightskip#6pt\parfillskip\z@ plus 1fil\noindent\hfill
+   \else\leftskip#5pt\rightskip#6pt\parfillskip\z@ plus 1fil\noindent\hspace*{#7pt}\fi\fi\fi
+   #8\par}\ifdim#4pt>\z@\vspace{#4pt}\fi}
 % a list line: the first part (an abbreviation, a sign) at the start, its dash, then the rest at one indent
 % (\milonfronttabwidth), a wrapped line under the rest; \milonfronttabcont a continuation line at that indent
 \newlength{\milonfronttabwidth}\setlength{\milonfronttabwidth}{9.5em}
@@ -355,7 +383,11 @@
 \newcommand{\milonfronttab}[4]{\par{\fontsize{#1}{\dimexpr#1pt*7/5\relax}\selectfont
   \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
   \hangindent\milonfronttabwidth\hangafter\@ne
-  \noindent\makebox[\dimexpr\milonfronttabwidth-\milonfrontdashwidth\relax][s]{#2\hfill}%
+  % (a first part wider than its column pushes the dash on, as Word's tab goes on to its next stop; until 11/12/2026
+  % it ran into the dash: "ע׳ במדור" on the signs' page)
+  \sbox\z@{#2}\dimen@\dimexpr\milonfronttabwidth-\milonfrontdashwidth\relax
+  \ifdim\wd\z@>\dimexpr\dimen@-.3em\relax\dimen@\dimexpr\wd\z@+.5em\relax\fi
+  \noindent\makebox[\dimen@][s]{\usebox\z@\hfill}%
   \makebox[\milonfrontdashwidth][s]{#3\hfill}#4\par}}
 \newcommand{\milonfronttabcont}[2]{\par{\fontsize{#1}{\dimexpr#1pt*7/5\relax}\selectfont
   \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil

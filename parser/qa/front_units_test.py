@@ -103,15 +103,87 @@ cases = [
     ("blank", [para("   ")]),
 ]
 # a paragraph cut where Word's next page starts (round 11, a Word page a page): at a word's start, the first part
-# marked cut (its last line full width), the second without the indent; a footnote mark stays with its word
-p = P([("אב גד", 10.0, False, ""), ("", 0, False, "", 3), (" הו זח", 10.0, False, "")], "j", 20.0, 6.0, 4.0, 1)
+# marked cut (its last line full width), the second with the paragraph's indents but no first line's move (it goes
+# on a line); a footnote mark stays with its word
+p = P([("אב גד", 10.0, False, ""), ("", 0, False, "", 3), (" הו זח", 10.0, False, "")], "j", 20.0, 6.0, 4.0, 1,
+      end=8.0, first=5.0)
 a, b = front._split(p, 4)
 if a.text.strip() != "אב גד" or not a.cut or not any(len(pc) > 4 for pc in a.pieces) or a.after != 0 or \
-        b.text != "הו זח" or b.indent != 0 or b.before != 0 or b.after != 4.0 or b.cut:
-    bad.append(f"_split at 4: {a.text!r} cut {a.cut} | {b.text!r} indent {b.indent}")
+        a.first != 5.0 or b.text != "הו זח" or (b.indent, b.end, b.first) != (20.0, 8.0, 0.0) or b.before != 0 or \
+        b.after != 4.0 or b.cut:
+    bad.append(f"_split at 4: {a.text!r} cut {a.cut} | {b.text!r} indents {b.indent} {b.end} {b.first}")
+
+# a paragraph's indents (11/12/2026, the user's screenshot of the approbations): every line at its start and end
+# indent, the first line moved by its own (w:firstLine - w:hanging), measured from the indents of the paragraphs
+# holding most of the page's letters (Word's w:left -383 on every paragraph of a page: no indent here; one paragraph
+# 9pt further out than the rest: it sticks out 9pt; a short line's end indent -42: the others keep the full width)
+def par_args(tex):
+    import re
+    return [tuple(float(x) for x in m) for m in re.findall(r"\\milonfrontpar\{\w\}\{[\d.]+\}\{[\d.]+\}\{[\d.]+\}"
+                                                          r"\{(-?[\d.]+)\}\{(-?[\d.]+)\}\{(-?[\d.]+)\}", tex)]
+g = front.FGroup("running", [P([("א " * 30, 10.0, False, "")], "j", -19.15), P([("ב " * 30, 10.0, False, "")], "j", -19.15)])
+if par_args(front._running(g)) != [(0, 0, 0), (0, 0, 0)]:
+    bad.append(f"indents, all -19.15: {par_args(front._running(g))}, want none")
+g = front.FGroup("running", [P([("א " * 90, 10.0, False, "")], "j", 32.55, end=42.55),
+                             P([("ב " * 30, 10.0, False, "")], "j", 23.4, end=42.55, first=7.1),
+                             P([("ג " * 30, 10.0, False, "")], "j", 200.6, end=42.55, first=-184.3),
+                             P([("ד ה", 10.0, False, "")], "j", 32.55, end=-42.3)])
+if par_args(front._running(g)) != [(0, 0, 0), (-9.15, 0, 7.1), (168.05, 0, -184.3), (0, -84.85, 0)]:
+    bad.append(f"indents, 32.55 / 23.4 first 7.1 / hanging / a short line's end -42.3: {par_args(front._running(g))}")
+# two Word sections on one page: each paragraph from its own section's margins (the approbations: margin 90, no
+# indent; margin 106.25, w:left -19.15: 2.9pt further out)
+g = front.FGroup("running", [P([("א " * 10, 10.0, False, "")], "j", 0.0, margins=(90.0, 90.0)),
+                             P([("ב " * 60, 10.0, False, "")], "j", -19.15, margins=(106.25, 90.0))])
+if par_args(front._running(g)) != [(2.9, 0, 0), (0, 0, 0)]:
+    bad.append(f"indents in two sections: {par_args(front._running(g))}")
+# a list page's columns as Word's (11/12/2026): its start where its tab lines start (a heading 7pt further out aside),
+# its text column at the continuation lines' start or a first line's indent (a paragraph 0.1pt in is no column), the
+# dash's width the commonest hanging, else at most 18pt
+g = front.FGroup("tabs", [P([("שם:", 11.0, False, "")], "r", 23.4, margins=(106.25, 90.0)),
+                          P([("א\tב " * 5, 10.0, False, "")], "r", 30.5, first=77.95, margins=(106.25, 90.0)),
+                          P([("ג\tד " * 9, 10.0, False, "")], "r", 30.6, margins=(106.25, 90.0)),
+                          P([("ו\tז " * 9, 10.0, False, "")], "r", 30.6, first=-0.1, margins=(106.25, 90.0)),
+                          P([("ה " * 9, 10.0, False, "")], "r", 108.45, margins=(106.25, 90.0))])
+if front._list_start(g) != 136.85 or front._tab_widths(g) != (77.8, 18.0):
+    bad.append(f"list columns, abbreviations: start {front._list_start(g)} widths {front._tab_widths(g)}")
+g = front.FGroup("tabs", [P([("א\tב " * 5, 10.0, False, "")], "r", 0.0, margins=(106.25, 90.0)),
+                          P([("–\tג " * 20, 10.0, False, "")], "r", 73.3, first=-36.0, margins=(106.25, 90.0)),
+                          P([("–\tד " * 20, 10.0, False, "")], "r", 73.0, first=-35.7, margins=(106.25, 90.0))])
+# (two hanging items of indents 73.3 and 73.0 share their first lines' place, 37.3: the dash's, not the column)
+if front._list_start(g) != 106.25 or front._tab_widths(g) not in ((73.0, 36.0), (73.3, 36.0), (73.0, 35.7),
+                                                                   (73.3, 35.7)):
+    bad.append(f"list columns, signs (a hanging '–⇥' item, hanging 36): start {front._list_start(g)} "
+               f"widths {front._tab_widths(g)}")
+# a list line whose dash opens the part after the tab: the dash in its own column
+got = front._list_lines(P([("אב (א־ד) \t    -         גד הו", 10.0, False, "")]), {})
+if not got or not got[0].startswith("\\milonfronttab{10}{אב (א־ד)") or "}{-}{גד הו}" not in got[0]:
+    bad.append(f"a dash opening the text after the tab: {got}")
+# a paragraph Word starts in the text column is a continuation, a spaced dash in it no list dash; a hanging one's first
+# line (in the dash's place) is cut at its tab
+got = front._list_lines(P([("אב גד - הו זח", 10.0, False, "")]), {}, (73.0, 73.0))
+if got != ["\\milonfronttabcont{10}{אב גד - הו זח}"]:
+    bad.append(f"a line in the text column: {got}")
+got = front._list_lines(P([("–", 10.0, False, ""), ("\t", 10.0, False, ""), ("אב גד", 10.0, False, "")],
+                          first=-36.0), {}, (73.3, 73.0))
+if not got or not got[0].startswith("\\milonfronttab{"):
+    bad.append(f"a hanging item in a list: {got}")
+if "\\setlength{\\milonfronttabwidth}" not in front._running(g, tabs=True):
+    bad.append("a list page sets Word's column width")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")
+
+# Word's layout spaces (11/12/2026): spaces opening a line after a line break and a run of two or more inside a line
+# print as wide as Word's (0.25 of the size each); those opening a paragraph Word drops; one space between words stays
+line = [("     אב גד", 10.0, False, ""), ("    ", 10.0, True, ""), ("הו", 10.0, True, "")]
+got = front._text(line, 10.0, {}, spaces=True, lead=True)
+if got != "\\hspace*{12.5pt}אב גד\\hspace*{10pt}\\textbf{הו}":
+    bad.append(f"layout spaces after a line break: {got!r}")
+got = front._text(line, 10.0, {}, spaces=True)
+if got != "אב גד\\hspace*{10pt}\\textbf{הו}":
+    bad.append(f"layout spaces opening a paragraph: {got!r}")
+if front._text([("  אב", 10.0, False, "")], 10.0, {}) != "אב":
+    bad.append("layout spaces outside running text: kept")
 
 for want, paras in cases:
     if front._kind(paras) != want:

@@ -9,6 +9,13 @@
 
 ## Now
 
+- **14/12, the phone apps on the site (the user: "lets add in the main site links to android google play, and to
+  iphone's expermintal app"): deployed to the main site.** At the start page's foot, "אפליקציות לטלפון": Google Play,
+  and the iPhone's TestFlight trial (https://testflight.apple.com/join/EyKbUhKe) with its steps (`views.tsx`
+  `PhoneApps`, `install.ts` `showPhoneApps`: hidden inside both apps). When the iPhone app is in the App Store: replace
+  the TestFlight steps with its link. **Found, old and open:** typing right after a first load can show a blank results
+  list for a moment (`e2e/search.full.spec.ts` "typing at once", about 1 run in 45 on the old live code too).
+
 - **13/12, the iPhone app: build 585 (1.0.0) uploaded to App Store Connect (TestFlight), run 49113433316.** The user
   asked 11/12 ("how can we upload the milon to iphone?"), then "push. iphone store is ready". Plan `docs/plan-ios-app.md`
   (reviewer REJECT x2, then APPROVE); folder `ios/`; workflows `ios-check.yml` (simulator, green: run 49113931511) and

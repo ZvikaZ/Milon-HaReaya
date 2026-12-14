@@ -9,6 +9,13 @@
 
 ## Now
 
+- **14/12, the iPhone app on a real iPhone: the tester confirms the whole checklist (`docs/ios-what-to-test.md`, 1-8),
+  with the entries in the iPhone's own search (never testable before) and airplane mode.** Item 9, the back swipe: from
+  the right edge towards the middle, as everywhere on their iPhone: right as it is. This settles the "not tested
+  anywhere yet" of 13/12 below. Next, the App Store itself; **waiting for the user:** OK of the texts in `ios/store/`,
+  a public contact address, the copyright line, the Rav's written permission, the EU trader status. Then: the privacy
+  and support pages, the screenshots, a new build (with 14/12's site fixes), the submission steps.
+
 - **14/12, the phone apps on the site (the user: "lets add in the main site links to android google play, and to
   iphone's expermintal app"): deployed to the main site.** At the start page's foot, "אפליקציות לטלפון": Google Play,
   and the iPhone's TestFlight trial (https://testflight.apple.com/join/EyKbUhKe) with its steps (`views.tsx`

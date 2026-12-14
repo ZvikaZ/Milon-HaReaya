@@ -5,7 +5,7 @@ import { byNum, loadToc, sections, startChunk } from './data';
 import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
 import { Icon } from './icons';
-import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, reopenInstallHint, showIosHint } from './install';
+import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, IPHONE_BETA, PLAY, reopenInstallHint, showIosHint, showPhoneApps, TESTFLIGHT } from './install';
 import { OfflineRow } from './offlinerow';
 import { hebrewDate } from './hebdate';
 
@@ -73,12 +73,39 @@ export function Home() {
       {p && (
         <section class="contents"><h2>תוכן הספר</h2>{ready && <TocList cur={byNum.get(p.n)} />}</section>
       )}
+      <PhoneApps />
       {/* the license of the model that helps choose the circle links asks for credit (CC BY 4.0;
           docs/plan-xref-nlp-build.md): at the foot, so it pushes nothing down */}
       <p class="credit">הקישורים בין הערכים נעזרים במודל{' '}
         <a href="https://huggingface.co/dicta-il/dictabert-joint" target="_blank" rel="noopener">DictaBERT של דיקטה (CC BY 4.0)</a>
       </p>
     </div>
+  );
+}
+
+// The phone apps, at the start page's foot (the user, 14/12/2026): Google Play, and the iPhone's trial version with
+// the steps to install it, closed until asked for.
+function PhoneApps() {
+  if (!showPhoneApps()) return null;
+  return (
+    <section class="apps"><h2>אפליקציות לטלפון</h2>
+      <ul class="list">
+        <li><a href={PLAY} target="_blank" rel="noopener"><b>אנדרואיד</b><span>להתקנה מ־Google Play</span></a></li>
+        <li>
+          <details>
+            <summary><b>אייפון ואייפד</b><span>גרסת ניסיון: איך מתקינים</span></summary>
+            <p>ההתקנה דרך TestFlight, האפליקציה הרשמית של Apple לגרסאות בדיקה.</p>
+            <ol>
+              <li>מתקינים את <a href={TESTFLIGHT} target="_blank" rel="noopener">TestFlight מה־App Store</a> (ללא עלות).</li>
+              <li>פותחים באייפון את <a href={IPHONE_BETA} target="_blank" rel="noopener">הקישור להצטרפות לבדיקה</a>,
+                ולוחצים על <span dir="ltr">Accept</span> ואחר כך על <span dir="ltr">Install</span>.</li>
+            </ol>
+            <p>האפליקציה תופיע במסך הבית, ועל עדכונים תגיע התראה מ־TestFlight. נשמח לכל הערה, תקלה או הצעה: צלמו מסך
+              באפליקציה ובחרו <span dir="ltr">Share Beta Feedback</span>.</p>
+          </details>
+        </li>
+      </ul>
+    </section>
   );
 }
 

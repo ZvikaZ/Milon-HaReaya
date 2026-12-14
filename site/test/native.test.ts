@@ -82,6 +82,7 @@ describe('in the app', () => {
     setUA(IPHONE);
     const I = await import('../src/install');
     expect(I.showIosHint()).toBe(false);
+    expect(I.showPhoneApps(), 'no word of other stores (Apple)').toBe(false);
     expect(I.canInstall(null)).toBeNull();
     vi.stubGlobal('caches', { open: vi.fn(), keys: vi.fn() });
     const O = await import('../src/offline');

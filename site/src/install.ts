@@ -88,5 +88,19 @@ export async function installNow(): Promise<boolean> {
   }
 }
 
+// ---- the phone apps (the user, 14/12/2026): Google Play, and the iPhone app's trial version through TestFlight
+export const PLAY = 'https://play.google.com/store/apps/details?id=com.haramaty.zvika.milon';
+export const TESTFLIGHT = 'https://apps.apple.com/app/testflight/id899247664';
+export const IPHONE_BETA = 'https://testflight.apple.com/join/EyKbUhKe';
+
+/** Not inside the apps themselves: the iPhone's (Apple rejects an app that points to another store) and Android's
+ *  (the site in a window of its own, or in a WebView where the phone has no browser for it). */
+export function showPhoneApps(): boolean {
+  if (typeof navigator === 'undefined' || inApp()) return false;
+  if (!/Android/.test(navigator.userAgent)) return true;
+  const mm = typeof matchMedia === 'function' ? (q: string) => window.matchMedia(q) : undefined;
+  return !/; wv\)/.test(navigator.userAgent) && !isStandalone(navigator as Nav, mm);
+}
+
 export function closeInstallHint() { save('installHint', true); }
 export function reopenInstallHint() { save('installHint', false); }

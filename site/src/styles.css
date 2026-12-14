@@ -331,6 +331,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .list a { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; text-decoration: none; }
 .list b { font: 700 18px var(--text); color: var(--ink); }
 .list span { margin-right: auto; font: 12.5px var(--ui); color: var(--muted); }
+/* the phone apps (views.tsx PhoneApps): the iPhone row opens to its steps */
+.apps summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.apps summary::-webkit-details-marker { display: none; }
+.apps summary span::after { content: '▾'; display: inline-block; margin-inline-start: 6px; }
+.apps details[open] summary span::after { transform: rotate(180deg); }
+.apps details p, .apps details ol { margin: 0; padding: 0 14px 10px; font: 14px/1.6 var(--ui); color: var(--ink); }
+.apps details ol { padding-inline-start: 34px; }
+.apps details ol li { border: 0; padding: 2px 0; }
+.apps details p a, .apps details ol a { display: inline; padding: 0; color: var(--cobalt); text-decoration: underline; }
+.apps details p span, .apps details ol span { margin: 0; font: inherit; color: inherit; }
 .list a.gone b { color: var(--muted); font-weight: 400; }   /* not in this version of the book (F7) */
 /* the saved list: each row's ✕ beside its link, and the undo line above the tab bar */
 .list li.rm { display: flex; align-items: center; }

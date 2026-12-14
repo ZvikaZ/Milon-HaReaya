@@ -32,6 +32,7 @@ test('the start page: no install hint, no offline row; the status bar set', asyn
   await page.goto('/#/');
   await expect(page.locator('.home .contents h2')).toBeVisible();
   await expect(page.locator('.ioshint')).toHaveCount(0);
+  await expect(page.locator('.apps')).toHaveCount(0);   // no word of Google Play in Apple's app
   await expect(page.locator('section.offline')).toHaveCount(0);
   const calls = await page.evaluate(() => (window as unknown as { __app: { calls: unknown[][] } }).__app.calls);
   expect(calls).toContainEqual(['bars', { style: 'LIGHT' }]);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closeIosHint, isIos, isStandalone, showIosHint } from '../src/install';
+import { closeIosHint, isIos, isStandalone, showIosHint, showPhoneApps } from '../src/install';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -32,6 +32,28 @@ describe('isStandalone', () => {
     expect(isStandalone({ userAgent: IPHONE, standalone: false }, yes)).toBe(true);
     expect(isStandalone({ userAgent: IPHONE, standalone: false }, no)).toBe(false);
     expect(isStandalone({ userAgent: IPHONE })).toBe(false);
+  });
+});
+
+describe('showPhoneApps', () => {
+  const ua = (v: string) => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: v });
+  const mm = (standalone: boolean) => vi.stubGlobal('matchMedia', () => ({ matches: standalone }));
+  afterEach(() => { vi.unstubAllGlobals(); delete (navigator as unknown as Record<string, unknown>).userAgent; });
+  it('in a browser, on a computer or a phone', () => {
+    mm(false);
+    expect(showPhoneApps()).toBe(true);
+    ua(ANDROID);
+    expect(showPhoneApps()).toBe(true);
+  });
+  it('not in the Android app: a window of its own, or a WebView', () => {
+    ua(ANDROID); mm(true);
+    expect(showPhoneApps()).toBe(false);
+    ua(ANDROID.replace('Pixel 8)', 'Pixel 8; wv)')); mm(false);
+    expect(showPhoneApps()).toBe(false);
+  });
+  it('still in the dictionary installed on a computer', () => {
+    mm(true);
+    expect(showPhoneApps()).toBe(true);
   });
 });
 

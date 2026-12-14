@@ -1408,6 +1408,15 @@ describe('home, saved, history', () => {
     expect(credit.href).toBe('https://huggingface.co/dicta-il/dictabert-joint');
     expect(document.querySelector('.page.home')!.lastElementChild!.classList.contains('credit')).toBe(true);
 
+    // the phone apps, above it: Google Play, and the iPhone's trial version with its steps
+    const apps = $('.page.home .apps')!;
+    expect(apps.nextElementSibling!.classList.contains('credit')).toBe(true);
+    expect(Array.from(apps.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
+      'https://play.google.com/store/apps/details?id=com.haramaty.zvika.milon',
+      'https://apps.apple.com/app/testflight/id899247664',
+      'https://testflight.apple.com/join/EyKbUhKe']);
+    expect(apps.querySelector('details')!.hasAttribute('open')).toBe(false);
+
     // a section with letters opens to its letters, as tiles; a letter opens its chunk
     const lettered = tocRows()[0];
     expect(lettered.querySelector('.tl-letters')).toBeNull();

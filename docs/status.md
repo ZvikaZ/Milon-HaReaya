@@ -44,6 +44,12 @@
   Apple: from April 2027 uploads need Xcode 27. Pre-existing, not ours: `site/test/parity.test.ts` fails one test on
   the 10/12 webdata.
 
+- **14/12, questions file 11, the fourth review: the front's lines hold Word's words** (`cb57f7a`). 11 pages had lines
+  broken elsewhere than Word's; now every line of the running and list pages is Word's (the notes aside: 9pt, Word
+  9.5; Q58 says so). Also the signs and abbreviations pages' dashes, columns and ragged ends. Eight pages tightened (6, 7,
+  9, 11, 13, 14, 15, 18). check_all ALL PASS (8.2 min). File 11 rebuilt and packed, **ready to send**. Word stretches a
+  justified paragraph's last line that ends in a line break (pages 8, 9, 14), and so do we now: the Rav may mark it.
+
 - **13/12 (night), questions file 11 rebuilt and reviewed once more (the user: "rebuild questions file 11 and review it
   again"): every claim checked against the packed volumes, Word's PDFs and the site's data.** Found and fixed: 8 front
   pages started higher than Word's (Word shows the empty lines opening a page; `front._top_blanks`, `_lead_paras`,

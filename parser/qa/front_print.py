@@ -57,7 +57,7 @@ def word_tokens(groups):
     body, notes = [], []
     for g in groups:
         for p in g.paras:
-            for ln in "".join(pc[0] for pc in p.pieces if len(pc) < 5).split("\n"):
+            for ln in "".join(pc[0] for pc in p.pieces if len(pc) < 5).replace(front.BREAK, " ").split("\n"):
                 if front.page_marker(ln):
                     continue
                 body += [text_oracle.Tok(t, ("front", p.index)) for t in tokens(ln.replace("\t", " "))]
@@ -252,7 +252,7 @@ def row_starts(page):
                 for c in s["chars"]:
                     if not LET.sub("", c["c"]):
                         continue
-                    row = next((r for r in got if abs(r[0] - c["origin"][1]) <= 2), None)
+                    row = next((r for r in got if abs(r[0] - c["origin"][1]) <= ROW), None)
                     if row is None:
                         got.append([c["origin"][1], c["bbox"][2], c["c"]])
                     else:
@@ -260,6 +260,38 @@ def row_starts(page):
                         row[2] += c["c"]
     keys = ["".join(sorted(t)) for _, _, t in got]
     return {k: (page.rect.width - x1, t) for k, (_, x1, t) in zip(keys, got) if len(k) >= 3 and keys.count(k) == 1}
+
+
+def text_rows(page):
+    """The page's rows of text above its notes' rule, top to bottom, each as its letters sorted (the two PDFs order a
+    line's characters differently); rows without letters left out."""
+    rule = min((d["rect"].y0 for d in page.get_drawings() if d["rect"].height < 2 and 40 < d["rect"].width < 250 and
+                d["rect"].y0 > page.rect.height / 3), default=page.rect.height)
+    got = []
+    for b in page.get_text("rawdict")["blocks"]:
+        for ln in b.get("lines", ()):
+            for s in ln["spans"]:
+                for c in s["chars"]:
+                    y = c["origin"][1]
+                    if LET.sub("", c["c"]) and y < rule:
+                        row = next((r for r in got if abs(r[0] - y) <= ROW), None)
+                        if row is None:
+                            got.append([y, c["c"]])
+                        else:
+                            row[1] += c["c"]
+    return ["".join(sorted(t)) for _, t in sorted(got)]
+
+
+def moved_rows(word, ours):
+    """The rows of Word's that hold other words here. The text is the same on both sides (check 1), so a word on another
+    line changes two neighbouring rows at least: one row differing between two that match is a letter the PDFs read
+    apart (a pointed one), and passes."""
+    import difflib
+    out = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, word, ours, autojunk=False).get_opcodes():
+        if tag != "equal" and not (i2 - i1 == j2 - j1 == 1):
+            out += list(range(i1, max(i2, i1 + 1)))
+    return out
 
 
 def first_baseline(page):
@@ -307,6 +339,7 @@ def line_gaps(page):
     return common, [g for g in gaps if g > 1.3 * common]
 
 
+ROW = 4         # pt: characters this close in height are one row
 INNER = 25      # pt: a line starting this far in from the page's common start or less is an indent, not centred
 STEP = 4        # pt: offsets this close are one
 
@@ -552,6 +585,18 @@ def main(argv=None):
             if len(ow) != len(ww) or any(abs(a - b * k) > 3.5 for a, b in zip(ow, ww)):
                 bad.append(f"PDF page {g.page}: blank gaps {[round(x) for x in ow]}pt, Word's (at {k:.0%}) "
                            f"{[round(x * k) for x in ww]}")
+
+    # 14. each line of a running or a list page holds Word's words (13/12/2026: 37% of them did not; ours broke where TeX chose):
+    # the text's rows, the notes' left out (9pt here, 9.5 in Word: the stated exception), moved_rows
+    if os.path.exists(front.WORD_PDF):
+        for g in groups:
+            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            w, o = text_rows(wdoc[g.page - 1]), text_rows(doc[g.page - 1])
+            miss = moved_rows(w, o)
+            if miss:
+                bad.append(f"PDF page {g.page}: {len(miss)} of Word's {len(w)} lines hold other words here: rows "
+                           f"{[k + 1 for k in miss][:12]}")
 
     # 13. the white above a page's first line, Word's (13/12/2026, file 11's seventh review: Word shows the empty lines
     # that open a page, a full page's last ones too; 8 pages started up to 52pt higher than Word's), within 6pt

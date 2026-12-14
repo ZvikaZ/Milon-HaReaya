@@ -284,6 +284,59 @@ def _top_blanks(pdf_path) -> list:
     return out
 
 
+def _break_after(pcs, b, c):
+    """Where a line ending at letter c of piece b breaks: the space after its word (its punctuation and quote marks
+    stay on the line, and so does a token without letters after it, "..." or a dash, as Word keeps them), as (piece,
+    index); None where the paragraph ends or breaks there itself."""
+    chars = [(k, j, ch) for k, pc in enumerate(pcs) if len(pc) < 5 for j, ch in enumerate(pc[0])]
+    i = next(n for n, (k, j, _) in enumerate(chars) if (k, j) == (b, c)) + 1
+    cut = None
+    while True:
+        while i < len(chars) and chars[i][2] not in " \n\t":
+            i += 1
+        if i == len(chars) or chars[i][2] != " ":
+            return None
+        cut = chars[i][:2]
+        while i < len(chars) and chars[i][2] == " ":
+            i += 1
+        if i == len(chars) or chars[i][2] in "\n\t":
+            return None
+        end = i
+        while end < len(chars) and chars[end][2] not in " \n\t":
+            end += 1
+        if any(_LET.sub("", ch) for _, _, ch in chars[i:end]):
+            return cut
+        i = end
+
+
+def _mark_breaks(paras, rows) -> bool:
+    """Word's own line breaks in a page's paragraphs (13/12/2026: until then TeX chose them, and 37% of the front's
+    lines held other words than Word's): rows = the letters of each of Word's rows on the page, top to bottom (its
+    notes' rows after the text's, left over). Each row's letters are the paragraphs' next ones (as a multiset: a PDF
+    row's characters come in any order); the space after a row's last word becomes BREAK, unless the paragraph ends
+    or breaks there itself. False, and nothing changed, when a row doesn't match."""
+    stream = [(a, b, c) for a, p in enumerate(paras) for b, pc in enumerate(p.pieces) if len(pc) < 5
+              for c, ch in enumerate(pc[0]) if _LET.sub("", ch)]
+    pos, cuts = 0, []
+    for row in rows:
+        if pos >= len(stream):
+            break
+        if not row:             # (a ◊ or a * between two parts: no letters)
+            continue
+        part = stream[pos:pos + len(row)]
+        if len(part) < len(row) or sorted(paras[a].pieces[b][0][c] for a, b, c in part) != sorted(row):
+            return False
+        pos += len(row)
+        a, b, c = part[-1]
+        cut = _break_after(paras[a].pieces, b, c)
+        if cut:
+            cuts.append((a,) + cut)
+    for a, b, c in cuts:
+        pc = paras[a].pieces[b]
+        paras[a].pieces[b] = (pc[0][:c] + BREAK + pc[0][c + 1:],) + tuple(pc[1:])
+    return True
+
+
 def _lead_paras(pieces, i, blanks) -> list:
     """The empty paragraphs that make up the `blanks` lines above piece i (each its line breaks and one), less the
     empty lines piece i opens with itself: those before it, back to a page break (the lines before a break are the
@@ -534,6 +587,8 @@ def print_pages(path=PATH, pdf_path=None):
             # paragraphs before it, a page break's or a full page's (13/12/2026: until then those after a break only,
             # and 8 pages started up to 52pt higher than Word's)
             g.paras = _lead_paras(pieces, i, blanks[n]) + paras
+        if g.kind in ("running", "tabs") and pdf_pages and not _mark_breaks(g.paras, [t for _, t in pdf_pages[n]]):
+            logger.warning("פתיחה: Word's page %d: its rows don't match its text; TeX breaks its lines", n + 1)
         g.notes = {num: notes[num] for p in paras for pc in p.pieces if len(pc) > 4 for num in [pc[4]]}
         if g.kind == "placed" and pdf_pages:
             g.tops = [(y - top) / height for y, _ in pdf_pages[n]]
@@ -542,7 +597,8 @@ def print_pages(path=PATH, pdf_path=None):
 
 
 # ------------------------------------------------------------------ the front as TeX (milon.tex's \milonfront...)
-_SPECIAL = {"\\": r"\textbackslash{}", "%": r"\%", "&": r"\&", "#": r"\#", "_": r"\_", "$": r"\$",
+BREAK = "\x01"     # where Word's line ends inside a paragraph (_mark_breaks): \linebreak
+_SPECIAL = {BREAK: r"\linebreak{}", "\\": r"\textbackslash{}", "%": r"\%", "&": r"\&", "#": r"\#", "_": r"\_", "$": r"\$",
             "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
 
 
@@ -681,9 +737,12 @@ def tex(groups, index_first=None, index_name="מפתח הערכים") -> str:
             # (a list page from its outermost start: _page_edges)
             s, e = _page_edges(g, tabs=g.kind == "tabs")
             paper = next((p.margins[2] for p in g.paras if len(p.margins) > 2 and p.margins[2]), 0.0)
+            # (Word's measure in pt, its white shared as Word's between the start and end sides (14/12/2026: as a
+            # fraction of the paper, ours 1.4% narrower, a line Word filled didn't hold its words here, and with
+            # Word's own line breaks a page ran over)
             if paper:
-                out.append("\\milonfrontfitat{%d}{%d}{%s}" % (round(s / paper * 10000), round(e / paper * 10000),
-                                                              _running(g, tabs=g.kind == "tabs")))
+                out.append("\\milonfrontfitat{%.2f}{%d}{%s}" % (paper - s - e, round(s / (s + e) * 10000),
+                                                                 _running(g, tabs=g.kind == "tabs")))
             else:
                 out.append("\\milonfrontfit{%s}" % _running(g, tabs=g.kind == "tabs"))
     out.append("\\milonfrontend")
@@ -791,8 +850,8 @@ def _running(g, tabs=False) -> str:
     """Running text: each paragraph at Word's size, alignment and spacing, its line breaks kept; an empty paragraph a
     line of white; a list's tab lines in two parts at one indent (\\milonfronttab)."""
     out = []
-    start0, end0 = _page_edges(g)
-    tab = 0.0
+    start0, end0 = _page_edges(g, tabs)
+    tab, state = 0.0, None
     if tabs:
         tab, dash = _tab_widths(g)
         if tab:
@@ -806,6 +865,11 @@ def _running(g, tabs=False) -> str:
             continue
         size = p.size
         if tabs:
+            # (Word's alignment, a paragraph aligned to its start has a ragged end; and its own end, from the page's)
+            now = "\\milonfrontlist{%d}{%g}" % (p.align == "r", round(p.end_at - end0, 2))
+            if now != state:
+                out.append(now)
+                state = now
             out += _list_lines(p, g.notes, (p.start_at - _list_start(g), tab) if tab else None)
             continue
         body = _join_lines([(line, _text(line, size, g.notes, spaces=True, lead=True))
@@ -903,6 +967,76 @@ def _page_edges(g, tabs=False):
     return common("s"), common("e")
 
 
+def _plain(pieces) -> str:
+    return _MARKS.sub("", "".join(pc[0] for pc in pieces if len(pc) < 5))
+
+
+def _slice(pieces, a, b=None) -> list:
+    """The pieces' characters a to b (bidi's marks and footnote marks not counted, and kept)."""
+    out, n = [], 0
+    for pc in pieces:
+        if len(pc) > 4:
+            out.append(pc)
+            continue
+        keep = ""
+        for ch in pc[0]:
+            if _MARKS.match(ch):
+                keep += ch
+                continue
+            if n >= a and (b is None or n < b):
+                keep += ch
+            n += 1
+        if keep:
+            out.append((keep,) + tuple(pc[1:]))
+    return out
+
+
+def _cells(line, hanging=False) -> list:
+    """A list line's parts, pieces each: cut at its tabs (empty ones left out), or around a dash with spaces on both
+    sides ("א״ק (א-ד)    -    אורות הקודש"), or, hanging, after a dash and three spaces or more (the signs'
+    "–           מלים או אותיות"); one part: a line of its own."""
+    if any(pc[0] == "\t" for pc in line):
+        parts = [[]]
+        for pc in line:
+            if pc[0] == "\t":
+                parts.append([])
+            else:
+                parts[-1].append(pc)
+        return [x for x in parts if _plain(x).strip() or any(len(pc) > 4 for pc in x)]
+    plain = _plain(line)
+    m = re.match(r"^\s*[-–](?=\s{3,}\S)", plain) if hanging else None
+    if m:
+        return [_slice(line, 0, m.end()), _slice(line, m.end())]
+    m = re.match(r"^(.*?\S)\s+([-–])\s{2,}(\S.*)$", plain.strip(), re.S)
+    if m:
+        off = len(plain) - len(plain.lstrip())
+        cut = off + m.start(2)
+        return [_slice(_text_only(line), off, off + m.end(1)), [(m.group(2), 0, False, "")], _slice(line, cut + 1)]
+    return [line]
+
+
+def _text_only(pieces) -> list:
+    return [pc for pc in pieces if len(pc) < 5]
+
+
+def _dash(parts):
+    """(the first part, its dash, the other parts): the list's dash is a part of its own, or ends the first part
+    ("[ ]         -"), or opens the second ("פנק׳ (א־ז) ⇥    -         פנקסי"). By the text, not by its TeX: a dash
+    in another size than its line's was missed until 14/12/2026 and printed at the page's edge."""
+    a, b = _plain(parts[0]), _plain(parts[1])
+    if a.strip() in ("-", "–"):
+        return [], a.strip(), parts[1:]
+    m = re.match(r"^(.*\S)\s+([-–])\s*$", a, re.S)
+    if m:
+        return _slice(parts[0], 0, m.end(1)), m.group(2), parts[1:]
+    if b.strip() in ("-", "–") and len(parts) > 2:
+        return parts[0], b.strip(), parts[2:]
+    m = re.match(r"^\s*([-–])\s+(?=\S)", b)
+    if m:
+        return parts[0], m.group(1), [_slice(parts[1], m.end())] + parts[2:]
+    return parts[0], "", parts[1:]
+
+
 def _list_lines(p, notes, column=None):
     """A list's paragraph, line by line (\\milonfronttab{size}{pitch}{first}{dash}{rest}): a line cut at its tabs, or at
     spaces around a dash ("א״ק (א-ד)    -    אורות הקודש"), prints its first part, a dash when one follows it, then
@@ -917,48 +1051,17 @@ def _list_lines(p, notes, column=None):
         if not plain and not any(len(pc) > 4 for pc in line):
             out.append("\\milonfrontskip{%g}" % at[1])     # (an empty line: until 13/12/2026 dropped)
             continue
-        cells = None
         if column and column[0] + (p.first if n == 0 else 0.0) >= column[1] - 4:
             out.append("\\milonfronttabcont{%g}{%g}{%s}" % (*at, _text(line, size, notes)))
             continue
-        if any(pc[0] == "\t" for pc in line):
-            parts, cur = [], []
-            for pc in line:
-                if pc[0] == "\t":
-                    parts.append(cur)
-                    cur = []
-                else:
-                    cur.append(pc)
-            parts.append(cur)
-            parts = [x for x in parts if _MARKS.sub("", "".join(pc[0] for pc in x if len(pc) < 5)).strip()
-                     or any(len(pc) > 4 for pc in x)]
-            if len(parts) > 1:
-                cells = [_text(x, size, notes) for x in parts]
-        elif _SPACED.match(plain):
-            m = _SPACED.match(plain)
-            cells = [_esc(m.group(1)), m.group(2), _esc(m.group(3))]
-            # its footnote marks after the rest (the line is cut from its plain text: until round 11 they were lost,
-            # Word's note 8 on its page 12)
-            marks = [pc for pc in line if len(pc) > 4]
-            if marks:
-                cells[-1] += _text(marks, size, notes)
-        if cells:
-            first = cells[0].rstrip()
-            # a dash at the first part's end ("ג״ר (א-ו, ז)  -") is the list's dash
-            m = re.match(r"^(.*\S)\s+([-–])$", _MARKS.sub("", first))
-            if m and len(cells) >= 2:
-                cells = [m.group(1), m.group(2)] + cells[1:]
-            # and one opening the second part ("פנק׳ (א־ז) ⇥    -         פנקסי"): until 11/12/2026 it printed in the
-            # text column, before the text
-            m = re.match(r"^\s*([-–])\s+(\S.*)$", cells[1], re.S) if len(cells) == 2 else None
-            if m and not re.search(r"\s[-–]$", _MARKS.sub("", first)):
-                cells = [cells[0], m.group(1), m.group(2)]
-            if len(cells) >= 3 and _MARKS.sub("", cells[1]).strip() in ("-", "–"):
-                out.append("\\milonfronttab{%g}{%g}{%s}{%s}{%s}" % (*at, cells[0], cells[1].strip(), " ".join(cells[2:])))
-            elif _MARKS.sub("", cells[0]).strip() in ("-", "–"):
-                out.append("\\milonfronttab{%g}{%g}{}{%s}{%s}" % (*at, cells[0].strip(), " ".join(cells[1:])))
-            else:
-                out.append("\\milonfronttab{%g}{%g}{%s}{}{%s}" % (*at, cells[0], " ".join(cells[1:])))
+        parts = _cells(line, hanging=p.first < 0 and n == 0)
+        if len(parts) == 1 and line[0][0] == "\t":
+            # (opening with tabs: in the text column; until 14/12/2026 at the line's start, its tabs \\hfill)
+            out.append("\\milonfronttabcont{%g}{%g}{%s}" % (*at, _text(parts[0], size, notes).strip()))
+        elif len(parts) > 1:
+            first, dash, rest = _dash(parts)
+            out.append("\\milonfronttab{%g}{%g}{%s}{%s}{%s}" % (
+                *at, _text(first, size, notes).strip(), dash, " ".join(_text(x, size, notes).strip() for x in rest)))
         elif column is None and (p.indent > 0 or n > 0):
             out.append("\\milonfronttabcont{%g}{%g}{%s}" % (*at, _text(line, size, notes)))
         else:

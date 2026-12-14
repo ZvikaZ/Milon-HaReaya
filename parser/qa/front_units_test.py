@@ -232,6 +232,51 @@ pieces = [(x, False), (e0, False), (e1, False), (y2, True)]
 for blanks, want in ((0, []), (1, [after]), (3, [after])):
     if front._lead_paras(pieces, 3, blanks) != want:
         bad.append(f"_lead_paras after a break, {blanks} blank rows: {len(front._lead_paras(pieces, 3, blanks))}")
+# Word's own line breaks (13/12/2026, file 11's ninth review: 37% of the front's lines held other words than Word's):
+# a page's rows of letters from Word's PDF mark where each paragraph breaks (BREAK at the space after the row's last
+# word, punctuation kept); a page whose rows don't match its letters keeps TeX's breaks
+q1, q2 = P([("אב גד, הו", 10.0, False, "")]), P([("זח ", 10.0, False, ""), ("טי כל", 10.0, True, "")])
+if not front._mark_breaks([q1, q2], ["אבגד", "הו", "זחטי", "כל"]) or q1.text != "אב גד," + front.BREAK + "הו" or \
+        q2.text != "זח טי" + front.BREAK + "כל":
+    bad.append(f"Word's line breaks: {q1.text!r} {q2.text!r}")
+# (no break where the line ends anyway: before a line break, or before the paragraph's trailing spaces)
+q4, q5 = P([("אב גד. \nהו", 10.0, False, "")]), P([("זח טי ", 10.0, False, "")])
+if not front._mark_breaks([q4, q5], ["אבגד", "הו", "זחטי"]) or front.BREAK in q4.text + q5.text:
+    bad.append(f"a break before a line break or at the end: {q4.text!r} {q5.text!r}")
+# (a row without letters, a ◊ or a * between two parts, is no end of the page's rows)
+q6, q7 = P([("אב גד", 10.0, False, "")]), P([("הו זח טי", 10.0, False, "")])
+if not front._mark_breaks([q6, P([("◊", 10.0, False, "")]), q7], ["אבגד", "", "הוזח", "טי"]) or \
+        q7.text != "הו זח" + front.BREAK + "טי":
+    bad.append(f"a row without letters ended the page's breaks: {q7.text!r}")
+# (a token without letters after the row's last word, "..." or a dash, stays on its line, as Word keeps it)
+q8 = P([("אב גד ... - הו זח", 10.0, False, "")])
+if not front._mark_breaks([q8], ["אבגד", "הוזח"]) or q8.text != "אב גד ... -" + front.BREAK + "הו זח":
+    bad.append(f"a letterless token after a row's last word: {q8.text!r}")
+# a list paragraph's own alignment and end indent (14/12/2026: "ד״ל" on Word's page 20 runs further than the rest)
+got = front._running(front.FGroup("tabs", [P([("אב\tגד " * 9, 10.0, False, "")], "r", 0.0, end=40.0),
+                                          P([("הו\tזח", 10.0, False, "")], "r", 0.0, end=10.0)]), tabs=True)
+if "\\milonfrontlist{1}{0}" not in got or "\\milonfrontlist{1}{-30}" not in got:
+    bad.append(f"a list paragraph's end: {got[:200]}")
+# a list's cells by its text, whatever the sizes of its pieces (14/12/2026, the signs page beside Word's)
+T = ("\t", 0, False, "")
+for what, pieces, first, want in (
+        ("a dash and spaces, hanging", [("–", 10.0, False, ""), ("           אב גד", 10.0, False, "")], -36.0,
+         "\\milonfronttab{10}{11.5}{}{–}{אב גד}"),
+        ("a dash of another size than its line", [("–", 9.0, False, ""), (" ", 9.0, False, ""), T, ("אב", 10.0, False, "")],
+         -14.0, "\\milonfronttab{10}{11.5}{}{–}{אב}"),
+        ("a dash after a sign and spaces", [(" [ ]", 10.0, False, ""), ("     ", 10.0, False, ""), ("-", 10.0, False, ""),
+         T, ("אב", 10.0, False, "")], 0.0, "\\milonfronttab{10}{11.5}{[ ]}{-}{אב}"),
+        ("a dash after one space, before four", [("אב (א, ב) -    גד", 10.0, False, "")], 0.0,
+         "\\milonfronttab{10}{11.5}{אב (א, ב)}{-}{גד}"),
+        ("a line opening with tabs", [T, T, ("אב גד", 10.0, False, "")], 0.0, "\\milonfronttabcont{10}{11.5}{אב גד}")):
+    got = front._list_lines(P(pieces, "r", first=first), {}, (36.0, 73.0))
+    if got != [want]:
+        bad.append(f"{what}: {got}")
+q3 = P([("אב גד הו", 10.0, False, "")])
+if front._mark_breaks([q3], ["אבגה", "דו"]) or q3.text != "אב גד הו":
+    bad.append(f"Word's rows not matching the letters: {q3.text!r}")
+if "\\linebreak" not in front._running(front.FGroup("running", [q1])):
+    bad.append("a marked break is no \\linebreak")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")

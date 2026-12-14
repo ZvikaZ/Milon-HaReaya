@@ -301,7 +301,9 @@
 % own output routine needs it 0, or the front's footnotes stay in the page and are lost; the next multicols sets it
 % again)
 % (\topskip 0: a placed page's first line at its place like the others; with the body's \topskip it sat a line lower)
+% (the front without the body's letter spacing: Word has none, and its lines must hold Word's words, 14/12/2026)
 \newcommand{\milonfrontbegin}{\begingroup\pagestyle{milonclean}\parindent\z@\parskip\z@\topskip\z@
+  \addfontfeatures{LetterSpace=0}%
   \global\holdinginserts\z@}
 % Round 11 (the Rav, 6-7/12/2026, ledger 11.1, 11.3; plan-round-11 A, B): one Word page is one page here
 % (\milonfrontpage{n} at each), numbered n from the contents page on (milonfrontnum: the number only, at the outer
@@ -351,8 +353,10 @@
   % (\milon@ff: Word's line spacing in hundredths of it, \milonfrontpar and the rest. A page Word fits and ours, 8.5%
   % shorter, doesn't: the spacing tighter by a hundredth at a time, the letters at Word's size (13/12/2026); below
   % \milonfrontmin of it the whole page set smaller, as until then)
-  \milon@ff=100 \milon@fw=\dimexpr\paperwidth*\numexpr10000-#1-#2\relax/10000\relax
-  \milon@fo=\dimexpr\paperwidth*#1/10000-(\paperwidth-\textwidth)/2\relax
+  % (#1 Word's measure, pt; #2 the start side's share of the white beside it, in 1/10000: our paper is narrower
+  % than Word's, the measure is Word's all the same, so a line holds Word's words, 14/12/2026)
+  \milon@ff=100 \milon@fw=#1pt
+  \milon@fo=\dimexpr(\paperwidth-\milon@fw)*#2/10000-(\paperwidth-\textwidth)/2\relax
   % (the line holding the box: no skips; the front's context leaves a centring on, and the offset counted half)
   \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
   % (its depth too: the last line's, a note's; by the height alone a page set smaller still went to the next page)
@@ -389,23 +393,30 @@
    \if c#1\leftskip#6pt plus 1fil\rightskip#7pt plus 1fil\parfillskip\z@\noindent
    \else\if J#1\leftskip#6pt\rightskip#7pt\parfillskip\z@\noindent\hspace*{#8pt}%
    \else\if l#1\leftskip#6pt\rightskip#7pt\parfillskip\z@ plus 1fil\noindent\hfill
-   \else\leftskip#6pt\rightskip#7pt\parfillskip\z@ plus 1fil\noindent\hspace*{#8pt}\fi\fi\fi
+   \else\if r#1\leftskip#6pt\rightskip#7pt plus 1fil\parfillskip\z@\noindent\hspace*{#8pt}%
+   \else\leftskip#6pt\rightskip#7pt\parfillskip\z@ plus 1fil\noindent\hspace*{#8pt}\fi\fi\fi\fi
    #9\par}\ifdim#5pt>\z@\milonfrontskip{#5}\fi}
 % a list line: the first part (an abbreviation, a sign) at the start, its dash, then the rest at one indent
 % (\milonfronttabwidth), a wrapped line under the rest; \milonfronttabcont a continuation line at that indent
+% a list paragraph's end: #1 1 ragged (start-aligned in Word), 0 justified; #2 its end indent from the page's common one
+\newskip\milon@listend
+\newcommand{\milonfrontlist}[2]{\milon@listend=#2pt\ifnum#1=\@ne\relax\advance\milon@listend\z@\@plus1fil\fi}
 \newlength{\milonfronttabwidth}\setlength{\milonfronttabwidth}{9.5em}
 \newlength{\milonfrontdashwidth}\setlength{\milonfrontdashwidth}{1.5em}
 \newcommand{\milonfronttab}[5]{\par{\milonfrontsize{#1}{#2}%
-  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
+  \leftskip\z@\rightskip\milon@listend\parfillskip\z@ plus 1fil
   \hangindent\milonfronttabwidth\hangafter\@ne
   % (a first part wider than its column pushes the dash on, as Word's tab goes on to its next stop; until 11/12/2026
   % it ran into the dash: "ע׳ במדור" on the signs' page)
   \sbox\z@{#3}\dimen@\dimexpr\milonfronttabwidth-\milonfrontdashwidth\relax
   \ifdim\wd\z@>\dimexpr\dimen@-.3em\relax\dimen@\dimexpr\wd\z@+.5em\relax\fi
+  % (its dash then in the room left before the text's column, as Word's)
+  \dimen\tw@\dimexpr\milonfronttabwidth-\dimen@\relax
+  \sbox\tw@{#4}\ifdim\dimen\tw@<\wd\tw@\dimen\tw@\dimexpr\wd\tw@+.3em\relax\fi
   \noindent\makebox[\dimen@][s]{\usebox\z@\hfill}%
-  \makebox[\milonfrontdashwidth][s]{#4\hfill}#5\par}}
+  \makebox[\dimen\tw@][s]{\usebox\tw@\hfill}#5\par}}
 \newcommand{\milonfronttabcont}[3]{\par{\milonfrontsize{#1}{#2}%
-  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
+  \leftskip\z@\rightskip\milon@listend\parfillskip\z@ plus 1fil
   \hangindent\milonfronttabwidth\hangafter\z@\noindent #3\par}}
 % (a contents page at 1.1 of the size: Word fits it on one page at its single spacing, 1.2, on a taller page; at
 % 1.2 ours went on to a second page)

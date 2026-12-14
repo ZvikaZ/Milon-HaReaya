@@ -12,7 +12,8 @@
     "e2e:preview": "playwright test --config playwright.preview.config.ts",
     "e2e:live": "playwright test --config playwright.live.config.ts",
     "store-shots": "playwright test --config playwright.store.config.ts",
-    "e2e:ios": "playwright test --config playwright.ios.config.ts"
+    "e2e:ios": "playwright test --config playwright.ios.config.ts",
+    "appstore-shots": "playwright test --config playwright.appstore.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/frank-ruhl-libre": "^5.3.0",

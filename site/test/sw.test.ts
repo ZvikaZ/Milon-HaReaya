@@ -137,6 +137,8 @@ describe('the service worker', () => {
     online = false;
     expect(await text(await get(w, '/', 'navigate'))).toBe(files['/']);
     expect(await text(await get(w, '/some/where?x=1', 'navigate'))).toBe(files['/']);
+    // the plain pages (the App Store's privacy and support addresses) are not the app: the worker leaves them alone
+    for (const u of ['/privacy.html', '/support.html']) expect((await get(w, u, 'navigate')).answered).toBe(false);
   });
 
   it('offline with nothing cached, a page fails as the network did', async () => {

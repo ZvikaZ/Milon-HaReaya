@@ -5,6 +5,7 @@ import { byNum, loadToc, sections, startChunk } from './data';
 import { place, saved, searches, switchTab, tabs, visits, type Saved } from './state';
 import { TocList } from './sheets';
 import { Icon } from './icons';
+import { SITE } from './native';
 import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, IPHONE_BETA, PLAY, reopenInstallHint, showIosHint, showPhoneApps, TESTFLIGHT } from './install';
 import { OfflineRow } from './offlinerow';
 import { hebrewDate } from './hebdate';
@@ -78,6 +79,12 @@ export function Home() {
           docs/plan-xref-nlp-build.md): at the foot, so it pushes nothing down */}
       <p class="credit">הקישורים בין הערכים נעזרים במודל{' '}
         <a href="https://huggingface.co/dicta-il/dictabert-joint" target="_blank" rel="noopener">DictaBERT של דיקטה (CC BY 4.0)</a>
+      </p>
+      {/* by the site's full address: in the iPhone app these pages open in the browser (Apple's guideline 5.1.1 asks
+          for the privacy policy inside the app too) */}
+      <p class="credit legal">
+        <a href={SITE + 'privacy.html'} target="_blank" rel="noopener">מדיניות פרטיות</a>{' · '}
+        <a href={SITE + 'support.html'} target="_blank" rel="noopener">תמיכה ויצירת קשר</a>
       </p>
     </div>
   );

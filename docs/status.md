@@ -12,9 +12,14 @@
 - **14/12, the iPhone app on a real iPhone: the tester confirms the whole checklist (`docs/ios-what-to-test.md`, 1-8),
   with the entries in the iPhone's own search (never testable before) and airplane mode.** Item 9, the back swipe: from
   the right edge towards the middle, as everywhere on their iPhone: right as it is. This settles the "not tested
-  anywhere yet" of 13/12 below. Next, the App Store itself; **waiting for the user:** OK of the texts in `ios/store/`,
-  a public contact address, the copyright line, the Rav's written permission, the EU trader status. Then: the privacy
-  and support pages, the screenshots, a new build (with 14/12's site fixes), the submission steps.
+  anywhere yet" of 13/12 below.
+- **14/12, the App Store submission prepared (the user: the listing and the privacy text are OK; contact = their email;
+  copyright = the Rav for the content, the user for the app; the Rav's permission given).** Built: `privacy.html` and
+  `support.html` (`site/public/`; the service worker leaves them alone, the app's package drops them), their links at
+  the start page's foot, in the app too (Apple's 5.1.1); the pictures (`npm --prefix site run appstore-shots`, into
+  `ios/store/screenshots/`); the user's steps `docs/ios-appstore-steps.md`. The listing's word on the Android app was
+  taken out (Apple's 2.3.10: no other platforms). **Not done, each needs the user's OK:** deploy the site, push, then
+  `ios-check`, then `ios-upload` (the book comes from the live site, so the site first).
 
 - **14/12, the phone apps on the site (the user: "lets add in the main site links to android google play, and to
   iphone's expermintal app"): deployed to the main site.** At the start page's foot, "אפליקציות לטלפון": Google Play,

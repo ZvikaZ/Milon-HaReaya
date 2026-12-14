@@ -99,6 +99,7 @@ test('the app\'s www: the web-only files are gone, the book stays', () => {
   const www = fs.mkdtempSync(path.join(os.tmpdir(), 'milon-www-'));
   const put = (rel) => { fs.mkdirSync(path.dirname(path.join(www, rel)), { recursive: true }); fs.writeFileSync(path.join(www, rel), 'x'); };
   for (const f of [...WEB_ONLY, '.well-known/assetlinks.json', 'index.html', 'assets/index-a1.js', 'data/toc.json', 'data/chunks/001.html']) put(f);
+  assert.ok(WEB_ONLY.includes('privacy.html') && WEB_ONLY.includes('support.html'));
   pruneWww(www);
   const left = [];
   const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(path.join(d, e.name), rel + e.name + '/') : left.push(rel + e.name); };

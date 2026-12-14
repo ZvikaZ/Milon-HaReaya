@@ -87,6 +87,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // the plain pages, not the app: the network
+  if (url.pathname === '/privacy.html' || url.pathname === '/support.html') return;
   if (req.mode === 'navigate') {
     let fresh;
     const got = new Promise((r) => { fresh = r; });

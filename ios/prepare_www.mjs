@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// the service worker and its lists (the app carries the book: no saving), the install manifest
-export const WEB_ONLY = ['sw.js', 'manifest.webmanifest', 'assets-list.json', 'data/offline.json'];
+// the service worker and its lists (the app carries the book: no saving), the install manifest, the plain pages (the
+// app links to them on the website)
+export const WEB_ONLY = ['sw.js', 'manifest.webmanifest', 'assets-list.json', 'data/offline.json', 'privacy.html', 'support.html'];
 // Android's proof of owning the website: a dot folder has no place in an iPhone app
 const WEB_ONLY_DIRS = ['.well-known'];
 

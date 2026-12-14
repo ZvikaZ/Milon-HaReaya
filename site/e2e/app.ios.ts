@@ -34,6 +34,7 @@ test('the start page: no install hint, no offline row; the status bar set', asyn
   await expect(page.locator('.ioshint')).toHaveCount(0);
   await expect(page.locator('.apps')).toHaveCount(0);   // no word of Google Play in Apple's app
   await expect(page.locator('section.offline')).toHaveCount(0);
+  await expect(page.locator('.legal a[href="https://milonhareaya.web.app/privacy.html"]')).toBeVisible();   // Apple's 5.1.1
   const calls = await page.evaluate(() => (window as unknown as { __app: { calls: unknown[][] } }).__app.calls);
   expect(calls).toContainEqual(['bars', { style: 'LIGHT' }]);
   expect(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((r) => r.length))).toBe(0);

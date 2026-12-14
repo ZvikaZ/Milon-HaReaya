@@ -1462,6 +1462,10 @@ describe('home, saved, history', () => {
     // the phone apps, above it: Google Play, and the iPhone's trial version with its steps
     const apps = $('.page.home .apps')!;
     expect(apps.nextElementSibling!.classList.contains('credit')).toBe(true);
+    // privacy and support, last, by the site's full address: Apple asks for the link inside the app too, and there
+    // the pages are not among its files (ios/prepare_www.mjs)
+    expect(Array.from(document.querySelectorAll('.page.home .legal a')).map((a) => a.getAttribute('href'))).toEqual([
+      'https://milonhareaya.web.app/privacy.html', 'https://milonhareaya.web.app/support.html']);
     expect(Array.from(apps.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
       'https://play.google.com/store/apps/details?id=com.haramaty.zvika.milon',
       'https://apps.apple.com/app/testflight/id899247664',

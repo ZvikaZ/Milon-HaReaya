@@ -167,4 +167,19 @@ describe('moving', () => {
     expect(location.hash).toBe('#/e/abc');
     expect(history.length).toBe(n);
   });
+
+  it('quietHash() never writes over a link just followed, whose hashchange is on its way', async () => {
+    const R = await load('#/read');
+    R.quietHash('#/e/abc');
+    location.hash = '#/c/5';
+    R.quietHash('#/e/def');
+    expect(location.hash).toBe('#/c/5');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(R.route.get()).toEqual({ name: 'chunk', n: 5 });
+    R.quietHash('#/e/def');                  // the link followed: the reader names its place again
+    expect(location.hash).toBe('#/e/def');
+    R.replaceHash('#/search?q=a');           // the app's own writes don't stop it
+    R.quietHash('#/e/ghi');
+    expect(location.hash).toBe('#/e/ghi');
+  });
 });

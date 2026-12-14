@@ -1,7 +1,7 @@
 import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from './store';
-import { entryHash, go, parse, resultHash, route } from './route';
+import { entryHash, go, parse, replaceHash, resultHash, route } from './route';
 import { loadIndex, loadToc } from './data';
 import { addSearch, openTab, searches } from './state';
 import { Icon } from './icons';
@@ -38,7 +38,7 @@ export function prepareSearch(): Promise<void> {
 export function setQuery(v: string) {
   const h = v ? '#/search?q=' + encodeURIComponent(v) : '#/search';
   if (route.get().name === 'search') {
-    history.replaceState(history.state, '', h);
+    replaceHash(h);
     route.set(parse(h));
   } else go(h);
 }
@@ -125,7 +125,9 @@ export function SearchView({ q }: { q: string }) {
   };
 
   useEffect(() => {
-    if (!searchLoaded) load();
+    // asked of this screen's own state, not of `searchLoaded`: the files may have come between its first render and
+    // here, and it would say "loading" for good (until 14/12/2026)
+    if (!ready) load();
     if (!wide() && input.current && !q) input.current.focus();
     return () => {
       window.clearTimeout(timer.current);
@@ -137,7 +139,8 @@ export function SearchView({ q }: { q: string }) {
   // every change of the query (either box, back, a link): the headwords at once (they are in memory), the text
   // after a short pause in the typing. Until 17/11/2026 both waited, and for a moment after each letter the screen
   // showed the previous letters' headwords (the user: "something in search while typing doesn't work well").
-  useEffect(() => {
+  // Before the paint (layout effect): until 14/12/2026 one frame held neither "loading" nor the headwords.
+  useLayoutEffect(() => {
     if (!ready) return;
     const g = ++gen.current;
     const t = q.trim();

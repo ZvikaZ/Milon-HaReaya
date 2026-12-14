@@ -13,8 +13,13 @@
   iphone's expermintal app"): deployed to the main site.** At the start page's foot, "אפליקציות לטלפון": Google Play,
   and the iPhone's TestFlight trial (https://testflight.apple.com/join/EyKbUhKe) with its steps (`views.tsx`
   `PhoneApps`, `install.ts` `showPhoneApps`: hidden inside both apps). When the iPhone app is in the App Store: replace
-  the TestFlight steps with its link. **Found, old and open:** typing right after a first load can show a blank results
-  list for a moment (`e2e/search.full.spec.ts` "typing at once", about 1 run in 45 on the old live code too).
+  the TestFlight steps with its link.
+- **14/12, three old bugs of the site fixed (the user: "fix these bugs, commit, and push"), each with a test that failed
+  first:** (1) a link followed while the text scrolls or loads could do nothing: the reader wrote its entry over the new
+  address before the `hashchange` (`route.ts` `known`, `replaceHash`; every address write goes through it); this was the
+  appendices test's rare failure. (2) The search could stay on "טוען את החיפוש…" for good when its files came just as
+  its screen opened (`searchview.tsx`, the mount effect). (3) One blank frame between "loading" and the headwords
+  (`useLayoutEffect`).
 
 - **13/12, the iPhone app: build 585 (1.0.0) uploaded to App Store Connect (TestFlight), run 49113433316.** The user
   asked 11/12 ("how can we upload the milon to iphone?"), then "push. iphone store is ready". Plan `docs/plan-ios-app.md`

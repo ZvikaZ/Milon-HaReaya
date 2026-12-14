@@ -227,6 +227,24 @@ test('the appendices: the contents in the text and beside it lead to their parts
   }
 });
 
+// until 14/12/2026 the reader, naming the entry at the top in the address, could write over a link just followed
+// (before the browser's hashchange): the link did nothing. Here both fall in one frame, the link first.
+test('a link followed while the text scrolls opens its place', async ({ page }) => {
+  const secs = await toc(page);
+  const s = secs.find((x) => x.short === 'ערכים כלליים')!;
+  const from = chunkN(s.chunks[0]), to = chunkN(s.chunks[s.chunks.length - 1]);
+  await page.goto('/#/c/' + from);
+  await expect(page.locator(`.chunk[data-n="${from}"] article.e`).first()).toBeVisible();
+  await expect(page).toHaveURL(/#\/e\//);
+  await page.waitForTimeout(600);
+  await page.evaluate((n) => new Promise<void>((done) => {
+    requestAnimationFrame(() => { location.hash = '#/c/' + n; done(); });
+    window.scrollBy(0, 1500);
+    window.dispatchEvent(new Event('scroll'));
+  }), to);
+  await expect(page.locator(`.chunk[data-n="${to}"]`)).toBeVisible();
+});
+
 // the user, 17/11/2026, a phone screenshot: "the letters at the side are too small to be useful in phone, and they
 // don't always appear" (only sections with letter headings had them)
 test('the letter rail on a phone: big enough for a finger, in an alphabetical section too; a finger slides to a letter', async ({ page }, info) => {

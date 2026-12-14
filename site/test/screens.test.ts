@@ -428,6 +428,57 @@ describe('search as you type', () => {
     if (!cond()) throw new Error('timed out waiting for ' + what);
   }
 
+  // until 14/12/2026 the search loaded between the screen's first render and its effect stayed on "loading" for good
+  it('its files come just as the screen opens: the results, not "loading" for ever', async () => {
+    const turn = () => new Promise((r) => setImmediate(r));
+    net.hold = true;
+    const m = await app('#/');
+    const V = await import('../src/searchview');
+    let loaded = false;
+    V.prepareSearch().then(() => { loaded = true; });
+    // everything but the last file
+    const t0 = Date.now();
+    while (!net.held.some((h) => h.rel.startsWith('index/entries'))) {
+      if (Date.now() - t0 > 4000) throw new Error('timed out waiting for the entry index\'s request');
+      for (const h of net.held.splice(0)) { if (h.rel.startsWith('index/entries')) net.held.push(h); else h.release(); }
+      await turn();
+    }
+    await tick(50);
+    for (const h of net.held.splice(0)) { if (h.rel.startsWith('index/entries')) net.held.push(h); else h.release(); }
+    await tick(50);
+    // the effects wait, as they do until the browser paints
+    const waiting: (() => void)[] = [];
+    const opts = m.P.options as unknown as { requestAnimationFrame?: (cb: () => void) => void };
+    const was = opts.requestAnimationFrame;
+    opts.requestAnimationFrame = (cb) => { waiting.push(cb); };
+    try {
+      m.R.route.set({ name: 'search', q: HW });
+      await turn();
+      expect($('.results .loading')).not.toBeNull();
+      net.hold = false;
+      net.held.splice(0).forEach((h) => h.release());
+      while (!loaded) await turn();
+    } finally {
+      opts.requestAnimationFrame = was;
+    }
+    waiting.forEach((cb) => cb());
+    await until(() => $(ROW), 'the headwords');
+    expect($('.results .loading')).toBeNull();
+  });
+
+  // until 14/12/2026 the headwords came after a paint: between "loading" and the results one frame held neither
+  it('from "loading" to the headwords with no blank moment between them', async () => {
+    await app('#/search?q=' + encodeURIComponent(HW));
+    const seen = new Set<string>();
+    const t0 = Date.now();
+    while (!seen.has('rows')) {
+      if (Date.now() - t0 > 4000) throw new Error('timed out waiting for the rows');
+      if ($('.results')) seen.add($('.sugg li') ? 'rows' : $('.results .loading') ? 'loading' : 'blank');
+      await new Promise((r) => setImmediate(r));      // every turn of the event loop: what a paint could show
+    }
+    expect([...seen]).toEqual(['loading', 'rows']);
+  });
+
   it('while its files load, the screen says so; then the results of what was typed meanwhile', async () => {
     net.hold = true;
     await app('#/search');

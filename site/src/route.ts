@@ -45,14 +45,24 @@ export const resultHash = (id: string, q: string, num?: string) =>
 export const isReader = (r: Route) => r.name === 'read' || r.name === 'entry' || r.name === 'chunk';
 
 export const route = store<Route>(parse(location.hash));
-window.addEventListener('hashchange', () => route.set(parse(location.hash)));
+// the address the app has followed or written itself. Another one in location.hash is a link just followed, whose
+// hashchange is still on its way.
+let known = location.hash;
+window.addEventListener('hashchange', () => { known = location.hash; route.set(parse(known)); });
+
+/** Writes the address in place of the current history step (no hashchange comes of it). */
+export function replaceHash(hash: string, state: unknown = history.state) {
+  history.replaceState(state, '', hash);
+  known = location.hash;
+}
 
 export function go(hash: string) {
   if (location.hash === hash) route.set(parse(hash));
   else location.hash = hash;
 }
 
-// The reader keeps the address on the entry being read, without adding history steps.
+// The reader keeps the address on the entry being read, without adding history steps. Never over a link just followed:
+// until 14/12/2026 the entry at the top, named between the click and its hashchange, undid the click.
 export function quietHash(hash: string) {
-  if (location.hash !== hash) history.replaceState(history.state, '', hash);
+  if (location.hash === known && known !== hash) replaceHash(hash);
 }

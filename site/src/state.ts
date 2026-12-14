@@ -1,5 +1,5 @@
 import { load, persisted, store } from './store';
-import { entryHash, go, parse, route } from './route';
+import { entryHash, go, parse, replaceHash, route } from './route';
 import type { Book } from './sources';
 import { statusBar } from './native';
 
@@ -146,7 +146,7 @@ export function navigate(hash: string) {
   if (sheetPushed) {
     sheetPushed = false;
     sheet.set(null);
-    history.replaceState(null, '', hash);
+    replaceHash(hash, null);
     route.set(parse(hash));
   } else {
     sheet.set(null);             // a card the mouse opened (no history step of its own)

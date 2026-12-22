@@ -9,6 +9,16 @@
 
 ## Now
 
+- **22/12, the App Store page filled, after ma-roim's way (the user: "learn from its experience, and do the same here";
+  ma-roim is on sale since 21/12).** `ios/asc_listing.py texts pictures` put the approved texts and the 8 pictures in the
+  draft of version 1.0.0 (read back from Apple: all there; not submitted). `ios/asc_stats.py` (read-only): the testers'
+  numbers and the page's state. Both read the key's place from `ios/store/asc.json` (gitignored). **TestFlight, 22/12:**
+  11 testers, 10 installed, 52 sessions, no crash, no written feedback. **Waiting for the user's OK:** deploy the site
+  (`privacy.html` and `support.html` are 404 on the live site), push, `ios-check`, `ios-upload`; and their own answers on
+  Apple's site (`docs/ios-appstore-steps.md`, 1-4 now, 5-6 after the build).
+  Seen on the way, not fixed: `screens.test.ts` "opened from a note's result" fails now and then (2 of 4 whole-file
+  runs): the reader's open effect (`app.tsx`) can run twice before the first one is cancelled, and the note's card opens
+  twice.
 - **14/12, the iPhone app on a real iPhone: the tester confirms the whole checklist (`docs/ios-what-to-test.md`, 1-8),
   with the entries in the iPhone's own search (never testable before) and airplane mode.** Item 9, the back swipe: from
   the right edge towards the middle, as everywhere on their iPhone: right as it is. This settles the "not tested

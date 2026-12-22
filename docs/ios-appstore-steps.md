@@ -6,7 +6,7 @@ Rewritten 22/12/2026 after ma-roim's way (on sale since 21/12/2026). Claude fill
 
 - **Filled in the draft (22/12/2026)**, by `ios/asc_listing.py texts pictures`: subtitle, description, promotional text, keywords, categories (Reference, Books), copyright, support and privacy links, version `1.0.0`, "Manually release this version", the note to the reviewer, four iPhone and four iPad pictures. The source is `ios/store/` (only on this computer). To change a text: edit `listing.md` and run it again.
 - **The forms (22/12/2026, the user: "dont let me fill boring forms")**, by `ios/asc_listing.py forms`, read back from Apple: age rating (none of it: 4+), content rights (third-party content, with the Rav's permission: keep it in writing, Apple may ask to see it), free, 174 countries. China mainland is out: with it, "Add for Review" was refused for ma-roim (an ICP filing number and two more forms). Apple's download statistics are on (they start a day or two after the request).
-- **Still to do:** the new book on the live site (another session), push, `ios-check`, `ios-upload`, the new build chosen for version 1.0.0, the reviewers' contact (needs your phone number).
+- **Still to do:** the new book on the live site (another session), push, `ios-check`, `ios-upload`, the new build chosen for version 1.0.0. (The reviewers' contact is filled in.)
 
 To see the page's state and the testers' numbers: `ios/asc_stats.py` (read-only).
 

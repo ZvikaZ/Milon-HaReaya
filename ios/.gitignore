@@ -3,3 +3,4 @@ node_modules/
 build/
 # the App Store listing's texts and pictures (docs/plan-ios-app.md 7), as Play's listing
 store/
+__pycache__/

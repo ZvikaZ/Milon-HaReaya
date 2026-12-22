@@ -29,7 +29,7 @@ LOCALE = 'he'
 VERSION = '1.0.0'  # as ios-upload.yml's
 CATEGORIES = ('REFERENCE', 'BOOKS')
 LIMITS = {'Name': 30, 'Subtitle': 30, 'Promotional text': 170, 'Description': 4000, 'Keywords': 100,
-          'Copyright': 200, 'Support URL': 255, 'Privacy Policy URL': 255, 'Note to the reviewer': 4000}
+          'Copyright': 200, 'Support URL': 255, 'Marketing URL': 255, 'Privacy Policy URL': 255, 'Note to the reviewer': 4000}
 SCREENS = {'iphone': ('APP_IPHONE_67', (1320, 2868)), 'ipad': ('APP_IPAD_PRO_3GEN_129', (2064, 2752))}
 
 
@@ -107,7 +107,7 @@ def texts(L, info, version):
     print('ok version, copyright, release on approval')
     put_locale('appStoreVersionLocalizations', 'appStoreVersions', 'appStoreVersion', version,
                {'description': L['Description'], 'keywords': L['Keywords'], 'promotionalText': L['Promotional text'],
-                'supportUrl': L['Support URL']})
+                'supportUrl': L['Support URL'], 'marketingUrl': L['Marketing URL']})
     save('appInfos', {}, {'primaryCategory': ('appCategories', CATEGORIES[0]),
                           'secondaryCategory': ('appCategories', CATEGORIES[1])}, id_=info)
     print('ok categories')

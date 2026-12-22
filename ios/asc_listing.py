@@ -122,7 +122,8 @@ def texts(L, info, version):
 
 # Apple's questions: a yes/no one gets False, a "how often" one NONE
 AGE_NO = ('advertising', 'gambling', 'healthOrWellnessTopics', 'lootBox', 'messagingAndChat', 'parentalControls',
-          'ageAssurance', 'unrestrictedWebAccess', 'userGeneratedContent', 'socialMedia')
+          'ageAssurance', 'unrestrictedWebAccess', 'userGeneratedContent', 'socialMedia', 'sharedLocation',
+          'datingAndRelationships')
 AGE_NONE = ('alcoholTobaccoOrDrugUseOrReferences', 'contests', 'gamblingSimulated', 'gunsOrOtherWeapons',
             'medicalOrTreatmentInformation', 'profanityOrCrudeHumor', 'sexualContentGraphicAndNudity',
             'sexualContentOrNudity', 'horrorOrFearThemes', 'matureOrSuggestiveThemes', 'violenceCartoonOrFantasy',

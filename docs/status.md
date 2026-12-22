@@ -9,6 +9,15 @@
 
 ## Now
 
+- **22/12, the Rav's new DOCX (`מילון הראיה (17).docx`, his only file since 7/12; installed, the 3/12 one kept as
+  `input_dict/מילון הראיה.2026-12-03.docx`, the new one also as `.2026-12-22.docx`).** His changes: the "שלום" group in
+  ערכים כלליים reordered (one headword 10B→11B, "שיהיה"→"שתהיה"), "בכורות"'s source, two empty lines under the
+  appendices' "התוכן:", a comma and a moved quotation in two notes, and the opening paragraph of "כללים להבנה" split after
+  "בכמה מילים שימוש" (a slip: file 11 request 61). check_all ALL PASS (9.9 min). Questions file 11 (not sent yet, the
+  user 22/12) rebuilt on it with request 61, packed. Site: webdata rebuilt (8 new circle words read by the model),
+  check_web all pass (the full-heads fixture rewritten again), preview deployed. The user 22/12: "you can push when
+  youre ready" (text_guard --commits clean).
+
 - **22/12, the App Store page filled, after ma-roim's way (the user: "learn from its experience, and do the same here";
   ma-roim is on sale since 21/12).** `ios/asc_listing.py texts pictures` put the approved texts and the 8 pictures in the
   draft of version 1.0.0 (read back from Apple: all there; not submitted). `ios/asc_stats.py` (read-only): the testers'

@@ -4,7 +4,7 @@ Rewritten 22/12/2026 after ma-roim's way (on sale since 21/12/2026). Claude fill
 
 ## Done by Claude
 
-- **Filled in the draft (22/12/2026)**, by `ios/asc_listing.py texts pictures`: subtitle, description, promotional text, keywords, categories (Reference, Books), copyright, support and privacy links, version `1.0.0`, "Manually release this version", the note to the reviewer, four iPhone and four iPad pictures. The source is `ios/store/` (only on this computer). To change a text: edit `listing.md` and run it again.
+- **Filled in the draft (22/12/2026)**, by `ios/asc_listing.py texts pictures`: subtitle, description, promotional text, keywords, categories (Reference, Books), copyright, support and privacy links, version `1.0.0`, released by itself on approval, the note to the reviewer, four iPhone and four iPad pictures. The source is `ios/store/` (only on this computer). To change a text: edit `listing.md` and run it again.
 - **The forms (22/12/2026, the user: "dont let me fill boring forms")**, by `ios/asc_listing.py forms`, read back from Apple: age rating (none of it: 4+), content rights (third-party content, with the Rav's permission: keep it in writing, Apple may ask to see it), free, 174 countries. China mainland is out: with it, "Add for Review" was refused for ma-roim (an ICP filing number and two more forms). Apple's download statistics are on (they start a day or two after the request).
 - **The build:** 605, with the book of 22/12, uploaded and chosen for version 1.0.0 (`ios/asc_listing.py build=605`). The reviewers' contact is filled in.
 
@@ -28,5 +28,5 @@ An email comes either way. ma-roim's first version took about 25 hours, and noth
 
 For Claude, once it's live: links to the store need `?l=he` (`https://apps.apple.com/il/app/idNNN?l=he`), or Apple's web page is in English; from an iPhone try `itms-apps://` first. A new app may not come up first in the store's search for its own name, so send the link.
 
-- **Approved** ("Pending Developer Release"): open the version and click **Release This Version**. Tell Claude: the site's start page then gets the App Store link instead of the TestFlight steps.
+- **Approved:** it goes public by itself. Tell Claude: the site's start page then gets the App Store link instead of the TestFlight steps.
 - **Rejected:** don't answer yet. Copy Apple's message to Claude. The likeliest reason is guideline 4.2 ("minimum functionality", an app that is only a website), and there is a good answer to it.

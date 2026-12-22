@@ -5,7 +5,7 @@
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py build=605
 
 After ma-roim's tools/asc_listing.py. texts: name, subtitle, description, keywords, links, categories, copyright, the
-version's number, release by hand, the note to the reviewer. pictures: replaces the screenshots.
+version's number, release on approval (the user, 22/12/2026), the note to the reviewer. pictures: replaces the screenshots.
 forms (the owner's answers, 22/12/2026): age rating (none of it), content rights (yes, with the Rav's permission), free, every
 country but China mainland (it asks for an ICP number, and refused ma-roim's "Add for Review").
 build=N: waits (up to 25 minutes) until Apple has processed the uploaded build N, and chooses it for the version.
@@ -103,8 +103,8 @@ def put_locale(kind, parent, name, parent_id, attrs):
 def texts(L, info, version):
     put_locale('appInfoLocalizations', 'appInfos', 'appInfo', info,
                {'name': L['Name'], 'subtitle': L['Subtitle'], 'privacyPolicyUrl': L['Privacy Policy URL']})
-    save('appStoreVersions', {'versionString': VERSION, 'copyright': L['Copyright'], 'releaseType': 'MANUAL'}, id_=version)
-    print('ok version, copyright, release by hand')
+    save('appStoreVersions', {'versionString': VERSION, 'copyright': L['Copyright'], 'releaseType': 'AFTER_APPROVAL'}, id_=version)
+    print('ok version, copyright, release on approval')
     put_locale('appStoreVersionLocalizations', 'appStoreVersions', 'appStoreVersion', version,
                {'description': L['Description'], 'keywords': L['Keywords'], 'promotionalText': L['Promotional text'],
                 'supportUrl': L['Support URL']})

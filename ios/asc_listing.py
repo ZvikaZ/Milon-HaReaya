@@ -1,12 +1,14 @@
 """Fill the App Store page (a draft: nothing is sent to Apple's review) from ios/store/listing.md and ios/store/screenshots/.
 
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py             # checks only
-    uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py texts pictures
+    uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py texts pictures forms
 
 After ma-roim's tools/asc_listing.py. texts: name, subtitle, description, keywords, links, categories, copyright, the
 version's number, release by hand, the note to the reviewer. pictures: replaces the screenshots.
-Left for the owner, on Apple's site: age rating, privacy, content rights, price, trader status, the reviewers' contact,
-and sending it to the review.
+forms (the owner's answers, 22/12/2026): age rating (none of it), content rights (yes, with the Rav's permission), free, every
+country but China mainland (it asks for an ICP number, and refused ma-roim's "Add for Review").
+Left for the owner, on Apple's site: privacy, trader status, the Mac switch, the reviewers' contact, and sending it to
+the review.
 """
 import concurrent.futures
 import hashlib
@@ -116,6 +118,51 @@ def texts(L, info, version):
     print('ok the note to the reviewer')
 
 
+# Apple's questions: a yes/no one gets False, a "how often" one NONE
+AGE_NO = ('advertising', 'gambling', 'healthOrWellnessTopics', 'lootBox', 'messagingAndChat', 'parentalControls',
+          'ageAssurance', 'unrestrictedWebAccess', 'userGeneratedContent', 'socialMedia')
+AGE_NONE = ('alcoholTobaccoOrDrugUseOrReferences', 'contests', 'gamblingSimulated', 'gunsOrOtherWeapons',
+            'medicalOrTreatmentInformation', 'profanityOrCrudeHumor', 'sexualContentGraphicAndNudity',
+            'sexualContentOrNudity', 'horrorOrFearThemes', 'matureOrSuggestiveThemes', 'violenceCartoonOrFantasy',
+            'violenceRealisticProlongedGraphicOrSadistic', 'violenceRealistic')
+NOT_IN = ('CHN',)
+
+
+def forms(app, info):
+    age = get(f'/v1/appInfos/{info}/ageRatingDeclaration')[0]['id']
+    save('ageRatingDeclarations', {**dict.fromkeys(AGE_NO, False), **dict.fromkeys(AGE_NONE, 'NONE')}, id_=age)
+    print('ok age rating')
+    save('apps', {'contentRightsDeclaration': 'USES_THIRD_PARTY_CONTENT'}, id_=app)
+    print('ok content rights')
+    free = next(p['id'] for p in get(f'/v1/apps/{app}/appPricePoints', {'filter[territory]': 'ISR', 'limit': 200})
+                if float(p['attributes']['customerPrice']) == 0)
+    call('POST', '/v1/appPriceSchedules', {
+        'data': {'type': 'appPriceSchedules', 'relationships': {
+            'app': {'data': {'type': 'apps', 'id': app}},
+            'baseTerritory': {'data': {'type': 'territories', 'id': 'ISR'}},
+            'manualPrices': {'data': [{'type': 'appPrices', 'id': '${price}'}]}}},
+        'included': [{'type': 'appPrices', 'id': '${price}', 'attributes': {'startDate': None, 'endDate': None},
+                      'relationships': {'appPricePoint': {'data': {'type': 'appPricePoints', 'id': free}}}}]})
+    print('ok free')
+    try:
+        have = get(f'/v1/apps/{app}/appAvailabilityV2')
+    except RuntimeError as e:
+        if not str(e).startswith('404'):
+            raise
+        have = []
+    if have:
+        print('the countries were chosen before: left as they are')
+        return
+    lands = [t['id'] for t in get('/v1/territories', {'limit': 200})]
+    call('POST', '/v2/appAvailabilities', {
+        'data': {'type': 'appAvailabilities', 'attributes': {'availableInNewTerritories': True}, 'relationships': {
+            'app': {'data': {'type': 'apps', 'id': app}},
+            'territoryAvailabilities': {'data': [{'type': 'territoryAvailabilities', 'id': '${%s}' % t} for t in lands]}}},
+        'included': [{'type': 'territoryAvailabilities', 'id': '${%s}' % t, 'attributes': {'available': t not in NOT_IN},
+                      'relationships': {'territory': {'data': {'type': 'territories', 'id': t}}}} for t in lands]})
+    print('ok countries:', len(lands) - len(NOT_IN), 'without', *NOT_IN)
+
+
 def send(f, s):
     """One picture's bytes, then "uploaded"."""
     raw = f.read_bytes()
@@ -161,7 +208,7 @@ def pictures(files, version):
 
 if __name__ == '__main__':
     what = sys.argv[1:]
-    if set(what) - {'texts', 'pictures'}:
+    if set(what) - {'texts', 'pictures', 'forms'}:
         raise SystemExit(__doc__)
     L, files = listing(), shots()
     if what:
@@ -171,3 +218,5 @@ if __name__ == '__main__':
             texts(L, editable(f'/v1/apps/{app}/appInfos'), ver)
         if 'pictures' in what:
             pictures(files, ver)
+        if 'forms' in what:
+            forms(app, editable(f'/v1/apps/{app}/appInfos'))

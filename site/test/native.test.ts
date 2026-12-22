@@ -88,6 +88,19 @@ describe('in the app', () => {
     const O = await import('../src/offline');
     expect((await O.bookState()).k).toBe('unsupported');
   });
+  // until 22/12/2026 the first frame drew it, and only the effect after it took it away (seen on GitHub's slow simulator)
+  it('no offline row in the first frame either', async () => {
+    const { h, render } = await import('preact');
+    const { OfflineRow } = await import('../src/offlinerow');
+    const box = document.createElement('div');
+    render(h(OfflineRow, {}), box);
+    expect(box.querySelector('section.offline'), 'a browser: drawn').not.toBeNull();
+    render(null, box);
+    bridge();
+    render(h(OfflineRow, {}), box);
+    expect(box.innerHTML).toBe('');
+    render(null, box);
+  });
   it('the status bar follows the theme (Capacitor: DARK = light text)', async () => {
     const b = bridge();
     const N = await import('../src/native');

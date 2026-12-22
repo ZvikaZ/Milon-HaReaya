@@ -3,6 +3,7 @@
 // be downloaded again.
 import { useEffect } from 'preact/hooks';
 import { useStore } from './store';
+import { inApp } from './native';
 import { book, bookMB, refreshBook, removeBook, saveBook, stopSaving } from './offline';
 
 const pct = (p: number) => Math.floor(p * 100) + '%';
@@ -10,7 +11,8 @@ const pct = (p: number) => Math.floor(p * 100) + '%';
 export function OfflineRow() {
   const s = useStore(book);
   useEffect(() => { refreshBook().catch(() => undefined); }, []);
-  if (s.k === 'unsupported') return null;
+  // the iPhone app: never, from the first frame (the store says 'unsupported' only after the effect)
+  if (inApp() || s.k === 'unsupported') return null;
   const mb = bookMB();
   const go = () => { saveBook().catch(() => undefined); };
   let body;

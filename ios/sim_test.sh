@@ -22,7 +22,9 @@ print(next(r[0] for r in rows if r[1] == "תשובה"))' "$HERE/build/www/data/i
 run() {   # run <n> [launch arguments...]
   local n=$1; shift
   xcrun simctl launch --console-pty "$SIM" $ID -AppleLanguages "(he)" -AppleLocale he_IL "$@" > "$OUT/run$n.log" 2>&1 &
-  for _ in $(seq 40); do grep -q "MILON done" "$OUT/run$n.log" && break; sleep 2; done
+  # up to 4 minutes: a slow GitHub machine took over 80 s for the first start (run 51035084240), and then every step
+  # was logged one run late
+  for _ in $(seq 120); do grep -q "MILON done" "$OUT/run$n.log" && break; sleep 2; done
   xcrun simctl io "$SIM" screenshot "$OUT/run$n.png" || true
 }
 background() {   # as a person does: to the background first (the page writes its copy then), and later closed

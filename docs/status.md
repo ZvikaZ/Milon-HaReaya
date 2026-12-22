@@ -15,8 +15,9 @@
   appendices' "התוכן:", a comma and a moved quotation in two notes, and the opening paragraph of "כללים להבנה" split after
   "בכמה מילים שימוש" (a slip: file 11 request 61). check_all ALL PASS (9.9 min). Questions file 11 (not sent yet, the
   user 22/12) rebuilt on it with request 61, packed. Site: webdata rebuilt (8 new circle words read by the model),
-  check_web all pass (the full-heads fixture rewritten again), preview deployed. The user 22/12: "you can push when
-  youre ready" (text_guard --commits clean).
+  check_web all pass (the full-heads fixture rewritten again); preview e2e 92/92, live deployed, e2e:live 92/92 (built
+  2026-12-22T12:10:15); pushed ff7e769 (the user 22/12: "you can push when youre ready"; text_guard --commits clean).
+  The iPhone session was told it can build the app from it.
 
 - **22/12, the App Store page filled, after ma-roim's way (the user: "learn from its experience, and do the same here";
   ma-roim is on sale since 21/12).** `ios/asc_listing.py texts pictures` put the approved texts and the 8 pictures in the

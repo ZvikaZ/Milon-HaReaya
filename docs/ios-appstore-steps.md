@@ -14,7 +14,7 @@ To see the page's state and the testers' numbers: `ios/asc_stats.py` (read-only)
 
 Apple's API has no way to do these. 1 and 2 can be done now.
 
-1. **App Privacy:** **Get Started** → "Do you or your third-party partners collect data from this app?" → **No** → **Publish**.
+1. **App Privacy:** done (22/12/2026), "Data Not Collected", published.
 2. **Pricing and Availability:**
    - **Mac:** left on (22/12/2026): Milon uses no camera, compass or GPS, and its wide layout works with a mouse and a keyboard. It was never tried on a Mac.
    - **Trader status**, if a banner asks (also under **Business**): your own legal declaration. For ma-roim you declared "not a trader"; that has to change before any income.

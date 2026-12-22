@@ -18,7 +18,7 @@ Apple's API has no way to do these. 1 and 2 can be done now.
 2. **Pricing and Availability:**
    - **Mac:** left on (22/12/2026): Milon uses no camera, compass or GPS, and its wide layout works with a mouse and a keyboard. It was never tried on a Mac.
    - **Trader status**, if a banner asks (also under **Business**): your own legal declaration. For ma-roim you declared "not a trader"; that has to change before any income.
-3. When Claude says the build is in place: **Add for Review**, then **Submit for Review**.
+3. **Submit for Review:** done (22/12/2026), by the API.
 
 Look at the pictures on the version page before submitting: they are locked once the version is in review.
 

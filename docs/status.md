@@ -28,8 +28,9 @@
   `asc_listing.py build=605`. The check found the offline row in the app's first frame (`offlinerow.tsx`, fixed). The
   forms are sent too (`forms`: 4+, the Rav's permission, free, 174 countries without China mainland), and the
   reviewers' contact. The Mac stays offered (no reason it wouldn't work; never tried). App Privacy published on
-  Apple's site in the browser ("Data Not Collected"; the API has none). **Waiting for the user:** the word to submit it
-  for review (`docs/ios-appstore-steps.md`).
+  Apple's site in the browser ("Data Not Collected"; the API has none). **Submitted for Apple's review 22/12, 17:08
+  (the user: "yes"): WAITING_FOR_REVIEW.** After approval: release by hand (the user's word), then the site's start page
+  gets the store link (`?l=he`) in place of the TestFlight steps.
   Seen on the way, not fixed: `screens.test.ts` "opened from a note's result" fails now and then (2 of 4 whole-file
   runs): the reader's open effect (`app.tsx`) can run twice before the first one is cancelled, and the note's card opens
   twice.

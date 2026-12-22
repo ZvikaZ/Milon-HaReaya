@@ -13,8 +13,9 @@
   `input_dict/מילון הראיה.2026-12-03.docx`, the new one also as `.2026-12-22.docx`).** His changes: the "שלום" group in
   ערכים כלליים reordered (one headword 10B→11B, "שיהיה"→"שתהיה"), "בכורות"'s source, two empty lines under the
   appendices' "התוכן:", a comma and a moved quotation in two notes, and the opening paragraph of "כללים להבנה" split after
-  "בכמה מילים שימוש" (a slip: file 11 request 61). check_all ALL PASS (9.9 min). Questions file 11 (not sent yet, the
-  user 22/12) rebuilt on it with request 61, packed. Site: webdata rebuilt (8 new circle words read by the model),
+  "בכמה מילים שימוש" (a slip: file 11 request 61). check_all ALL PASS (9.9 min). **Questions file 11 SENT to the Rav
+  by the user (22/12)**, rebuilt on it with request 61, its dates in the Hebrew calendar (the user: only Hebrew dates
+  anywhere a person reads them); waiting for his answers to Q58 and requests 59-61. Site: webdata rebuilt (8 new circle words read by the model),
   check_web all pass (the full-heads fixture rewritten again); preview e2e 92/92, live deployed, e2e:live 92/92 (built
   2026-12-22T12:10:15); pushed ff7e769 (the user 22/12: "you can push when youre ready"; text_guard --commits clean).
   The iPhone session was told it can build the app from it.

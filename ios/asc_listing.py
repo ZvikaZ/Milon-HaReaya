@@ -2,11 +2,13 @@
 
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py             # checks only
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py texts pictures forms
+    uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py build=605
 
 After ma-roim's tools/asc_listing.py. texts: name, subtitle, description, keywords, links, categories, copyright, the
 version's number, release by hand, the note to the reviewer. pictures: replaces the screenshots.
 forms (the owner's answers, 22/12/2026): age rating (none of it), content rights (yes, with the Rav's permission), free, every
 country but China mainland (it asks for an ICP number, and refused ma-roim's "Add for Review").
+build=N: waits (up to 25 minutes) until Apple has processed the uploaded build N, and chooses it for the version.
 Left for the owner, on Apple's site: privacy, trader status, the Mac switch, the reviewers' contact, and sending it to
 the review.
 """
@@ -163,6 +165,21 @@ def forms(app, info):
     print('ok countries:', len(lands) - len(NOT_IN), 'without', *NOT_IN)
 
 
+def choose_build(app, version, number):
+    for _ in range(75):
+        found = get('/v1/builds', {'filter[app]': app, 'filter[version]': number})
+        state = found[0]['attributes']['processingState'] if found else 'not there yet'
+        if state == 'VALID':
+            break
+        if state in ('FAILED', 'INVALID'):
+            raise SystemExit(f'build {number}: {state}')
+        time.sleep(20)
+    else:
+        raise SystemExit(f'build {number}: {state}, gave up waiting')
+    call('PATCH', f'/v1/appStoreVersions/{version}/relationships/build', {'data': {'type': 'builds', 'id': found[0]['id']}})
+    print('ok build', [b['attributes']['version'] for b in get(f'/v1/appStoreVersions/{version}/build')])
+
+
 def send(f, s):
     """One picture's bytes, then "uploaded"."""
     raw = f.read_bytes()
@@ -208,7 +225,8 @@ def pictures(files, version):
 
 if __name__ == '__main__':
     what = sys.argv[1:]
-    if set(what) - {'texts', 'pictures', 'forms'}:
+    builds = [w[6:] for w in what if re.fullmatch(r'build=\d+', w)]
+    if {w for w in what if not w.startswith('build=')} - {'texts', 'pictures', 'forms'} or len(builds) != sum(w.startswith('build=') for w in what):
         raise SystemExit(__doc__)
     L, files = listing(), shots()
     if what:
@@ -220,3 +238,5 @@ if __name__ == '__main__':
             pictures(files, ver)
         if 'forms' in what:
             forms(app, editable(f'/v1/apps/{app}/appInfos'))
+        for number in builds:
+            choose_build(app, ver, number)

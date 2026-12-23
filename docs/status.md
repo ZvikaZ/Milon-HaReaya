@@ -17,7 +17,8 @@
   check_all ALL PASS. His Word lays the front out otherwise than ours (fonts are not the cause: the running text is
   Times; Monotype Hadassah missing here is on the title pages only). **Questions file 12 (Q62 his Calibri legend,
   request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`, ready to send.** The site
-  still shows the DOCX of י״ב בטבת: rebuild and deploy when the user OKs it.
+  shows the DOCX of י״ג בטבת (deployed י״ג בטבת; preview and live e2e 92/92; the names list under his legend fixed
+  in webber and web_check).
 
 - **22/12, the Rav's new DOCX (`מילון הראיה (17).docx`, his only file since 7/12; installed, the 3/12 one kept as
   `input_dict/מילון הראיה.2026-12-03.docx`, the new one also as `.2026-12-22.docx`).** His changes: the "שלום" group in

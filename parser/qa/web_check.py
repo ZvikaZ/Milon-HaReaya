@@ -44,6 +44,7 @@ import urllib.parse
 from html.parser import HTMLParser
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+import parts as parts_mod  # noqa: E402
 import webber  # noqa: E402  (its hex2 and LIMIT: the site's contract is webber's own)
 import dashes  # noqa: E402
 
@@ -277,8 +278,12 @@ def expected_parts(events, pages):
             i += 1
             continue
         if e[0] == "head":
-            if e[2].startswith("heading_sub-section") and pn(e[3]) in s["pending"]:
-                s["at"] = s["pending"].pop(pn(e[3]))
+            # (by the title's words: one Word sets over two paragraphs has no comma between them, the contents'
+            # has one; parts.letters)
+            by_words = {parts_mod.letters(k): k for k in s["pending"]}
+            key = pn(e[3]) if pn(e[3]) in s["pending"] else by_words.get(parts_mod.letters(e[3]))
+            if e[2].startswith("heading_sub-section") and key in s["pending"]:
+                s["at"] = s["pending"].pop(key)
                 out.append(("part", e[1], s["titles"][s["at"]]))
             elif e[2] == "heading_letter" and s["at"] is not None and any(
                     w in s["titles"][s["at"]] for w, _ in webber.LETTER_NAMES):
@@ -288,7 +293,18 @@ def expected_parts(events, pages):
                 out.append(e)
             i += 1
             continue
-        if pn(text_of(e[2])) == "שמות הערכים":
+        first = next((li for li, _ in lines_nl(e[2]) if pn(text_of(li))), [])
+        if pn(text_of(first)) == "שמות הערכים":
+            # (its other lines, the Rav's legend, an entry before the list: webber.take_names)
+            rest, seen = [], False
+            for li, nl in lines_nl(e[2]):
+                if not seen and pn(text_of(li)):
+                    seen = True
+                    continue
+                if seen:
+                    rest += li + ([nl] if nl else [])
+            if has_text(rest):
+                out.append(("entry", e[1], rest))
             names = []
             i += 1
             while i < len(events) and events[i][0] == "entry" and not any(t.startswith("subject_") for t, _ in events[i][2]):

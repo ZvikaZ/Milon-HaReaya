@@ -329,10 +329,23 @@ def take_names(events):
     out, i = [], 0
     while i < len(events):
         ev = events[i]
-        if ev[0] != "entry" or pnorm(text_of(ev[1])) != NAMES:
+        first = next((li for li, _ in lines_of(ev[1]) if pnorm(text_of(li))), []) if ev[0] == "entry" else []
+        if ev[0] != "entry" or pnorm(text_of(first)) != NAMES:
             out.append(ev)
             i += 1
             continue
+        # (the list's heading opens the entry; its other lines, the Rav's legend of 23/12/2026 "גופן זה מציין ערך
+        # מחודש במהדורה השביעית", stay as text before the list)
+        rest = []
+        seen = False
+        for li, nl in lines_of(ev[1]):
+            if not seen and pnorm(text_of(li)):
+                seen = True
+                continue
+            if seen:
+                rest += li + ([nl] if nl else [])
+        if any(pnorm(text_of(li)) for li, _ in lines_of(rest)):
+            out.append(("entry", rest))
         lines = []
         i += 1
         while i < len(events) and events[i][0] == "entry" and not any(opens_entry(t) for t, _ in events[i][1]):

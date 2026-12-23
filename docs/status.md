@@ -9,6 +9,16 @@
 
 ## Now
 
+- **23/12 (י״ג בטבת), the Rav's round 12: his answers to file 11, notes on both volumes, new DOCX / פתיחה / שער
+  לכרך ב / index PDF (`parser/review/2026-12-23-rav-answers-11/`; ledger 12.1-12.15).** Built (`6280975`): no header rule
+  over a part's heading; a line ending in a line break never stretched; contents pages 4cm in, no dot leaders (the
+  appendices' contents back too); his bordered paragraphs printed as Word's rule (the "*" note back on page 8); a
+  part title split over two paragraphs is one heading; no white under the column heading where Word has none.
+  check_all ALL PASS. His Word lays the front out otherwise than ours (fonts are not the cause: the running text is
+  Times; Monotype Hadassah missing here is on the title pages only). **Questions file 12 (Q62 his Calibri legend,
+  request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`, ready to send.** The site
+  still shows the DOCX of י״ב בטבת: rebuild and deploy when the user OKs it.
+
 - **22/12, the Rav's new DOCX (`מילון הראיה (17).docx`, his only file since 7/12; installed, the 3/12 one kept as
   `input_dict/מילון הראיה.2026-12-03.docx`, the new one also as `.2026-12-22.docx`).** His changes: the "שלום" group in
   ערכים כלליים reordered (one headword 10B→11B, "שיהיה"→"שתהיה"), "בכורות"'s source, two empty lines under the

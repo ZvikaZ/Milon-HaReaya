@@ -30,3 +30,13 @@ For Claude, once it's live: links to the store need `?l=he` (`https://apps.apple
 
 - **Approved:** it goes public by itself. Tell Claude: the site's start page then gets the App Store link instead of the TestFlight steps.
 - **Rejected:** don't answer yet. Copy Apple's message to Claude. The likeliest reason is guideline 4.2 ("minimum functionality", an app that is only a website), and there is a good answer to it.
+
+## Apple asks for more information (Guideline 2.1), as on 23/12/2026
+
+Usual for a new app. Answer it in the Notes and as a reply, then resubmit:
+1. A recording on a real iPhone with the latest iOS, from opening the app; trim what is private. Rights: an e-mail
+   "I approve" from the author, with a translation, is a form Apple lists.
+2. `ios/asc_review.py FILE` writes the Notes and attaches FILE. Apple keeps one attachment: put several in a ZIP.
+3. The reply: only in the browser (Reply to App Review).
+4. "Resubmit" stays grey until the item is resolved: API `reviewSubmissionItems` `resolved: true`, then
+   `reviewSubmissions` `submitted: true`.

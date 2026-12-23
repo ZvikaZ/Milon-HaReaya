@@ -30,7 +30,9 @@
   forms are sent too (`forms`: 4+, the Rav's permission, free, 174 countries without China mainland), and the
   reviewers' contact. The Mac stays offered (no reason it wouldn't work; never tried). App Privacy published on
   Apple's site in the browser ("Data Not Collected"; the API has none). **Submitted for Apple's review 22/12, 17:08
-  (the user: "yes"): WAITING_FOR_REVIEW.** It goes public by itself on approval (the user: "make it public
+  (the user: "yes"): WAITING_FOR_REVIEW.** **23/12, Apple's answer: Guideline 2.1, information needed (no fault found):** a recording on a real
+  iPhone, and six questions. The draft answer: `ios/store/review-reply.md` (not sent; waits for a tester's recording of
+  build 605 and the Rav's written permission). It goes public by itself on approval (the user: "make it public
   wo/ waiting for me"); then the site's start page gets the store link (`?l=he`) in place of the TestFlight steps.
   Seen on the way, not fixed: `screens.test.ts` "opened from a note's result" fails now and then (2 of 4 whole-file
   runs): the reader's open effect (`app.tsx`) can run twice before the first one is cancelled, and the note's card opens

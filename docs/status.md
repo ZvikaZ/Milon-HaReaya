@@ -16,7 +16,7 @@
   part title split over two paragraphs is one heading; no white under the column heading where Word has none.
   check_all ALL PASS. His Word lays the front out otherwise than ours (fonts are not the cause: the running text is
   Times; Monotype Hadassah missing here is on the title pages only). **Questions file 12 (Q62 his Calibri legend,
-  request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`, ready to send.** The site
+  request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`; SENT י״ג בטבת. Waiting for his answers.** The site
   shows the DOCX of י״ג בטבת (deployed י״ג בטבת; preview and live e2e 92/92; the names list under his legend fixed
   in webber and web_check).
 

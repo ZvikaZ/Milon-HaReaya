@@ -35,6 +35,7 @@ LET = re.compile(r"[^א-ת]")
 LEADER = re.compile(r"^\.+$")
 PAGE_NO = re.compile(r"^(\d+|[א-ת]{1,4})$")   # a contents line's page number: Arabic (the front's) or Hebrew letters
 HEAD_Y = 90       # pt: a running header's words above it
+FRONT_HEAD_Y = 64  # pt: the front's page number ends above it (its text starts at 75pt, ledger 13.3)
 LINE = 14.0       # pt: "within a line"
 PLACED_TOL = 1.5  # pt: a placed line from Word's place (until 5/12/2026 a line's third, and the dedication's lines
                   # with vowel points sat up to 3pt high, unevenly spaced)
@@ -302,6 +303,25 @@ def first_baseline(page):
     return min(ys) if ys else None
 
 
+def white_above_below(page):
+    """The white above the page's first lettered row and below its last (its notes too), pt; (None, None) when none.
+    The header and the page number left out."""
+    rows = [ln["bbox"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
+            if ln["bbox"][1] > HEAD_Y * 0.65 and re.search("[א-ת*◊]", "".join(
+                s["text"] for s in ln["spans"] if s["color"] != 0xFFFFFF))]
+    if not rows:
+        return None, None
+    return min(r[1] for r in rows), page.rect.height - max(r[3] for r in rows)
+
+
+def rule_sides(page):
+    """The page's short horizontal rules, top to bottom: (width, "r" when its middle is right of the page's middle
+    else "l")."""
+    return [(round(d["rect"].width), "r" if (d["rect"].x0 + d["rect"].x1) / 2 > page.rect.width / 2 else "l")
+            for d in sorted(page.get_drawings(), key=lambda d: d["rect"].y0)
+            if d["rect"].height < 2 and 30 < d["rect"].width < page.rect.width * 0.8]
+
+
 def word_top_margin():
     """Word's top margin, pt (פתיחה's last section)."""
     import docx
@@ -541,10 +561,12 @@ def main(argv=None):
     by_page = {g.page: g for g in groups}
     for num in range(2, n + 1):
         p = doc[num - 1]
-        top = [w for w in p.get_text("words") if w[1] < HEAD_Y]
+        # (the header's band: above the front's text, which since round 13 starts 75pt from the paper's top, the
+        # white above and below it equal: ledger 13.3)
+        top = [w for w in p.get_text("words") if w[3] < FRONT_HEAD_Y]
         white = [s for b in p.get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]
                  if s["color"] == 0xFFFFFF and s["text"].strip()]
-        rules = [d for d in p.get_drawings() if d["rect"].y1 < HEAD_Y]
+        rules = [d for d in p.get_drawings() if d["rect"].y1 < FRONT_HEAD_Y]
         g = by_page.get(num)
         want = str(num) if first and g is not None and num >= first and g.kind != "blank" else None
         words = [w[4] for w in top]
@@ -557,7 +579,7 @@ def main(argv=None):
 
     # 9. one Word page, one page here (ledger 11.1: "בצורה שצריכה להשאר בדיוק כך"): Word's page k on PDF page k, the
     # front Word's pages and a blank to an even count; pages set smaller to fit, listed for the Rav
-    word_n = len(front._pdf_pages(front.WORD_PDF)) if os.path.exists(front.WORD_PDF) else None
+    word_n = len(front._pdf_pages(front.oracle_pdf())) if os.path.exists(front.oracle_pdf()) else None
     if word_n and n != word_n + word_n % 2:
         bad.append(f"milon.aux: {n} front pages, Word's {word_n} (and a blank to an even count): "
                    f"{word_n + word_n % 2}")
@@ -573,14 +595,14 @@ def main(argv=None):
     # 11. the lines' spacing, Word's (13/12/2026, questions file 11's sixth review: every page at 1.2 of its size, where
     # Word has an exact 16pt): the commonest, and each wider gap (blank lines), times the page's own factor when it was
     # set tighter to fit (\\milonfrontlead, listed)
-    if os.path.exists(front.WORD_PDF):
+    if os.path.exists(front.oracle_pdf()):
         lead = {}
         if os.path.exists(aux):
             with open(aux, encoding="utf-8", errors="replace") as f:
                 lead = {int(a): int(b) / 100 for a, b in re.findall(r"\\milonfrontlead\{(\d+)\}\{(\d+)\}", f.read())}
         for page, factor in sorted(lead.items()):
             print(f"(PDF page {page}: its lines at {factor:.0%} of Word's spacing, to fit; the letters at Word's size)")
-        wdoc = pymupdf.open(front.WORD_PDF)
+        wdoc = pymupdf.open(front.oracle_pdf())
         for g in groups:
             if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
                 continue
@@ -594,7 +616,7 @@ def main(argv=None):
 
     # 14. each line of a running or a list page holds Word's words (13/12/2026: 37% of them did not; ours broke where TeX chose):
     # the text's rows, the notes' left out (9pt here, 9.5 in Word: the stated exception), moved_rows
-    if os.path.exists(front.WORD_PDF):
+    if os.path.exists(front.oracle_pdf()):
         for g in groups:
             if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
                 continue
@@ -607,7 +629,7 @@ def main(argv=None):
     # 15. Word's rules: as many short horizontal lines on each running or list page as on Word's (a paragraph's bottom
     # border, joined over the paragraphs that share it, and a footnote's separator; 23/12/2026, ledger 12.9: the Rav
     # drew a rule above his "*" note with two bordered empty paragraphs, which we didn't print)
-    if os.path.exists(front.WORD_PDF):
+    if os.path.exists(front.oracle_pdf()):
         def hrules(page):
             return sorted(round(d["rect"].width) for d in page.get_drawings()
                           if d["rect"].height < 2 and 30 < d["rect"].width < page.rect.width * 0.8)
@@ -617,6 +639,34 @@ def main(argv=None):
             o, w_ = hrules(doc[g.page - 1]), hrules(wdoc[g.page - 1])
             if len(o) != len(w_):
                 bad.append(f"PDF page {g.page}: {len(o)} short rules, Word's page {len(w_)} ({o} / {w_})")
+            # (each on Word's side of the page: the Rav, round 13, ledger 13.2, "הקו צריך להיות מצד ימין": ours ran
+            # from the left, \milonfrontrule's box being right to left)
+            elif [s for _, s in rule_sides(doc[g.page - 1])] != [s for _, s in rule_sides(wdoc[g.page - 1])]:
+                bad.append(f"PDF page {g.page}: the short rules' sides {rule_sides(doc[g.page - 1])}, Word's "
+                           f"{rule_sides(wdoc[g.page - 1])}")
+
+    # 16. the white above and below a full page's text about equal, as Word's (its margins 1440/1440): the Rav, round
+    # 12 and 13 (ledger 12.12, 13.3), "השוליים העליונות והתחתונות אמורים להיות שווים פחות או יותר גם בעמודים הבאים";
+    # the front sat in the body's text area, 110pt from the top and 52 from the foot. Pages Word fills only (its white
+    # below at most 1.5 its margin); the margins: the white above less the empty lines Word's page opens with (its
+    # white above beyond its margin, at the page's spacing: his Word shows them too, page 8's two), within 12pt
+    if os.path.exists(front.oracle_pdf()):
+        lead_k = {}
+        if os.path.exists(aux):
+            with open(aux, encoding="utf-8", errors="replace") as f:
+                lead_k = {int(a): int(b) / 100 for a, b in re.findall(r"\\milonfrontlead\{(\d+)\}\{(\d+)\}", f.read())}
+        margin = word_top_margin()
+        for g in groups:
+            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            w_top, w_bot = white_above_below(wdoc[g.page - 1])
+            o_top, o_bot = white_above_below(doc[g.page - 1])
+            if None in (w_top, o_top) or w_bot > 1.5 * margin:
+                continue
+            lead_lines = max(w_top - margin, 0.0) * lead_k.get(g.page, 1.0)
+            if abs(o_top - lead_lines - o_bot) > 12:
+                bad.append(f"PDF page {g.page}: {o_top - lead_lines:.0f}pt margin above its text (its first "
+                           f"{lead_lines:.0f}pt of empty lines aside), {o_bot:.0f} below; Word's {w_top:.0f}, {w_bot:.0f}")
 
     # 13. the white above a page's first line, Word's (13/12/2026, file 11's seventh review: Word shows the empty lines
     # that open a page, a full page's last ones too; 8 pages started up to 52pt higher than Word's), within 6pt
@@ -624,7 +674,7 @@ def main(argv=None):
     if os.path.exists(aux):
         with open(aux, encoding="utf-8", errors="replace") as f:
             lead = {int(a): int(b) / 100 for a, b in re.findall(r"\\milonfrontlead\{(\d+)\}\{(\d+)\}", f.read())}
-    if os.path.exists(front.WORD_PDF):
+    if os.path.exists(front.oracle_pdf()):
         top = word_top_margin()
         for g in groups:
             if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
@@ -633,13 +683,16 @@ def main(argv=None):
             if o is None or w_ is None:
                 continue
             # (times the page's own factor when its spacing was tightened to fit, \\milonfrontlead)
-            o, w_ = o - area_top, (w_ - top) * lead.get(g.page, 1.0)
+            # (our text's top: the body's text height with the white above and below it equal, as Word's margins
+            # 1440/1440, \milonfrontarea; the body's area top until round 13)
+            front_top = (doc[g.page - 1].rect.height - area_h) / 2
+            o, w_ = o - front_top, (w_ - top) * lead.get(g.page, 1.0)
             if abs(o - w_) > 6:
                 bad.append(f"PDF page {g.page}: its first line {o:.0f}pt under the text's top, on Word's page {w_:.0f}")
 
     # 12. a contents page's headings ("התוכן:", a volume's name) where Word has them: at the line's start or centred
     # (13/12/2026: centred here, at the start in Word: the centring of the page before)
-    if os.path.exists(front.WORD_PDF):
+    if os.path.exists(front.oracle_pdf()):
         for g in groups:
             if g.kind != "contents" or g.page > min(doc.page_count, wdoc.page_count):
                 continue
@@ -653,8 +706,8 @@ def main(argv=None):
     # 10. a running page's lines start where Word's do: how far its outermost line start (the right edge) sticks out
     # beyond the page's common one, as on Word's page (11/12/2026, the user's screenshot of the approbations: Word's
     # paragraph indent, w:left -383 = every line 19pt out, printed as the first line's only, a hanging first line)
-    if os.path.exists(front.WORD_PDF):
-        wdoc = pymupdf.open(front.WORD_PDF)
+    if os.path.exists(front.oracle_pdf()):
+        wdoc = pymupdf.open(front.oracle_pdf())
         tails = after_spaces(groups)
         for g in groups:
             if g.page > doc.page_count or g.page > wdoc.page_count:

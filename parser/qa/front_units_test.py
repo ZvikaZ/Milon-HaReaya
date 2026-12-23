@@ -291,6 +291,35 @@ got = front._running(front.FGroup("running", [P([("אב", 11.0, False, "")]),
 if got.count("\\milonfrontrule") != 1 or "\\milonfrontrule{0}{200}{0.75}{1}" not in got or \
         got.index("\\milonfrontrule") < got.rindex("\\milonfrontskip"):
     bad.append(f"a bottom border under two empty paragraphs: {got}")
+# a line break that ends a paragraph adds no line, as in the Rav's Word (round 13, ledger 13.4-13.6: "לבטל את שורת
+# הרווח"); one inside it stays, and so do an empty paragraph's
+NL = ("\n", 0, False, "")
+for what, pieces, want in (
+        ("a break ending the paragraph", [("אב גד", 11.0, False, ""), NL], "אב גד"),
+        ("a break and a space ending it", [("אב", 11.0, False, ""), NL, (" ", 11.0, False, "")], "אב "),
+        ("a break inside it", [("אב", 11.0, False, ""), NL, ("גד", 11.0, False, "")], "אב\nגד"),
+        ("an empty paragraph's break", [NL], "\n")):
+    q4 = P(list(pieces))
+    front._drop_final_break(q4)
+    if q4.text != want:
+        bad.append(f"{what}: {q4.text!r}, want {want!r}")
+# ... and _final_breaks takes it out only where Word's page shows no line for it (rows: (top, letters))
+for what, gap, empties, want in (("no line for it in Word", 16.0, 0, "אב"), ("a line for it in Word", 32.0, 0, "אב\n"),
+                                  ("an empty paragraph's line only", 32.0, 1, "אב"),
+                                  ("its line and an empty paragraph's", 48.0, 1, "אב\n")):
+    ps = [P([("אב", 11.0, False, ""), NL], line=(True, 16.0))] + [P([], line=(True, 16.0))] * empties + \
+        [P([("גד", 11.0, False, "")], line=(True, 16.0))]
+    front._final_breaks(ps, [(100.0, "אב"), (100.0 + gap, "גד")])
+    if ps[0].text != want:
+        bad.append(f"_final_breaks, {what}: {ps[0].text!r}, want {want!r}")
+# ... and _word_white the empty paragraphs Word's page shows no line for (round 13: page 8's four, one line fewer)
+for what, gap, want in (("all shown", 16.0 + 16 * 3 + 12, 4), ("one 12pt line fewer", 16.0 + 16 * 3, 3),
+                        ("two 16pt lines fewer", 16.0 + 16 + 12, 2)):
+    ps = [P([("אב", 11.0, False, "")], line=(True, 16.0))] + [P([], line=(True, 16.0)) for _ in range(3)] + \
+        [P([], line=(True, 12.0)), P([("גד", 9.5, False, "")], line=(True, 16.0))]
+    kept = front._word_white(ps, [(100.0, "אב"), (100.0 + gap, "גד")])
+    if sum(1 for q in kept if q.empty) != want:
+        bad.append(f"_word_white, {what}: {sum(1 for q in kept if q.empty)} empty paragraphs kept, want {want}")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")

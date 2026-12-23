@@ -189,10 +189,17 @@ def column_headings(headings, pdf_path: str, ppages) -> List[str]:
         if r and l and abs(min(x.baseline for x in r) - min(x.baseline for x in l)) > 1:
             out.append(f"list heading '{text}' (PDF page {n + 1}): the columns start at "
                        f"{min(x.baseline for x in r):.0f}pt and {min(x.baseline for x in l):.0f}pt, not level")
+        # (the heading's own page: no running header and no rule, the number alone, as a part's heading page: the
+        # Rav, round 13, 23/12/2026, ledger 13.7, "למחוק את הכותרת והקו")
+        import pymupdf
+        with pymupdf.open(pdf_path) as doc:
+            rules = [d for d in doc[n].get_drawings() if d["rect"].y1 < 80 and d["rect"].width > 100
+                     and d["rect"].height < 3]
+        if has(ppages[n][2], text) or rules:
+            out.append(f"list heading '{text}' (PDF page {n + 1}): a running header or a rule over it")
         nxt = next((m for m in range(n + 1, min(n + 3, len(ppages))) if ppages[m][1]), None)
-        for m in (n, nxt):
-            if m is not None and not has(ppages[m][2], text):
-                out.append(f"list heading '{text}': the running header of PDF page {m + 1} is not the heading")
+        if nxt is not None and not has(ppages[nxt][2], text):
+            out.append(f"list heading '{text}': the running header of PDF page {nxt + 1} is not the heading")
     return out
 
 

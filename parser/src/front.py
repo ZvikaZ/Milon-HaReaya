@@ -46,6 +46,15 @@ def page_marker(text: str) -> bool:
 # print ("תסתדר בלי"): the front prints by פתיחה's Word pages, for his marks.
 
 WORD_PDF = os.path.join("input_dict", "פתיחה.pdf")   # Word's own PDF of PATH (gitignored), the oracle of its pages
+# the Rav's own PDF of PATH, saved in his Word (request 63, 23/12/2026; gitignored): his Word lays the lines and pages
+# out otherwise than Word here (a line break ending a paragraph adds no line in his, ledger 13.4-13.6), so his is the
+# oracle when present (as index_pdf.RAV_PDF; a warning when the DOCX is newer)
+RAV_PDF = os.path.join("input_dict", "פתיחה.rav.pdf")
+
+
+def oracle_pdf() -> str:
+    """The PDF that says where Word's lines and pages are: the Rav's when present, else Word's export here."""
+    return RAV_PDF if os.path.exists(RAV_PDF) else WORD_PDF
 _LET = re.compile(r"[^א-ת]")
 _MARKS = re.compile("[⁦-⁩]")                 # bidi.py's isolation marks
 # a list line aligned with spaces instead of tabs: "<abbreviation>   -   <title>" (two spaces or more each side)
@@ -109,6 +118,11 @@ class FGroup:
     tops: list = field(default_factory=list)       # placed: each lettered line's top, a fraction of Word's text area
     notes: dict = field(default_factory=dict)       # Word's footnote number -> its items (footer.analyze_footnote)
     page: int = 0                                   # its Word page (1: the title page)
+    # Word's top margin's share of its two (top / (top + bottom)): our text area's white is shared so (ledger 13.3)
+    area: tuple = ()
+    # the short horizontal rules on Word's page (-1: no PDF to say): a paragraph's border prints only where Word's
+    # page has one (the Rav's Word draws none under his bordered empty paragraphs on page 8, round 13, ledger 13.2)
+    rules: int = -1
 
 
 def _align(p) -> str:
@@ -258,6 +272,96 @@ def _segments(path):
     return kept, notes
 
 
+def _final_breaks(paras, rows) -> None:
+    """A line break that ends a paragraph holding letters (w:cr before its mark) adds an empty line only where Word's
+    page shows one (rows: Word's rows on the page, (top, letters), top to bottom). The Rav's PDF of פתיחה (round 13,
+    ledger 13.4-13.6: "לבטל את שורת הרווח", "לבטל שורת רווח אחת ולהשאיר אחת"): his Word adds none after five justified
+    paragraphs where Word here adds one, and both add one after others (a list's items, a verse before a
+    signature); no property of the paragraph tells them apart, so Word's page does, as it does the lines. The empty
+    lines seen between the paragraph's last row and the next lettered paragraph's first, in its pitch, against those
+    of the empty paragraphs between them: none more, the break goes (_drop_final_break). Its last row on the page:
+    left as it is."""
+    stream = [a for a, p in enumerate(paras) for pc in p.pieces if len(pc) < 5 for ch in pc[0] if _LET.sub("", ch)]
+    first, last, pos = {}, {}, 0
+    for r, (_, letters) in enumerate(rows):
+        if pos >= len(stream):
+            break
+        for a in stream[pos:pos + len(letters)]:
+            first.setdefault(a, r)
+            last[a] = r
+        pos += len(letters)
+    for a, p in enumerate(paras):
+        if a not in last or not _ends_in_break(p):
+            continue
+        b = next((k for k in range(a + 1, len(paras)) if k in first), None)
+        if b is None or first[b] != last[a] + 1:
+            continue
+        empties = sum(paras[k].text.count("\n") + 1 for k in range(a + 1, b)
+                      if paras[k].empty and not paras[k].section_end)
+        gap = rows[first[b]][0] - rows[last[a]][0] - p.after - paras[b].before
+        seen = round(gap / p.pitch()) - 1
+        if seen <= empties:
+            _drop_final_break(p)
+
+
+def _word_white(paras, rows) -> list:
+    """The empty paragraphs between two lettered paragraphs that Word's page shows no line for, taken out (rows as
+    _final_breaks'): the white seen between the first one's last row and the next one's first, less the next one's
+    line (its pitch) and the spacing between them, against the empty paragraphs' lines; while it falls short by at
+    least three quarters of one's line, the one whose line is nearest the shortfall goes. Only white Word's page
+    lacks: none is added. The Rav's PDF of פתיחה, round 13 (ledger 13.4): four empty paragraphs between page 8's text
+    and its "*" note (16, 16, 16, 12pt), his Word one line fewer. Returns the paragraphs kept."""
+    stream = [a for a, p in enumerate(paras) for pc in p.pieces if len(pc) < 5 for ch in pc[0] if _LET.sub("", ch)]
+    first, last, pos = {}, {}, 0
+    for r, (_, letters) in enumerate(rows):
+        if pos >= len(stream):
+            break
+        for a in stream[pos:pos + len(letters)]:
+            first.setdefault(a, r)
+            last[a] = r
+        pos += len(letters)
+    drop = set()
+    for a, p in enumerate(paras):
+        if a not in last:
+            continue
+        b = next((k for k in range(a + 1, len(paras)) if k in first), None)
+        if b is None or first[b] != last[a] + 1:
+            continue
+        empties = [k for k in range(a + 1, b) if paras[k].empty and not paras[k].section_end]
+        if not empties:
+            continue
+        own = p.pitch() if _ends_in_break(p) else 0.0      # (a kept final line break's empty line)
+        seen = rows[first[b]][0] - rows[last[a]][0] - paras[b].pitch() - p.after - paras[b].before - own
+        lines = {k: paras[k].pitch() * (paras[k].text.count("\n") + 1) for k in empties}
+        short = sum(lines.values()) - seen
+        while lines and short >= 0.75 * min(lines.values()):
+            k = min(lines, key=lambda k: abs(lines[k] - short))
+            drop.add(k)
+            short -= lines.pop(k)
+    return [p for k, p in enumerate(paras) if k not in drop]
+
+
+def _ends_in_break(p) -> bool:
+    k = len(p.pieces)
+    while k and len(p.pieces[k - 1]) < 5 and not _MARKS.sub("", p.pieces[k - 1][0]).strip(" ") and \
+            p.pieces[k - 1][0] != "\n":
+        k -= 1
+    return bool(k) and p.pieces[k - 1][0] == "\n" and bool(_LET.sub("", p.text))
+
+
+def _drop_final_break(p):
+    """The line break that ends a paragraph holding letters (spaces and bidi.py's marks after it aside) taken out;
+    an empty paragraph's line breaks stay (one line each, \\milonfrontskip). _final_breaks decides."""
+    if not _LET.sub("", p.text):
+        return
+    k = len(p.pieces)
+    while k and len(p.pieces[k - 1]) < 5 and not _MARKS.sub("", p.pieces[k - 1][0]).strip(" ") and \
+            p.pieces[k - 1][0] != "\n":
+        k -= 1
+    if k and p.pieces[k - 1][0] == "\n":
+        del p.pieces[k - 1]
+
+
 def _balance(p):
     """bidi.py's marks paired within a segment: a page break inside an isolated stretch leaves an LRI on one side
     and its PDI on the other; both go."""
@@ -370,6 +474,17 @@ def _lead_paras(pieces, i, blanks) -> list:
         out.insert(0, pieces[k][0])
         need -= pieces[k][0].text.count("\n") + 1
     return out
+
+
+def _short_rules(pdf_path, n) -> int:
+    """How many short horizontal rules page n (0-based) of Word's PDF draws (a border, a notes' separator)."""
+    import pymupdf
+    with pymupdf.open(pdf_path) as doc:
+        if n >= doc.page_count:
+            return -1
+        page = doc[n]
+        return sum(1 for d in page.get_drawings()
+                   if d["rect"].height < 2 and 30 < d["rect"].width < page.rect.width * 0.8)
 
 
 def _pdf_pages(pdf_path):
@@ -503,6 +618,8 @@ def _lettered(p) -> bool:
 
 def word_pdf(path=PATH, pdf_path=WORD_PDF):
     import index_pdf
+    if path == PATH and pdf_path == WORD_PDF:
+        return index_pdf.source(path, pdf_path, RAV_PDF)
     return index_pdf.word_pdf(path, pdf_path)
 
 
@@ -549,6 +666,8 @@ def print_pages(path=PATH, pdf_path=None):
     height, _ = word_pages._area(sect)
     mar = sect.find(qn("w:pgMar"))
     top = int(mar.get(qn("w:top"))) / 20 if mar is not None and mar.get(qn("w:top")) else 72.0
+    bottom = int(mar.get(qn("w:bottom"))) / 20 if mar is not None and mar.get(qn("w:bottom")) else 72.0
+    area = (top / (top + bottom),) if top + bottom else ()
     pdf_path = pdf_path or word_pdf(path)
     blanks = []
     if pdf_path:
@@ -598,15 +717,21 @@ def print_pages(path=PATH, pdf_path=None):
         paras = [p for p, _ in pieces[i:end]]
         while paras and paras[-1].empty:
             paras.pop()
-        g = FGroup(_kind(paras), paras, page=n + 1)
+        g = FGroup(_kind(paras), paras, page=n + 1, area=area)
         if g.kind in ("running", "tabs") and blanks:
             # the empty lines Word shows above the page's first line (its PDF's rows of spaces): as many of the empty
             # paragraphs before it, a page break's or a full page's (13/12/2026: until then those after a break only,
             # and 8 pages started up to 52pt higher than Word's)
             g.paras = _lead_paras(pieces, i, blanks[n]) + paras
-        if g.kind in ("running", "tabs") and pdf_pages and not _mark_breaks(g.paras, [t for _, t in pdf_pages[n]]):
-            logger.warning("פתיחה: Word's page %d: its rows don't match its text; TeX breaks its lines", n + 1)
+        if g.kind in ("running", "tabs") and pdf_pages:
+            if _mark_breaks(g.paras, [t for _, t in pdf_pages[n]]):
+                _final_breaks(g.paras, pdf_pages[n])
+                g.paras = _word_white(g.paras, pdf_pages[n])
+            else:
+                logger.warning("פתיחה: Word's page %d: its rows don't match its text; TeX breaks its lines", n + 1)
         g.notes = {num: notes[num] for p in paras for pc in p.pieces if len(pc) > 4 for num in [pc[4]]}
+        if pdf_path:
+            g.rules = _short_rules(pdf_path, n)
         if g.kind == "placed" and pdf_pages:
             g.tops = [(y - top) / height for y, _ in pdf_pages[n]]
         groups.append(g)
@@ -757,6 +882,8 @@ def tex(groups, index_first=None, index_name="מפתח הערכים") -> str:
             # (Word's measure in pt, its white shared as Word's between the start and end sides (14/12/2026: as a
             # fraction of the paper, ours 1.4% narrower, a line Word filled didn't hold its words here, and with
             # Word's own line breaks a page ran over)
+            if g.area:
+                out.append("\\milonfrontarea{%d}" % round(g.area[0] * 10000))
             if paper:
                 out.append("\\milonfrontfitat{%.2f}{%d}{%s}" % (paper - s - e, round(s / (s + e) * 10000),
                                                                  _running(g, tabs=g.kind == "tabs")))
@@ -873,8 +1000,9 @@ def _running(g, tabs=False) -> str:
         tab, dash = _tab_widths(g)
         if tab:
             out.append("\\setlength{\\milonfronttabwidth}{%gpt}\\setlength{\\milonfrontdashwidth}{%gpt}" % (tab, dash))
+    borders = not tabs and g.rules != 0
     for k, p in enumerate(g.paras):
-        if not tabs:
+        if borders:
             out += _rule_after(g.paras, k - 1, start0, end0)
         if p.empty:
             # (an empty paragraph that only ends a Word section has no height in Word: the approbations' page)
@@ -901,7 +1029,7 @@ def _running(g, tabs=False) -> str:
             end = max(end, 0.0)
         out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%g}{%g}{%g}{%s}" % (
             "J" if p.cut else p.align, size, p.pitch(), p.before, p.after, round(p.start_at - start0, 2), end, p.first, body))
-    if not tabs:
+    if borders:
         out += _rule_after(g.paras, len(g.paras) - 1, start0, end0)
     return "\n".join(out)
 
@@ -950,7 +1078,7 @@ def _tab_widths(g):
 
 
 def _rule_after(paras, k, start0, end0) -> list:
-    """The rule a run of paragraphs sharing one bottom border ends with, as Word draws it (once, under the last of
+    r"""The rule a run of paragraphs sharing one bottom border ends with, as Word draws it (once, under the last of
     them, across their measure): [\milonfrontrule{start}{end}{width}{space}] after paragraph k when it ends such a run,
     else []."""
     if k < 0 or k >= len(paras) or not paras[k].border:

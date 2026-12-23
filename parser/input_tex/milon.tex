@@ -353,7 +353,17 @@
 % breaks where Word's does. The text area's own place: the paper's middle
 \newdimen\milon@fw\newdimen\milon@fo
 \def\milonfrontlead#1#2{}\newcommand{\milonfrontmin}{85}
+% (23/12/2026, the Rav's rounds 12 and 13, ledger 12.12, 13.3: "השוליים העליונות והתחתונות אמורים להיות שווים פחות או
+% יותר גם בעמודים הבאים") a running or list page of the front: the body's text height, its white above and below
+% shared as Word's margins (#1: the top's share, 1/10000; front.FGroup.area: 1440/1440, half). The front has no
+% header: in the body's area (110pt from the paper's top, 52 from its foot) a full page sat low. Word's own margins
+% scaled to our paper (66pt) would let the text stretch further, but brought it 15pt under the page number.
+% \milon@fv moves the page's box up from the body's area; \milon@fh its height
+\newdimen\milon@fh\newdimen\milon@fv\newdimen\milon@flim
+\newcommand{\milonfrontarea}[1]{\global\milon@fh=\textheight
+  \global\milon@fv=\dimexpr(\paperheight-\textheight)*#1/10000-1in-\voffset-\topmargin-\headheight-\headsep\relax}
 \newcommand{\milonfrontfitat}[3]{\par
+  \ifdim\milon@fh>\z@\milon@flim=\milon@fh\else\milon@flim=\textheight\fi
   % (\milon@ff: Word's line spacing in hundredths of it, \milonfrontpar and the rest. A page Word fits and ours, 8.5%
   % shorter, doesn't: the spacing tighter by a hundredth at a time, the letters at Word's size (13/12/2026); below
   % \milonfrontmin of it the whole page set smaller, as until then)
@@ -369,16 +379,18 @@
     \sbox{\milon@fpbox}{\begin{minipage}[b]{\milon@fw}\milonfrontmp #3\end{minipage}}%
     \dimen@=\dimexpr\ht\milon@fpbox+\dp\milon@fpbox\relax
     \@tempswafalse
-    \ifdim\dimen@>\dimexpr\textheight-1pt\relax\ifnum\milon@ff>\milonfrontmin\relax
+    \ifdim\dimen@>\dimexpr\milon@flim-1pt\relax\ifnum\milon@ff>\milonfrontmin\relax
       \advance\milon@ff\m@ne\@tempswatrue\fi\fi}%
   \ifnum\milon@ff<100
     \immediate\write\@mainaux{\string\milonfrontlead{\the\numexpr\ReadonlyShipoutCounter+1\relax}{\the\milon@ff}}\fi
-  \ifdim\dimen@>\dimexpr\textheight-1pt\relax
-    \edef\milon@fpscale{\strip@pt\dimexpr\numexpr\dimexpr\textheight-1pt\relax*65536/\dimen@\relax sp\relax}%
+  % (Word's text area: the box goes up to Word's top; the box and the move together stay within \textheight)
+  \ifdim\milon@fh>\z@\vspace*{\milon@fv}\fi
+  \ifdim\dimen@>\dimexpr\milon@flim-1pt\relax
+    \edef\milon@fpscale{\strip@pt\dimexpr\numexpr\dimexpr\milon@flim-1pt\relax*65536/\dimen@\relax sp\relax}%
     \immediate\write\@mainaux{\string\milonfrontscale{\the\numexpr\ReadonlyShipoutCounter+1\relax}{\milon@fpscale}}%
     \noindent\hspace*{\milon@fo}\scalebox{\milon@fpscale}{\usebox{\milon@fpbox}}\hss
   \else
-    \noindent\hspace*{\milon@fo}\begin{minipage}[b][\dimexpr\textheight-1pt][t]{\milon@fw}\milonfrontmp #3\vfill
+    \noindent\hspace*{\milon@fo}\begin{minipage}[b][\dimexpr\milon@flim-1pt][t]{\milon@fw}\milonfrontmp #3\vfill
     \end{minipage}\hss
   \fi\par}
 \newcommand{\milonfrontblank}{\null}
@@ -389,9 +401,10 @@
   {\fontsize{#2}{\dimexpr#2pt*3/5\relax}\selectfont\lineskiplimit-\maxdimen #4\par}}
 % a rule as Word draws a paragraph's bottom border (front._rule_after; 23/12/2026, ledger 12.9): #1, #2 its start and
 % end in from the page's common ones, #3 its width, #4 the space above it, pt; it takes no line of its own (the next
-% line's baseline as without it)
+% line's baseline as without it). The \hbox runs right to left (the bidi package): its first skip is the start's, the
+% right (until round 13, ledger 13.2, they were swapped and the Rav's rule, 143pt at the right, printed at the left)
 \newcommand{\milonfrontrule}[4]{\par\edef\milon@pd{\the\prevdepth}\nointerlineskip
-  \vbox to\z@{\vskip#4pt\hbox to\linewidth{\hskip#2pt\leaders\hrule height#3pt\hfill\hskip#1pt}\vss}%
+  \vbox to\z@{\vskip#4pt\hbox to\linewidth{\hskip#1pt\leaders\hrule height#3pt\hfill\hskip#2pt}\vss}%
   \prevdepth\milon@pd\relax}
 \newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*\milon@ff/100\relax}}
 % (#3 Word's line spacing, pt; #6 the start indent, every line: the right side, \leftskip in a Hebrew paragraph (the bidi package's RTL: TeX's
@@ -705,7 +718,9 @@
 \newcommand{\miloncolheading}[3][1]{\milonendcols
   \global\let\milon@savedheadE\milonheadE\global\let\milon@savedheadO\milonheadO\global\milon@headsavedtrue
   \setfancyheadtitleboth{#3}%
-  \par\noindent#2\par\ifnum#1=\@ne\vspace{\baselineskip}\fi
+  % (its page: no running header and no rule, the number alone, as a part's heading page: the Rav, round 13, ledger
+  % 13.7, "למחוק את הכותרת והקו")
+  \par\noindent#2\milonheadoff\par\ifnum#1=\@ne\vspace{\baselineskip}\fi
   % (with no blank line under it, not multicols' own space before the columns either: the next line a line below)
   \global\milon@colsclosedfalse\ifnum#1=\z@\milon@mcs\multicolsep\global\multicolsep\z@\fi
   \begin{multicols}{2}\ifnum#1=\z@\global\multicolsep\milon@mcs\fi}

@@ -17,6 +17,7 @@ The steps (each is documented in its own file; see also parser/CLAUDE.md, "Verif
     docx reader     qa/docx_reader_test.py: python-docx is the venv's, a Word page break reads as a line break (also
                     with --no-build)
     front units     qa/front_units_test.py: the editor's page markers, the index's PDF (the Rav's own when there)
+    parts units     qa/parts_test.py: the appendices' part titles, also a title Word sets over two paragraphs
     spec            src/main.py --pdf --file dict_check.docx, then qa/check_spec.py: the parser's bug cases
     spec text       qa/text_oracle.py --docx dict_check.docx: the spec's text printed whole, in Word's order
     book            src/main.py --pdf [--percent N]
@@ -138,6 +139,10 @@ def main(argv=None) -> int:
     print(f"  ....  {units.name}", flush=True)
     done.append(run(units))
     report(units)
+    parts_units = Step("parts units", [py, "qa/parts_test.py"], last_line(r"parts:"))  # also with --no-build
+    print(f"  ....  {parts_units.name}", flush=True)
+    done.append(run(parts_units))
+    report(parts_units)
     if not args.no_build:
         for step in (Step("spec build", [py, "src/main.py", "--pdf", "--file", "dict_check.docx"],
                           last_line(r"Saved parsed data|Error|error")),

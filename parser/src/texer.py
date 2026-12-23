@@ -519,10 +519,15 @@ class LatexProcessor:
                 self.skip_items.add(j)
                 if t not in NOTE_TYPES:
                     line += "\\%s{%s}" % (self.latex_type(t), x)
+            nl = 0
             while j < len(items) and items[j][0] == "new_line":
                 self.skip_items.add(j)      # its blank lines: the command's own space (both columns start level)
                 j += 1
-            data = data.rstrip() + "\n\n\\miloncolheading{%s}{%s}\n\n" % (line, text.strip().rstrip(":").strip())
+                nl += 1
+            # (the white under it only where Word has a blank line after it: the Rav's DOCX of 23/12/2026 puts his
+            # legend "גופן זה מציין..." right under "שמות הערכים:", the blank line after the legend)
+            data = data.rstrip() + "\n\n\\miloncolheading[%d]{%s}{%s}\n\n" % (
+                1 if nl > 1 else 0, line, text.strip().rstrip(":").strip())
         elif action == "under":
             # the paragraph goes into the part title's optional argument; its items are not printed here
             line = ""
@@ -674,7 +679,8 @@ class LatexProcessor:
                     data = self.add_line_to_data(data, "\\mysubsection{%s}" % (text))
                 elif type == "heading_sub-section-newpage":
                     # a part's title that opens a new page (parts.py, the Rav's answer 26)
-                    data = self.add_line_to_data(data, "\\mypartsubsection{%s}" % (text))
+                    # (its title over two lines when Word's is over two paragraphs: parts.Parts.continues)
+                    data = self.add_line_to_data(data, "\\mypartsubsection{%s}" % text.replace("\n", r" \protect\\ "))
                 elif type == "heading_letter":
                     if self.current_section["section"] == "מילון הראיה":
                         data = self.add_line_to_data(

@@ -220,6 +220,16 @@ def load(path: str, front: bool = False) -> List[Page]:
                     page.footnote_rule_y = it[1].y
                 elif abs(it[2].x - it[1].x) > 300:
                     page.body = True
+        if not page.body:
+            # a body page without the header rule: a page printing a part's or sub-section's heading (since the
+            # Rav's round 12, ledger 12.1, its header holds the page number alone): a number atop it and text in
+            # both columns (an introduction's or a title page has no number)
+            words = pg.get_text("words")
+            numbered = any(w[3] < HEADER_RULE_Y for w in words)
+            inside = [w for w in words if w[1] > HEADER_RULE_Y and w[3] < pg.rect.height - 60]
+            right = sum(1 for w in inside if w[0] >= COL_X0["R"] - 2 and w[2] <= COL_X1["R"] + 2)
+            left = sum(1 for w in inside if w[0] >= COL_X0["L"] - 2 and w[2] <= COL_X1["L"] + 2)
+            page.body = numbered and right > 20 and left > 20
         fake_bold = _bold_spans(pg)
         raw: List[Span] = []
         seen = set()

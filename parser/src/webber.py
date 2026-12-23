@@ -350,9 +350,15 @@ def split_parts(events, pending):
     """Make the lines naming a part (pending: title -> part number, consumed here) headings: ("struct",
     "part_heading", k). An entry holding such a line is cut there."""
     out = []
+    # (a heading names its part by the title's words: a title Word sets over two paragraphs has no comma between them,
+    # the contents' has one: parts.letters)
+    import parts as parts_mod
+    by_words = {parts_mod.letters(k): k for k in pending}
     for ev in events:
-        if ev[0] == "struct" and ev[1].startswith("heading_sub-section") and pnorm(ev[2]) in pending:
-            out.append(("struct", "part_heading", pending.pop(pnorm(ev[2]))))
+        if ev[0] == "struct" and ev[1].startswith("heading_sub-section") and (
+                pnorm(ev[2]) in pending or by_words.get(parts_mod.letters(ev[2])) in pending):
+            key = pnorm(ev[2]) if pnorm(ev[2]) in pending else by_words[parts_mod.letters(ev[2])]
+            out.append(("struct", "part_heading", pending.pop(key)))
             continue
         if ev[0] != "entry" or not any(pnorm(text_of(li)) in pending for li, _ in lines_of(ev[1])):
             out.append(ev)

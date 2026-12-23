@@ -71,6 +71,7 @@ class FPara:
     mark: float = 10.0          # its paragraph mark's size: an empty paragraph's line
     section_end: bool = False   # it holds a section break
     opened: object = None       # the empty piece a page break left before it (Word shows its line atop the page)
+    border: object = None       # its bottom border (w:pBdr/w:bottom): (the line's width, its space below the text), pt
 
     def pitch(self, size=None) -> float:
         """Word's distance between its lines, pt."""
@@ -134,6 +135,22 @@ def _line(p) -> tuple:
     while value is None and st is not None:
         value, st = st.paragraph_format.line_spacing, st.base_style
     return (True, value.pt) if hasattr(value, "pt") else (False, float(value or 1.0))
+
+
+def _border(p):
+    """A paragraph's bottom border, its own or its style's: (the line's width, its space below the text), pt; None.
+    (23/12/2026, ledger 12.9: the Rav's rule above his "*" note, two empty paragraphs bordered so.)"""
+    from docx.oxml.ns import qn
+    ppr, st = p._p.find(qn("w:pPr")), p.style
+    while True:
+        b = ppr.find(qn("w:pBdr") + "/" + qn("w:bottom")) if ppr is not None else None
+        if b is not None:
+            if b.get(qn("w:val")) in (None, "nil", "none"):
+                return None
+            return int(b.get(qn("w:sz"), "4")) / 8, float(b.get(qn("w:space"), "0"))
+        if st is None:
+            return None
+        ppr, st = st.element.find(qn("w:pPr")), st.base_style
 
 
 def _mark_size(resolver, p) -> float:
@@ -201,7 +218,7 @@ def _segments(path):
                     after.pt if after is not None else 0.0, i, end=twips("w:right", "w:end"),
                     first=twips("w:firstLine") - twips("w:hanging"), margins=margins[i], line=_line(p),
                     mark=_mark_size(resolver, p),
-                    section_end=p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None)
+                    section_end=p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None, border=_border(p))
         # each run's text with bidi.py's marks (a stretch Word prints left to right), as the body's (parse.py)
         texts = bidi.isolate_paragraph(directions, p, p.runs)
         for r, nr, rt in zip(p.runs, np_.runs, texts):
@@ -211,7 +228,7 @@ def _segments(path):
                     out.append((cur, broken))
                     broken = True
                     cur = FPara([], cur.align, cur.indent, 0.0, cur.after, i, end=cur.end, margins=cur.margins,
-                                line=cur.line, mark=cur.mark, section_end=cur.section_end)
+                                line=cur.line, mark=cur.mark, section_end=cur.section_end, border=cur.border)
                 elif part in ("\n", "\t"):
                     cur.pieces.append((part, 0, False, ""))
                 elif part:
@@ -856,7 +873,9 @@ def _running(g, tabs=False) -> str:
         tab, dash = _tab_widths(g)
         if tab:
             out.append("\\setlength{\\milonfronttabwidth}{%gpt}\\setlength{\\milonfrontdashwidth}{%gpt}" % (tab, dash))
-    for p in g.paras:
+    for k, p in enumerate(g.paras):
+        if not tabs:
+            out += _rule_after(g.paras, k - 1, start0, end0)
         if p.empty:
             # (an empty paragraph that only ends a Word section has no height in Word: the approbations' page)
             if not p.section_end:
@@ -882,6 +901,8 @@ def _running(g, tabs=False) -> str:
             end = max(end, 0.0)
         out.append("\\milonfrontpar{%s}{%g}{%g}{%g}{%g}{%g}{%g}{%g}{%s}" % (
             "J" if p.cut else p.align, size, p.pitch(), p.before, p.after, round(p.start_at - start0, 2), end, p.first, body))
+    if not tabs:
+        out += _rule_after(g.paras, len(g.paras) - 1, start0, end0)
     return "\n".join(out)
 
 
@@ -928,6 +949,19 @@ def _tab_widths(g):
     return tab, min(dash, tab)
 
 
+def _rule_after(paras, k, start0, end0) -> list:
+    """The rule a run of paragraphs sharing one bottom border ends with, as Word draws it (once, under the last of
+    them, across their measure): [\milonfrontrule{start}{end}{width}{space}] after paragraph k when it ends such a run,
+    else []."""
+    if k < 0 or k >= len(paras) or not paras[k].border:
+        return []
+    p, nxt = paras[k], paras[k + 1] if k + 1 < len(paras) else None
+    if nxt is not None and nxt.border == p.border and (nxt.start_at, nxt.end_at) == (p.start_at, p.end_at):
+        return []
+    return ["\\milonfrontrule{%g}{%g}{%g}{%g}" % (round(p.start_at - start0, 2), round(p.end_at - end0, 2),
+                                                 p.border[0], p.border[1])]
+
+
 def _join_lines(lines, justified) -> str:
     """A paragraph's lines (its pieces, their TeX), joined at Word's line breaks. In a justified paragraph Word
     justifies a line ending in a line break (no doNotExpandShiftReturn in פתיחה's compat): \\linebreak; a line with no
@@ -938,7 +972,10 @@ def _join_lines(lines, justified) -> str:
         out.append(tex)
         if k < len(lines) - 1:
             lettered = _LET.sub("", "".join(pc[0] for pc in pieces if len(pc) < 5))
-            out.append("\\linebreak\n" if justified and lettered else "\\\\\n")
+            # (since 23/12/2026 never stretched: the Rav's Word leaves such a line ragged, ledger 12.2, "במסך שלי בוורד
+            # זה לא נראה כך"; a signature after a long run of spaces still reaches the end: its 1fill outweighs \\'s
+            # \hfil)
+            out.append("\\\\\n")
     return "".join(out)
 
 

@@ -33,6 +33,7 @@ import text_oracle  # noqa: E402
 
 LET = re.compile(r"[^א-ת]")
 LEADER = re.compile(r"^\.+$")
+PAGE_NO = re.compile(r"^(\d+|[א-ת]{1,4})$")   # a contents line's page number: Arabic (the front's) or Hebrew letters
 HEAD_Y = 90       # pt: a running header's words above it
 LINE = 14.0       # pt: "within a line"
 PLACED_TOL = 1.5  # pt: a placed line from Word's place (until 5/12/2026 a line's third, and the dedication's lines
@@ -387,6 +388,12 @@ def main(argv=None):
     pb, pn, per_page = pdf_tokens(pdf, n)
     found = text_oracle.findings("front", wb, pb) + text_oracle.findings("front notes", wn, pn)
     found = contents_findings(found, os.path.join(os.path.dirname(pdf), "content.tex"))
+    # (a body paragraph Word prints under a rule, the Rav's "*" note under his bordered paragraphs, ledger 12.9, reads
+    # as a footnote here: the same words missing from the body and added to the notes are one paragraph, in place)
+    moved = [(a, b) for a in found for b in found if a.part == "front" and b.part == "front notes" and not a.added
+             and not b.lost and [t.word for t in a.lost] == [t.word for t in b.added]]
+    for a, b in moved:
+        found = [f for f in found if f is not a and f is not b]
     bad += [f"text: {f.describe()}" for f in found[:30]]
     if len(found) > 30:
         bad.append(f"text: and {len(found) - 30} more")
@@ -466,8 +473,9 @@ def main(argv=None):
         with open(content, encoding="utf-8") as f:
             lines = re.findall(r"\\milonfrontconline\{[^}]*\}\{([^}]*)\}\{([^}]*)\}", f.read())
     import volumes
-    leader_rows = [[t.word for t in row] for _, _, rows in per_page for row in rows
-                   if any(LEADER.match(t.word) for t in row)]
+    # (a contents row: words, then its page number last, a dot leader between them until round 12, ledger 12.6)
+    leader_rows = [[t.word for t in row if not LEADER.match(t.word)] for _, _, rows in per_page for row in rows
+                   if len(row) > 1 and PAGE_NO.match(row[-1].word) and LET.sub("", "".join(t.word for t in row[:-1]))]
     for name, key in lines:
         if not key:
             continue
@@ -481,8 +489,7 @@ def main(argv=None):
         letters = LET.sub("", name)
         for words in leader_rows:
             if letters and LET.sub("", "".join(words)).startswith(letters):
-                k = max(i for i, w in enumerate(words) if LEADER.match(w))
-                shown = words[k + 1] if k + 1 < len(words) else None
+                shown = words[-1]
                 break
         if shown is None or volumes.numeral(LET.sub("", shown)) != want:
             bad.append(f"contents: '{name}' shows {shown!r}, its section opens on page {want}")
@@ -499,8 +506,7 @@ def main(argv=None):
     for name, num in named:
         letters = LET.sub("", name)
         row = next((w for w in leader_rows if letters and LET.sub("", "".join(w)).startswith(letters)), None)
-        k = max((i for i, w in enumerate(row or []) if LEADER.match(w)), default=None)
-        shown = row[k + 1] if row and k is not None and k + 1 < len(row) else None
+        shown = row[-1] if row else None
         if shown != num:
             bad.append(f"contents: '{name}' shows {shown!r}, want {num}")
         on = [LET.sub("", "".join(w.word for w in r)) for r in per_page[int(num) - 2][2]] \
@@ -597,6 +603,20 @@ def main(argv=None):
             if miss:
                 bad.append(f"PDF page {g.page}: {len(miss)} of Word's {len(w)} lines hold other words here: rows "
                            f"{[k + 1 for k in miss][:12]}")
+
+    # 15. Word's rules: as many short horizontal lines on each running or list page as on Word's (a paragraph's bottom
+    # border, joined over the paragraphs that share it, and a footnote's separator; 23/12/2026, ledger 12.9: the Rav
+    # drew a rule above his "*" note with two bordered empty paragraphs, which we didn't print)
+    if os.path.exists(front.WORD_PDF):
+        def hrules(page):
+            return sorted(round(d["rect"].width) for d in page.get_drawings()
+                          if d["rect"].height < 2 and 30 < d["rect"].width < page.rect.width * 0.8)
+        for g in groups:
+            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+                continue
+            o, w_ = hrules(doc[g.page - 1]), hrules(wdoc[g.page - 1])
+            if len(o) != len(w_):
+                bad.append(f"PDF page {g.page}: {len(o)} short rules, Word's page {len(w_)} ({o} / {w_})")
 
     # 13. the white above a page's first line, Word's (13/12/2026, file 11's seventh review: Word shows the empty lines
     # that open a page, a full page's last ones too; 8 pages started up to 52pt higher than Word's), within 6pt

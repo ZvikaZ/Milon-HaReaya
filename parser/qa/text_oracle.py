@@ -371,15 +371,20 @@ def contents_rule(f: Finding) -> Optional[Tuple[int, int]]:
     the finding when it is made of those only (each leader with an optional page number after it), else None."""
     if f.part != "body" or any(t.word not in ("-", "–") for t in f.lost):
         return None
+    # (each entry a dot leader, a page number, or both; since round 12, ledger 12.14, the page number alone)
     words, i, leaders = [t.word for t in f.added], 0, 0
     while i < len(words):
         j = i
         while j < len(words) and words[j] == ".":
             j += 1
-        if j - i < LEADER_MIN:
+        if 0 < j - i < LEADER_MIN:
+            return None
+        if j < len(words) and PAGE_NUMBER.match(words[j]):
+            j += 1
+        elif j == i:
             return None
         leaders += 1
-        i = j + 1 if j < len(words) and PAGE_NUMBER.match(words[j]) else j
+        i = j
     return len(f.lost), leaders
 
 

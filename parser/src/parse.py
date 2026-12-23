@@ -8,6 +8,7 @@ from format_classifier import FormatClassifier  # noqa: E402  (after the patched
 from brackets import Brackets  # noqa: E402
 from noterefs import NoteRefs  # noqa: E402
 from parts import Parts  # noqa: E402
+import parts as parts_mod  # noqa: E402
 import hyperlinks  # noqa: E402
 import bidi  # noqa: E402
 
@@ -534,6 +535,13 @@ def parse(doc_file_name, percent):
                 para.append(("new_line", "\n"))
                 para = analyze_and_fix(para, brackets, f"para {idx}: {paragraph.text.strip()[:30]}")
 
+                if parts.continues(paragraph.text):
+                    # the rest of a part's title split over two paragraphs (parts.py): its heading's second line
+                    head = next(k for k in range(len(cur_page["items"]) - 1, -1, -1)
+                                if cur_page["items"][k][0] == parts_mod.NEWPAGE)
+                    cur_page["items"][head] = (parts_mod.NEWPAGE,
+                                               cur_page["items"][head][1] + "\n" + paragraph.text.strip())
+                    continue
                 parts.learn(paragraph.text)
                 part = parts.heading(paragraph.text, para)
                 if part and any(it[0] == "footnote" for it in para):

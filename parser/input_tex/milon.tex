@@ -54,6 +54,10 @@
 \newcommand{\milonheadoff}{\write\@mainaux{\string\milonnohead{\the\ReadonlyShipoutCounter}}}
 \newcommand{\milonheadtext}[1]{\ifcsname milon@nohead@\the\numexpr\ReadonlyShipoutCounter+1\relax\endcsname
   \else\mynormalsize\removelinebreaks{#1}\fi}
+% ... and no rule there either, the number alone (the Rav, round 12, 23/12/2026, ledger 12.1: "למחוק גם את הקו ולהשאיר
+% רק את מספר העמוד (וכן בשאר המקומות שבהם עמוד שבו מודפסת כותרת חלק בנספחות)"; until then the rule stayed).
+\renewcommand{\headrulewidth}{\ifcsname milon@nohead@\the\numexpr\ReadonlyShipoutCounter+1\relax\endcsname
+  0pt\else 0.4pt\fi}
 \makeatother
 \fancyhead[CE]{\milonheadtext{\milonheadE}}
 \fancyhead[CO]{\milonheadtext{\milonheadO}}
@@ -383,6 +387,12 @@
 % lines, the dedication, drifts down; so each line goes to its own place)
 \newcommand{\milonfrontplaced}[4]{\ifdim#1pt<\z@\par\noindent\else\milonbackline{#1}{0}{#3}\fi
   {\fontsize{#2}{\dimexpr#2pt*3/5\relax}\selectfont\lineskiplimit-\maxdimen #4\par}}
+% a rule as Word draws a paragraph's bottom border (front._rule_after; 23/12/2026, ledger 12.9): #1, #2 its start and
+% end in from the page's common ones, #3 its width, #4 the space above it, pt; it takes no line of its own (the next
+% line's baseline as without it)
+\newcommand{\milonfrontrule}[4]{\par\edef\milon@pd{\the\prevdepth}\nointerlineskip
+  \vbox to\z@{\vskip#4pt\hbox to\linewidth{\hskip#2pt\leaders\hrule height#3pt\hfill\hskip#1pt}\vss}%
+  \prevdepth\milon@pd\relax}
 \newcommand{\milonfrontskip}[1]{\par\vspace{\dimexpr#1pt*\milon@ff/100\relax}}
 % (#3 Word's line spacing, pt; #6 the start indent, every line: the right side, \leftskip in a Hebrew paragraph (the bidi package's RTL: TeX's
 % left is the line's start); #7 the end indent, \rightskip; #8 the first line's own move inward: Word's w:firstLine
@@ -422,17 +432,26 @@
 % 1.2 ours went on to a second page)
 % (a heading at the line's start as in Word, centred when Word centres it, #3; until 13/12/2026 always centred, by the
 % centring the page before left on)
+% A contents page 4cm in from both edges of the paper, its page numbers at the line's end without a dot leader (the
+% Rav, round 12, 23/12/2026, ledger 12.6: "להגדיל את השוליים משני הצדדים ל4 ס"מ מכל צד זה יקרב את הכותרות למספר
+% העמודים המקבילים להם, וייתר את הצורך בנקודות המחברות ביניהם"; until then the text width and dots): \milon@cs is
+% the side margin inside the (centred) text area, on volume 1's contents and volume 2's (\milonvolumefront); a
+% \null ends each line: TeX drops a paragraph's last glue, and a line still without its number spread out
+\newcommand{\milon@cs}{\dimexpr(\textwidth-\paperwidth)/2+4cm\relax}
 \newcommand{\milonfronthead}[4]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
-  \leftskip\z@\rightskip\z@\parfillskip\z@ plus 1fil
-  \ifnum#3=\@ne\leftskip\z@ plus 1fil\rightskip\leftskip\parfillskip\z@\fi
+  \leftskip\milon@cs\rightskip\milon@cs\parfillskip\z@ plus 1fil
+  \ifnum#3=\@ne\leftskip\milon@cs plus 1fil\rightskip\leftskip\parfillskip\z@\fi
   \noindent\ifnum#2=\@ne\bfseries\fi #4\par}}
 \newcommand{\milonfrontconline}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
-  \noindent\hspace*{1em}#2\ifx\\#3\\\hfill\else\dotfill\milonpageof{#3}\fi\par}}
+  \leftskip\milon@cs\rightskip\milon@cs\parfillskip\z@
+  \noindent\hspace*{1em}#2\hfill\ifx\\#3\\\else\milonpageof{#3}\fi\null\par}}
 % a contents line naming a front section, its page (round 11, ledger 11.3: the front is numbered)
 \newcommand{\milonfrontconlinenum}[3]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
-  \noindent\hspace*{1em}#2\dotfill#3\par}}
+  \leftskip\milon@cs\rightskip\milon@cs\parfillskip\z@
+  \noindent\hspace*{1em}#2\hfill#3\null\par}}
 \newcommand{\milonfrontconnum}[4]{\par{\fontsize{#1}{\dimexpr#1pt*11/10\relax}\selectfont
-  \noindent{\ifnum#2=\@ne\bfseries\fi #3}\dotfill#4\par}}
+  \leftskip\milon@cs\rightskip\milon@cs\parfillskip\z@
+  \noindent{\ifnum#2=\@ne\bfseries\fi #3}\hfill#4\null\par}}
 \newcommand{\milonfrontnote}[2]{\footnote[#1]{\myfootnotesize #2}}
 % (after its last \clearpage the page holds LaTeX's zero-height \clearpage marker, \write\m@ne{}\vbox{}; with
 % nothing after it the next \clearpage, \mybookname's \part, shipped it as a page, so \mybookname printed on PDF
@@ -445,7 +464,7 @@
 \newcommand{\milonvolumefront}[2]{%
   \thispagestyle{empty}{#1\par}\clearpage
   \thispagestyle{empty}\null\clearpage
-  \thispagestyle{empty}\null\vspace*{1cm}#2\clearpage
+  \thispagestyle{empty}\null\vspace*{1cm}{\leftskip\milon@cs\rightskip\milon@cs#2\par}\clearpage
   \thispagestyle{empty}\null\clearpage}
 % the contents' page numbers: a section's title writes the page it is on to milon.aux (\milonsecmark, in the
 % structure commands' titles), under the key texer puts before the command (\milonnextkey: the title's first word);
@@ -459,7 +478,7 @@
 \newcounter{milontmp}
 \newcommand{\milonpageof}[1]{\ifcsname milonsec@#1\endcsname
   \setcounter{milontmp}{\csname milonsec@#1\endcsname}\alph{milontmp}\fi}
-\newcommand{\milonconline}[2]{\noindent{\mylarge #1}\dotfill{\mylarge\milonpageof{#2}}\par}
+\newcommand{\milonconline}[2]{{\parfillskip\z@\noindent{\mylarge #1}\hfill{\mylarge\milonpageof{#2}}\null\par}}
 \newcommand{\milonvolblankpage}{\ifmilon@volblankdue\global\milon@volblankduefalse
   \thispagestyle{empty}\null\clearpage\fi}
 \newcommand{\milonvolblankdone}{\global\milon@volblankduefalse}
@@ -623,7 +642,7 @@
 \newcommand{\milonsized}[3]{{\fontsize{#1}{\dimexpr#1pt*6/5\relax}\selectfont\ifnum#2=\@ne\bfseries\fi #3\par}}
 \newcommand{\milonbackconline}[4]{\par\ifnum#2=\@ne\vspace{\milonpitch}\fi
   \leftskip\z@\rightskip\z@\parfillskip\z@\relax
-  \noindent\hspace*{#1\textwidth}{\mynormalsize #3}\dotfill{\mynormalsize\milonpageof{#4}}\hspace*{#1\textwidth}\par}
+  \noindent\hspace*{#1\textwidth}{\mynormalsize #3}\hfill{\mynormalsize\milonpageof{#4}}\hspace*{#1\textwidth}\par}
 % (the line ends as far from the text's left edge as it starts from the right: the Rav, round 11, 7/12/2026, ledger
 % 11.11: "השוליים השמאליים שיהיו ברוחב השוליים הימניים"; until then it ran to the left edge)
 % a line Word aligns to its end, flush left (texer: word_pages.end_lines; the Rav, round 11, 7/12/2026, ledger 11.13, on
@@ -682,11 +701,15 @@
 % שמות הערכים"): above both columns, which start level a blank line under it; the running header of its pages, up to
 % the next \milonnewpage (Word's change back to one column), which restores the header before it.
 \newif\ifmilon@headsaved
-\newcommand{\miloncolheading}[2]{\milonendcols
+% ([#1] 1: Word has a blank line under the heading, a line of white here; 0: none, the next line follows it, 23/12/2026)
+\newcommand{\miloncolheading}[3][1]{\milonendcols
   \global\let\milon@savedheadE\milonheadE\global\let\milon@savedheadO\milonheadO\global\milon@headsavedtrue
-  \setfancyheadtitleboth{#2}%
-  \par\noindent#1\par\vspace{\baselineskip}%
-  \global\milon@colsclosedfalse\begin{multicols}{2}}
+  \setfancyheadtitleboth{#3}%
+  \par\noindent#2\par\ifnum#1=\@ne\vspace{\baselineskip}\fi
+  % (with no blank line under it, not multicols' own space before the columns either: the next line a line below)
+  \global\milon@colsclosedfalse\ifnum#1=\z@\milon@mcs\multicolsep\global\multicolsep\z@\fi
+  \begin{multicols}{2}\ifnum#1=\z@\global\multicolsep\milon@mcs\fi}
+\newskip\milon@mcs
 \newcommand{\milon@restorehead}{\ifmilon@headsaved
   \global\let\milonheadE\milon@savedheadE\global\let\milonheadO\milon@savedheadO\global\milon@headsavedfalse\fi}
 \makeatother

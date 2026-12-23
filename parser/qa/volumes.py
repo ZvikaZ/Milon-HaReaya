@@ -161,6 +161,34 @@ def contents_bold(doc, s, path=FRONT2) -> list:
     return out
 
 
+CON_MARGIN = 4 * 72 / 2.54     # pt: a contents page's margins (the Rav, round 12, ledger 12.6)
+
+
+def contents_margins(page, what) -> list:
+    """A contents page sits 4cm in from both edges of the paper and has no dot leaders (the Rav, round 12, 23/12/2026,
+    ledger 12.6: "להגדיל את השוליים משני הצדדים ל4 ס"מ מכל צד זה יקרב את הכותרות למספר העמודים המקבילים להם, וייתר את
+    הצורך בנקודות המחברות ביניהם"): every lettered or numbered row between 4cm from the left and 4cm from the right
+    (within 2pt), its widest row reaching both, and no row of dots."""
+    out = []
+    w = page.rect.width
+    rows = []
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", ()):
+            t = "".join(s["text"] for s in ln["spans"])
+            if ln["bbox"][1] < 70:          # the page number
+                continue
+            if "...." in t.replace(" ", ""):
+                out.append(f"{what}: a dot leader")
+            if t.strip():
+                rows.append(ln["bbox"])
+    if not rows:
+        return [f"{what}: no rows"]
+    left, right = min(r[0] for r in rows), max(r[2] for r in rows)
+    if abs(left - CON_MARGIN) > 2 or abs(w - right - CON_MARGIN) > 2:
+        out.append(f"{what}: rows from {left:.0f}pt to {w - right:.0f}pt off the edges, want {CON_MARGIN:.0f}pt each")
+    return sorted(set(out))
+
+
 def index_pages(vol1, index, op) -> list:
     """מפתח הערכים in volume 1 (the Rav, 3/12/2026: Q43 "כך לעשות.", shrink Word's pages to the book's; Q44 "לא –
     בלי לשונית"): right after the opening pages, each Word page's text on a page of the book's size, no tab, a blank
@@ -330,6 +358,9 @@ def main():
                    f"want ז on the left")
     bad += contents_numbers(doc, book, s, contents_lines)
     bad += contents_bold(doc, s)
+    bad += contents_margins(doc[s + 1], "volume 2's contents (PDF page %d)" % (s + 2))
+    if parts[0] is not None and op > 4:
+        bad += contents_margins(parts[0][4], "volume 1's contents (its page 5)")
 
     # each volume's tabs share its own page height (polythumbs: from \fancytabsTop 1.6cm to \milonthumbbottom 2cm
     # above the paper's foot, 1mm gaps, \milonthumbslotsi/ii slots): its first tab's text in the top slot, its

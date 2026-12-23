@@ -154,12 +154,17 @@ if front._list_start(g) != 106.25 or front._tab_widths(g) not in ((73.0, 36.0), 
                                                                    (73.3, 35.7)):
     bad.append(f"list columns, signs (a hanging '–⇥' item, hanging 36): start {front._list_start(g)} "
                f"widths {front._tab_widths(g)}")
-# Word justifies a line ending in a line break in a justified paragraph (a signature at the line's end after spaces),
-# not in a ragged one, nor a line with no letters
+# a line ending in a line break is not stretched, in a justified paragraph too (the Rav, round 12, 23/12/2026, ledger
+# 12.2: "במסך שלי בוורד זה לא נראה כך", "לרכז"; Word here stretched it, his Word doesn't); but a line whose long run of
+# spaces sends a signature to its end still reaches the end
 got = front._running(front.FGroup("running", [P([("אב גד", 10.0, False, ""), ("\n", 10.0, False, ""),
                                                  ("הו", 10.0, False, "")], "j")]))
-if "אב גד\\linebreak" not in got:
+if "\\linebreak" in got or "אב גד\\\\" not in got:
     bad.append(f"a justified paragraph's line break: {got}")
+got = front._running(front.FGroup("running", [P([("אב" + " " * 19 + "גד", 10.0, False, ""), ("\n", 10.0, False, ""),
+                                                 ("הו", 10.0, False, "")], "j")]))
+if "plus 1fill}גד\\\\" not in got:
+    bad.append(f"a signature line before a line break: {got}")
 got = front._running(front.FGroup("running", [P([("אב גד", 10.0, False, ""), ("\n", 10.0, False, ""),
                                                  ("הו", 10.0, False, "")], "r")]))
 if "\\linebreak" in got:
@@ -277,6 +282,15 @@ if front._mark_breaks([q3], ["אבגה", "דו"]) or q3.text != "אב גד הו"
     bad.append(f"Word's rows not matching the letters: {q3.text!r}")
 if "\\linebreak" not in front._running(front.FGroup("running", [q1])):
     bad.append("a marked break is no \\linebreak")
+# a paragraph's bottom border: one rule under the paragraphs in a row that share it, across their measure (ledger
+# 12.9: two bordered empty paragraphs, Word's one line above the "*" note)
+got = front._running(front.FGroup("running", [P([("אב", 11.0, False, "")]),
+                                              P([], line=(True, 16.0), border=(0.75, 1.0), end=200.0),
+                                              P([], line=(True, 16.0), border=(0.75, 1.0), end=200.0),
+                                              P([("גד", 11.0, False, "")])]))
+if got.count("\\milonfrontrule") != 1 or "\\milonfrontrule{0}{200}{0.75}{1}" not in got or \
+        got.index("\\milonfrontrule") < got.rindex("\\milonfrontskip"):
+    bad.append(f"a bottom border under two empty paragraphs: {got}")
 a, b = front._split(p, 3)      # mid-word: back to the word's start
 if a.text != "אב " or b.text != "גד הו זח":
     bad.append(f"_split at 3 (mid-word): {a.text!r} | {b.text!r}")

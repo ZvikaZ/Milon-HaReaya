@@ -241,12 +241,13 @@ def check(wpages: List[WPage], ppages, layouts=None, doc=None):
                 # a contents line's page number (after its dot leader, ledger 10.15) is ours, not Word's
                 lines_ = collections.defaultdict(list)
                 for w in (doc[n + 1].get_text("words") if doc is not None else ()):
-                    lines_[(w[5], w[6])].append(w)
+                    lines_[round(w[3])].append(w)        # (a row by its words' bottom: a far number is a line of its own)
                 for ws in lines_.values():
-                    if any(w[4].strip() == "." for w in ws):
-                        num = min((w for w in ws if LET.sub("", w[4])), key=lambda w: w[0], default=None)
-                        if num:
-                            have -= collections.Counter(LET.sub("", num[4]))
+                    # (its number: the line's leftmost word, a few letters, set apart from the title by a wide gap;
+                    # a dot leader before it until round 12, ledger 12.14)
+                    ws = sorted((w for w in ws if w[4].strip() != "."), key=lambda w: w[0])
+                    if len(ws) > 1 and len(LET.sub("", ws[0][4])) <= 4 and ws[1][0] - ws[0][2] > 20:
+                        have -= collections.Counter(LET.sub("", ws[0][4]))
                 extra = sum((have - want).values())
                 if extra > 0:
                     found.append(f"title page '{name}': its back (PDF page {n + 1 + 1}) holds more than Word's next "
@@ -542,6 +543,30 @@ def heading_headers(ppages) -> List[str]:
     return found
 
 
+def heading_rules(doc, aux_path: str) -> List[str]:
+    """No header rule either on a page that prints a part's or sub-section's heading (the Rav, round 12, 23/12/2026,
+    ledger 12.1, on file 11's notice: "למחוק גם את הקו ולהשאיר רק את מספר העמוד (וכן בשאר המקומות שבהם עמוד שבו מודפסת
+    כותרת חלק בנספחות)"): every page milon.aux lists for \\milonnohead carries no horizontal line above the text area
+    (until then 11.12 took the header's text away and left the rule)."""
+    import os
+    import re
+    if not os.path.exists(aux_path):
+        return []
+    with open(aux_path, encoding="utf-8", errors="replace") as f:
+        pages = sorted({int(n) for n in re.findall(r"\\milonnohead\{(\d+)\}", f.read())})
+    found = []
+    for n in pages:
+        if n > len(doc):
+            continue
+        rules = [d for d in doc[n - 1].get_drawings() if d["rect"].y1 < 80 and d["rect"].width > 100
+                 and d["rect"].height < 3]
+        if rules:
+            found.append(f"PDF page {n}: a header rule over a part's or sub-section's heading")
+    if not pages:
+        found.append("milon.aux lists no page for \\milonnohead: the heading pages can't be checked")
+    return found
+
+
 def leader_margins(doc) -> List[str]:
     """A contents list (lines with a dot leader) ends as far from the text's left edge as it starts from the right
     (the Rav, round 11, 7/12/2026, ledger 11.11, on the appendices' contents: "השוליים השמאליים שיהיו ברוחב השוליים
@@ -607,6 +632,7 @@ def main(argv=None) -> int:
     found += column_headings(wp_mod.column_headings(document), args.pdf, ppages)
     found += motto_pages(args.pdf, ppages)
     found += heading_headers(ppages)
+    found += heading_rules(pymupdf.open(args.pdf), os.path.splitext(args.pdf)[0] + ".aux")
     found += leader_margins(pymupdf.open(args.pdf))
     found += end_aligned(wp_mod.end_lines(document), pymupdf.open(args.pdf))
     for f in accepted if args.all else []:

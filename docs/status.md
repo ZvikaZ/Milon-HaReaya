@@ -9,6 +9,17 @@
 
 ## Now
 
+- **23/12 evening (י״ג בטבת), the Rav's round 13: notes on both volumes, his own PDF of פתיחה (request 63), a new DOCX
+  identical in text and look (`parser/review/2026-12-23-rav-answers-12/`; ledger 13.1-13.9).** His mail asked about
+  the yeshiva's logo on his PDF's first page: in the file, Word draws it over the title page; the book prints the title
+  from the words (the user's reply drafted: nothing to do; send his current פתיחה if he deleted it since). Built
+  (`b3801e3`): the front by his PDF (`input_dict/פתיחה.rav.pdf`): final line breaks and empty paragraphs give white
+  only where his page shows it, a border only where his page has a rule (none on page 8; the macro's direction fixed
+  too); the front's white above and below as Word's equal margins; no header or rule over "שמות הערכים:". check_all
+  ALL PASS. **Questions file 13 (Q64 = Q62 again, unanswered; request 65 his PDF of the dictionary, for his note
+  "העמוד הזה אינו זהה לנראה אצלי בוורד" on the names page) packed in `parser/review/2026-12-23-rav-questions-13/`, not
+  sent.** The site needs nothing (the DOCX's text is unchanged).
+
 - **23/12 (י״ג בטבת), the Rav's round 12: his answers to file 11, notes on both volumes, new DOCX / פתיחה / שער
   לכרך ב / index PDF (`parser/review/2026-12-23-rav-answers-11/`; ledger 12.1-12.15).** Built (`6280975`): no header rule
   over a part's heading; a line ending in a line break never stretched; contents pages 4cm in, no dot leaders (the

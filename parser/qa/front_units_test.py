@@ -130,6 +130,15 @@ g = front.FGroup("running", [P([("א " * 90, 10.0, False, "")], "j", 32.55, end=
                              P([("ד ה", 10.0, False, "")], "j", 32.55, end=-42.3)])
 if par_args(front._running(g)) != [(0, 0, 0), (-9.15, 0, 7.1), (168.05, 0, -184.3), (0, -84.85, 0)]:
     bad.append(f"indents, 32.55 / 23.4 first 7.1 / hanging / a short line's end -42.3: {par_args(front._running(g))}")
+# an empty paragraph's height: its lines and its spacing before and after, as Word (the Rav's DOCX of 24/12/2026,
+# page 8: two 9.5pt empty paragraphs, exact 12pt, 3pt after, before the "*" note; ledger 14.4)
+g = front.FGroup("running", [P([("א " * 30, 10.0, False, "")]), P([], after=3.0, line=(True, 12.0)),
+                             P([("\n", 0, False, "")], before=2.0, after=3.0, line=(True, 12.0)),
+                             P([("ב " * 30, 10.0, False, "")])])
+import re as _re
+got = _re.findall(r"\\milonfrontskip\{([\d.]+)\}", front._running(g))
+if got != ["15", "29"]:
+    bad.append(f"an empty paragraph's skip: {got}, want ['15', '29'] (12+3; 2+12*2+3)")
 # two Word sections on one page: each paragraph from its own section's margins (the approbations: margin 90, no
 # indent; margin 106.25, w:left -19.15: 2.9pt further out)
 g = front.FGroup("running", [P([("א " * 10, 10.0, False, "")], "j", 0.0, margins=(90.0, 90.0)),
@@ -339,6 +348,19 @@ if got != "אב גד\\hspace*{10pt plus 4\\fontdimen3\\font minus 4\\fontdimen4\
     bad.append(f"layout spaces opening a paragraph: {got!r}")
 if front._text([("  אב", 10.0, False, "")], 10.0, {}) != "אב":
     bad.append("layout spaces outside running text: kept")
+
+# a Word page opening with a row without letters (the "*" between two passages) opens with that paragraph, across
+# the empty paragraphs between them (the Rav's PDF of 24/12/2026, page 14, ledger 14.4: until then the "*" stayed at
+# the foot of the page before); one with no such row opens at its letters
+A, B = "אבגד הוזח טיכל", "מנסע פצקר שתאב"
+segs = [(para(A), False), (para(""), False), (para("*"), False), (para(""), False), (para(B), False)]
+let = lambda s: s.replace(" ", "")
+got = front._starts(segs, [[(0, let(A))], [(0, ""), (10, let(B))]])
+if got != [(0, False), (2, False)]:
+    bad.append(f"_starts: a page opening with a '*' row: {got}, want [(0, False), (2, False)]")
+got = front._starts(segs, [[(0, let(A))], [(10, let(B))]])
+if got != [(0, False), (4, False)]:
+    bad.append(f"_starts: a page opening at its letters: {got}, want [(0, False), (4, False)]")
 
 for want, paras in cases:
     if front._kind(paras) != want:

@@ -88,6 +88,12 @@ class FPara:
         exact, v = self.line
         return round(v if exact else v * word_pages.LINE_GAP * (size or (self.mark if self.empty else self.size)), 3)
 
+    def blank(self) -> float:
+        """An empty paragraph's height in Word: a line for it and one for each line break in it, and its spacing
+        before and after (the Rav's DOCX of 24/12/2026, page 8: two 9.5pt empty paragraphs with 3pt after; until then
+        the spacing was left out, ledger 14.4)."""
+        return round(self.pitch() * (self.text.count("\n") + 1) + self.before + self.after, 3)
+
     @property
     def start_at(self) -> float:
         """Where Word starts its lines: from the paper's start edge, pt (the section's margin and the indent)."""
@@ -332,7 +338,7 @@ def _word_white(paras, rows) -> list:
             continue
         own = p.pitch() if _ends_in_break(p) else 0.0      # (a kept final line break's empty line)
         seen = rows[first[b]][0] - rows[last[a]][0] - paras[b].pitch() - p.after - paras[b].before - own
-        lines = {k: paras[k].pitch() * (paras[k].text.count("\n") + 1) for k in empties}
+        lines = {k: paras[k].blank() for k in empties}
         short = sum(lines.values()) - seen
         while lines and short >= 0.75 * min(lines.values()):
             k = min(lines, key=lambda k: abs(lines[k] - short))
@@ -385,8 +391,9 @@ def _balance(p):
 
 
 def _top_blanks(pdf_path) -> list:
-    """Each page of Word's PDF: how many empty lines it shows above its first lettered line (Word writes an empty
-    paragraph's line as a row of spaces)."""
+    """Each page of Word's PDF: how many empty lines it shows above its first printed row (Word writes an empty
+    paragraph's line as a row of spaces); a row without letters, a "*" atop the page, is printed: the empty lines
+    under it are its page's own (24/12/2026, ledger 14.4; until then counted to the first lettered row)."""
     import pymupdf
     out = []
     with pymupdf.open(pdf_path) as doc:
@@ -399,7 +406,7 @@ def _top_blanks(pdf_path) -> list:
                         base = round(max(s["origin"][1] for s in spans))
                         key = next((k for k in rows if abs(k - base) < 2), base)
                         rows[key] = rows.get(key, "") + "".join(s["text"] for s in spans)
-            first = min((y for y, t in rows.items() if _LET.sub("", t)), default=None)
+            first = min((y for y, t in rows.items() if t.strip() and y > 60 and not _marker_row(t)), default=None)
             out.append(0 if first is None else sum(1 for y, t in rows.items() if y < first and not t.strip() and
                                                     y > 60))
     return out
@@ -518,9 +525,13 @@ def _pdf_pages(pdf_path):
             # the editor's markers left out (the DOCX of 6/12/2026 prints "(עמ' 5)" in black: the dedication's
             # page had a row more than its lines, and its lines were stacked one under the other)
             # (a PDF row's characters come in any order: by its letters, עמ' and a number, and a bracket)
-            out.append([(y, t) for y, t, raw, _ in rows
-                        if not (re.fullmatch("עמ[א-ת]{0,3}", t) and "(" in raw and len(raw.strip()) <= 12)])
+            out.append([(y, t) for y, t, raw, _ in rows if not _marker_row(raw)])
     return out
+
+
+def _marker_row(raw) -> bool:
+    """A PDF row that is the editor's page marker, "(עמ' 5)" (its characters in any order)."""
+    return bool(re.fullmatch("עמ[א-ת]{0,3}", _LET.sub("", raw)) and "(" in raw and len(raw.strip()) <= 12)
 
 
 def _split(p, at):
@@ -606,6 +617,18 @@ def _starts(segs, pdf_pages, offsets=False):
         while not mid and k > 0 and not _lettered(segs[k - 1][0]) and not segs[k - 1][0].empty \
                 and not segs[k][1]:
             k -= 1
+        # rows without letters atop Word's page (a "*" or ◊ between two passages) open it with their paragraphs,
+        # across the empty paragraphs between (the Rav's PDF of 24/12/2026, page 14, ledger 14.4: until then the "*"
+        # stayed at the foot of the page before)
+        marks = next((n for n, (_, t) in enumerate(lines) if t), 0)
+        j = k
+        while not mid and marks and j > 0 and not segs[j][1]:
+            prev = segs[j - 1][0]
+            if _lettered(prev):
+                break
+            j -= 1
+            if not prev.empty:
+                k, marks = j, marks - 1
         out.append((k, at - first[k] if offsets and mid else 0) if offsets else (k, mid))
         pos = at + 1
     return out
@@ -1008,7 +1031,7 @@ def _running(g, tabs=False) -> str:
             # (an empty paragraph that only ends a Word section has no height in Word: the approbations' page)
             if not p.section_end:
                 # (a line break in it: one line more; "\n\n\n" between two prefaces is four)
-                out.append("\\milonfrontskip{%g}" % round(p.pitch() * (p.text.count("\n") + 1), 3))
+                out.append("\\milonfrontskip{%g}" % p.blank())
             continue
         size = p.size
         if tabs:

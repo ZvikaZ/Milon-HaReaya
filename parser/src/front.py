@@ -891,6 +891,9 @@ def tex(groups, index_first=None, index_name="מפתח הערכים") -> str:
         elif g.kind == "placed":
             out.append(_placed(g))
         elif g.kind == "contents":
+            # (from the running pages' top: the Rav's equal white, round 13, 13.3, is for every page of the front)
+            if g.area:
+                out.append("\\milonfrontarea{%d}\\milonfronttop" % round(g.area[0] * 10000))
             out.append(_contents(g, index_first, index_name, pages_of))
         else:
             # running text in a box of the page's height, its notes at its foot; a page Word fits and we don't is

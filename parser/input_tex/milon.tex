@@ -362,6 +362,9 @@
 \newdimen\milon@fh\newdimen\milon@fv\newdimen\milon@flim
 \newcommand{\milonfrontarea}[1]{\global\milon@fh=\textheight
   \global\milon@fv=\dimexpr(\paperheight-\textheight)*#1/10000-1in-\voffset-\topmargin-\headheight-\headsep\relax}
+% (25/12/2026) a contents page from the same top: \milonfrontarea, then this at its start (until then it sat in the
+% body's area, its first line 27pt under the running pages')
+\newcommand{\milonfronttop}{\ifdim\milon@fh>\z@\vspace*{\milon@fv}\fi}
 \newcommand{\milonfrontfitat}[3]{\par
   \ifdim\milon@fh>\z@\milon@flim=\milon@fh\else\milon@flim=\textheight\fi
   % (\milon@ff: Word's line spacing in hundredths of it, \milonfrontpar and the rest. A page Word fits and ours, 8.5%

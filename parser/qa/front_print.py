@@ -677,7 +677,9 @@ def main(argv=None):
     if os.path.exists(front.oracle_pdf()):
         top = word_top_margin()
         for g in groups:
-            if g.kind not in ("running", "tabs") or g.page > min(doc.page_count, wdoc.page_count):
+            # (a contents page too: the Rav's rule of equal white is for every page of the front, round 13, 13.3;
+            # until 25/12/2026 it sat in the body's area, its first line 27pt under the running pages')
+            if g.kind not in ("running", "tabs", "contents") or g.page > min(doc.page_count, wdoc.page_count):
                 continue
             o, w_ = first_baseline(doc[g.page - 1]), first_baseline(wdoc[g.page - 1])
             if o is None or w_ is None:

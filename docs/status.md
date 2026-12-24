@@ -9,6 +9,15 @@
 
 ## Now
 
+- **24/12 (י״ד בטבת), the Rav's round 14: his cleaned PDF of פתיחה and its .doc (`parser/review/2026-12-24-rav-files/`;
+  ledger 14.1-14.6).** He asked for our contents page "in Word" to splice into his PDF; we explained on a page for him
+  (artifact "עמודי הפתיחה – הסבר", with comment boxes and a copy button) that the book builds the front itself, and
+  recommended that we keep building it (option A) over printing his PDF as is (B). His answer there: "כן, להמשיך בדרך
+  א, לפי ה-PDF של היום"; his PDF's new page breaks "עדיפה". Built (`879f0fa`): his PDF of 24/12 is the front's model; a
+  page opening with a "*" takes it; an empty paragraph prints its spacing after (his border removed on page 8 left
+  two). check_all ALL PASS. **Questions file 13 rebuilt on this book (the logo item dropped: answered) in
+  `parser/review/2026-12-23-rav-questions-13/`; not sent.**
+
 - **23/12 evening (י״ג בטבת), the Rav's round 13: notes on both volumes, his own PDF of פתיחה (request 63), a new DOCX
   identical in text and look (`parser/review/2026-12-23-rav-answers-12/`; ledger 13.1-13.9).** His mail asked about
   the yeshiva's logo on his PDF's first page: in the file, Word draws it over the title page; the book prints the title

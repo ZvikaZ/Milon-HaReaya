@@ -1459,7 +1459,7 @@ describe('home, saved, history', () => {
     expect(credit.href).toBe('https://huggingface.co/dicta-il/dictabert-joint');
     expect(document.querySelector('.page.home')!.lastElementChild!.classList.contains('credit')).toBe(true);
 
-    // the phone apps, above it: Google Play, and the iPhone's trial version with its steps
+    // the phone apps, above it: Google Play and the App Store
     const apps = $('.page.home .apps')!;
     expect(apps.nextElementSibling!.classList.contains('credit')).toBe(true);
     // privacy and support, last, by the site's full address: Apple asks for the link inside the app too, and there
@@ -1468,9 +1468,8 @@ describe('home, saved, history', () => {
       'https://milonhareaya.web.app/privacy.html', 'https://milonhareaya.web.app/support.html']);
     expect(Array.from(apps.querySelectorAll('a')).map((a) => a.getAttribute('href'))).toEqual([
       'https://play.google.com/store/apps/details?id=com.haramaty.zvika.milon',
-      'https://apps.apple.com/app/testflight/id899247664',
-      'https://testflight.apple.com/join/EyKbUhKe']);
-    expect(apps.querySelector('details')!.hasAttribute('open')).toBe(false);
+      'https://apps.apple.com/il/app/id6846712872?l=he']);
+    expect(apps.textContent).not.toContain('TestFlight');
 
     // a section with letters opens to its letters, as tiles; a letter opens its chunk
     const lettered = tocRows()[0];

@@ -6,7 +6,7 @@ import { place, saved, searches, switchTab, tabs, visits, type Saved } from './s
 import { TocList } from './sheets';
 import { Icon } from './icons';
 import { SITE } from './native';
-import { closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, IPHONE_BETA, PLAY, reopenInstallHint, showIosHint, showPhoneApps, TESTFLIGHT } from './install';
+import { APP_STORE, closeInstallHint, closeIosHint, desktopInstall, installEvent, installNow, PLAY, reopenInstallHint, showIosHint, showPhoneApps } from './install';
 import { OfflineRow } from './offlinerow';
 import { hebrewDate } from './hebdate';
 
@@ -90,27 +90,14 @@ export function Home() {
   );
 }
 
-// The phone apps, at the start page's foot (the user, 14/12/2026): Google Play, and the iPhone's trial version with
-// the steps to install it, closed until asked for.
+// The phone apps, at the start page's foot (the user, 14/12/2026): Google Play and the App Store.
 function PhoneApps() {
   if (!showPhoneApps()) return null;
   return (
     <section class="apps"><h2>אפליקציות לטלפון</h2>
       <ul class="list">
         <li><a href={PLAY} target="_blank" rel="noopener"><b>אנדרואיד</b><span>להתקנה מ־Google Play</span></a></li>
-        <li>
-          <details>
-            <summary><b>אייפון ואייפד</b><span>גרסת ניסיון: איך מתקינים</span></summary>
-            <p>ההתקנה דרך TestFlight, האפליקציה הרשמית של Apple לגרסאות בדיקה.</p>
-            <ol>
-              <li>מתקינים את <a href={TESTFLIGHT} target="_blank" rel="noopener">TestFlight מה־App Store</a> (ללא עלות).</li>
-              <li>פותחים באייפון את <a href={IPHONE_BETA} target="_blank" rel="noopener">הקישור להצטרפות לבדיקה</a>,
-                ולוחצים על <span dir="ltr">Accept</span> ואחר כך על <span dir="ltr">Install</span>.</li>
-            </ol>
-            <p>האפליקציה תופיע במסך הבית, ועל עדכונים תגיע התראה מ־TestFlight. נשמח לכל הערה, תקלה או הצעה: צלמו מסך
-              באפליקציה ובחרו <span dir="ltr">Share Beta Feedback</span>.</p>
-          </details>
-        </li>
+        <li><a href={APP_STORE} target="_blank" rel="noopener"><b>אייפון ואייפד</b><span>להתקנה מה־App Store</span></a></li>
       </ul>
     </section>
   );

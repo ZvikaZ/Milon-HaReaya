@@ -88,10 +88,10 @@ export async function installNow(): Promise<boolean> {
   }
 }
 
-// ---- the phone apps (the user, 14/12/2026): Google Play, and the iPhone app's trial version through TestFlight
+// ---- the phone apps (the user, 14/12/2026): Google Play, and the App Store (since 25/12/2026; until
+// then TestFlight). l=he: without it Apple's page is in English
 export const PLAY = 'https://play.google.com/store/apps/details?id=com.haramaty.zvika.milon';
-export const TESTFLIGHT = 'https://apps.apple.com/app/testflight/id899247664';
-export const IPHONE_BETA = 'https://testflight.apple.com/join/EyKbUhKe';
+export const APP_STORE = 'https://apps.apple.com/il/app/id6846712872?l=he';
 
 /** Not inside the apps themselves: the iPhone's (Apple rejects an app that points to another store) and Android's
  *  (the site in a window of its own, or in a WebView where the phone has no browser for it). */

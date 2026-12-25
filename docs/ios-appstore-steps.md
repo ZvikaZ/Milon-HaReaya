@@ -24,6 +24,8 @@ Look at the pictures on the version page before submitting: they are locked once
 
 ## The answer
 
+**Approved 25/12/2026, on sale:** https://apps.apple.com/il/app/id6846712872?l=he
+
 An email comes either way. ma-roim's first version took about 25 hours, and nothing was rejected.
 
 For Claude, once it's live: links to the store need `?l=he` (`https://apps.apple.com/il/app/idNNN?l=he`), or Apple's web page is in English; from an iPhone try `itms-apps://` first. A new app may not come up first in the store's search for its own name, so send the link.

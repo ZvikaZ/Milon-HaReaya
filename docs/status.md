@@ -9,6 +9,10 @@
 
 ## Now
 
+- **25/12 (ט״ו בטבת), the iPhone app is in the App Store:** Apple approved 1.0.0 (605), seen 02:20; free, 174 countries
+  (all but China mainland). https://apps.apple.com/il/app/id6846712872?l=he. The site's start page has this link in
+  place of the TestFlight steps (`82b24e0`; check_web ALL PASS; preview, then live, deployed 25/12).
+
 - **24/12 (י״ד בטבת), the Rav's round 14: his cleaned PDF of פתיחה and its .doc (`parser/review/2026-12-24-rav-files/`;
   ledger 14.1-14.6).** He asked for our contents page "in Word" to splice into his PDF; we explained on a page for him
   (artifact "עמודי הפתיחה – הסבר", with comment boxes and a copy button) that the book builds the front itself, and

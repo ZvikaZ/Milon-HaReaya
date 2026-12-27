@@ -181,6 +181,8 @@ def main(argv=None) -> int:
         checks += [
             Step("Word's new pages", [py, "qa/page_breaks.py"], last_line(r"Word breaks before a word")),
             Step("title pages", [py, "qa/title_pages.py"], last_line(r"Word title pages")),
+            Step("7th edition", [py, "qa/edition_check.py"], last_line(r"\d+ findings$")),
+            Step("sources index", [py, "qa/sources_check.py"], last_line(r"\d+ findings$|nothing to check$")),
         ]
     print(f"  ....  {len(checks)} checks, {args.jobs} at a time", flush=True)
     with ThreadPoolExecutor(args.jobs) as ex:

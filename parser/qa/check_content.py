@@ -18,7 +18,7 @@ from parts import Parts  # noqa: E402
 
 # what the pipeline legitimately changes: whitespace, '@' (stripped by analyze_and_fix),
 # footnote numbers (become separate items), bidi.py's left-to-right marks (added)
-NORM = re.compile(r"[\s\d@⁦⁩]")
+NORM = re.compile(r"[\s\d@\u2066-\u2069]")   # (and edition.py's 7th-edition marks, U+2067-2068)
 
 
 def norm(s: str) -> str:

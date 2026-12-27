@@ -221,6 +221,10 @@
 % declare new specific fonts (and new commands)
 \newfontfamily\hebrewfonthadassah{Hadassah Friedlaender}[Script=Hebrew]
 \newfontfamily\hebrewfontstam{Guttman Stam}[Script=Hebrew]
+% the 7th edition's mark: text Word shows green (70AD47) or in Calibri Light prints in Calibri Light, black, as the
+% index of entries marks it (the Rav: "זה יישאר בגופן הזה בשחור"; ledger 10.8, 15.4); bold through AutoFakeBold
+\newfontfamily\hebrewfontseven{Calibri Light}[Script=Hebrew,AutoFakeBold=1.5]
+\newcommand{\milonseven}[1]{{\hebrewfontseven #1}}
 
 
 % copied from https://tex.stackexchange.com/questions/23450/font-problems-hebrew-with-koma-document-classes-error-message?rq=1
@@ -711,25 +715,67 @@
 % \milonnewpage: a new page in mid-section (7.10, the entries of the appendices' first part after the list of their
 % names: "ומכאן להתחיל עמוד בפני עצמו חדש").
 \makeatletter
-\newcommand{\milonnewpage}{\milonendcols\newpage\milon@restorehead\begin{multicols}{2}}
+\newcommand{\milonnewpage}{\milonendcols\newpage\milon@restorehead\global\milon@lp\z@\begin{multicols}{2}}
 % \miloncolheading{heading}{header}: the heading of Word's two-column list (texer, word_pages.column_headings; the
 % Rav, 2/12/2026, ledger 8.23: "להנמיך לגובה השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24: "רק כאן צ"ל:
 % שמות הערכים"): above both columns, which start level a blank line under it; the running header of its pages, up to
 % the next \milonnewpage (Word's change back to one column), which restores the header before it.
 \newif\ifmilon@headsaved
 % ([#1] 1: Word has a blank line under the heading, a line of white here; 0: none, the next line follows it, 23/12/2026)
+% #2 may hold several lines (\par\noindent between them): Word's lines up to its first empty paragraph, the heading
+% and the legend under it (the Rav's PDF of the list, round 15, ledger 15.5).
+% \milonlistpitch{pt} before it: Word's exact line spacing of the list (12pt): its lines above the columns and every
+% line in them on that grid, both columns level, no stretch; the white under the heading one line of it.
 \newcommand{\miloncolheading}[3][1]{\milonendcols
   \global\let\milon@savedheadE\milonheadE\global\let\milon@savedheadO\milonheadO\global\milon@headsavedtrue
   \setfancyheadtitleboth{#3}%
   % (its page: no running header and no rule, the number alone, as a part's heading page: the Rav, round 13, ledger
   % 13.7, "למחוק את הכותרת והקו")
+  \ifdim\milon@lp>\z@
+    \par\begingroup\milon@listgrid\noindent#2\milonheadoff\par\endgroup
+    % the columns' first line two pitches under the last line here (a line of white), or one: their box's first
+    % baseline is \topskip = one pitch under its top. (\prevdepth read before \nointerlineskip, which sets it to
+    % -1000pt: in the other order the skip was 1000pt and the build stopped, multicol's "Error saving partial page")
+    \vskip\dimexpr\ifnum#1=\@ne\milon@lp\fi+\milon@lp-\milon@lp-\prevdepth\relax\nointerlineskip
+    \milon@mcs\multicolsep\global\multicolsep\z@
+  \else
   \par\noindent#2\milonheadoff\par\ifnum#1=\@ne\vspace{\baselineskip}\fi
   % (with no blank line under it, not multicols' own space before the columns either: the next line a line below)
-  \global\milon@colsclosedfalse\ifnum#1=\z@\milon@mcs\multicolsep\global\multicolsep\z@\fi
-  \begin{multicols}{2}\ifnum#1=\z@\global\multicolsep\milon@mcs\fi}
+  \ifnum#1=\z@\milon@mcs\multicolsep\global\multicolsep\z@\fi
+  \fi
+  \global\milon@colsclosedfalse
+  \begin{multicols}{2}\ifdim\milon@lp>\z@\global\multicolsep\milon@mcs\milon@listgrid
+    \else\ifnum#1=\z@\global\multicolsep\milon@mcs\fi\fi}
 \newskip\milon@mcs
+\newdimen\milon@lp
+\newcommand{\milonlistpitch}[1]{\global\milon@lp=#1\relax}
+% the grid: every baseline \milon@lp under the one before (a line's own size aside: the size commands work in a
+% group, so the paragraph's \par takes this one), the first line \milon@lp under the column's top
+% Word's empty paragraphs in the list print nothing: they only fill Word's column (his PDF of the list, round 15:
+% the three after "השפעה נפשית" fall at his right column's foot and his left column opens with the next line; ours
+% break elsewhere, and their white cut the grid mid-column, the left column 4.4pt off)
+\newcommand{\milon@listgrid}{\baselineskip\milon@lp\lineskiplimit-\maxdimen\lineskip\z@\parskip\z@\topskip\milon@lp
+  \splittopskip\milon@lp\def\paragraphs{\par}}
 \newcommand{\milon@restorehead}{\ifmilon@headsaved
   \global\let\milonheadE\milon@savedheadE\global\let\milonheadO\milon@savedheadO\global\milon@headsavedfalse\fi}
+% The sources index at the book's end (texer, src/sources_index.py; the Rav's round 15, 27/12/2026, ledger 15.2: he
+% has it only as the old typesetter's PDF; the user chose that we keep it as a table and set it): page for page as
+% that print, its own tab and running header. \milonsrcpage{lines} a page; \milonsrcline{depth}{cells} a line, its
+% baseline at that depth under the text's top (\milonsrctop for the first); \milonsrccell{distance}{size}{bold}{text}
+% a cell, its right edge that far from the text's right edge (bidi's \makebox[0pt][r]: in Hebrew its text runs
+% leftwards from there). The repeats the old print drew white are left out (sources_index.tex).
+% #1 its page count: milon.aux gets its first PDF page and the count (\milonsourcespage, \milonsourcescount), for
+% the checks (qa/pages.py: pages from another source than the DOCX)
+\newcommand{\milonsources}[2]{\milonendcols\clearpage\milon@restorehead
+  \immediate\write\@mainaux{\string\gdef\string\milonsourcespage{\the\numexpr\ReadonlyShipoutCounter+1\relax}}%
+  \immediate\write\@mainaux{\string\gdef\string\milonsourcescount{#1}}%
+  \addPolythumb{מפתח מקורות}\setfancyheadtitleboth{מפתח מקורות}#2%
+  \global\milon@colsclosedfalse\begin{multicols}{2}}% (empty: the document's \end{multicols} closes it)
+\newdimen\milonsrctop \milonsrctop=12pt
+\newcommand{\milonsrcpage}[1]{\par\noindent\vbox to\textheight{\offinterlineskip#1\vss}\par\clearpage}
+\newcommand{\milonsrcline}[2]{\vbox to\z@{\kern\dimexpr#1+\milonsrctop\relax\hbox to\textwidth{#2\hss}\vss}}
+\newcommand{\milonsrccell}[4]{\hbox to\textwidth{\hskip#1\relax
+  \makebox[0pt][r]{\smash{\fontsize{#2}{#2}\selectfont\ifnum#3=\@ne\bfseries\fi #4}}\hss}\kern-\textwidth}
 \makeatother
 
 \newcommand{\myletterweaktitle}[1]{

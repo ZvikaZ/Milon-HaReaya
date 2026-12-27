@@ -11,6 +11,7 @@ from parts import Parts  # noqa: E402
 import parts as parts_mod  # noqa: E402
 import hyperlinks  # noqa: E402
 import bidi  # noqa: E402
+import edition  # noqa: E402
 
 import docx_fork_ludoo
 import logging
@@ -491,6 +492,8 @@ def parse(doc_file_name, percent):
                     text = texts[k]
                     if type in ("footnote_recurrence", "FootnoteReference") and run.text.strip().isdigit():
                         text = noterefs.marker(run)
+                    elif edition.is_new(run, classifier.resolver.resolve(run, paragraph, "font")):
+                        text = edition.mark(text)   # the 7th edition's (ledger 15.4)
 
                     para.append((type, text))
 

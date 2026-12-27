@@ -144,7 +144,8 @@ def main():
     if args.pdf:
         # the layout rules the book takes from Word's pages (title pages, their backs, a change of columns)
         from word_pages import layout_rules
-        create_pdf(parsed_data, layout_rules(os.path.join("input_dict", args.file)))
+        create_pdf(parsed_data, layout_rules(os.path.join("input_dict", args.file)),
+                   sources=args.percent == 100 and args.file == DEFAULT_DOCX)   # the book's end: its sources index
 
 
 if __name__ == "__main__":

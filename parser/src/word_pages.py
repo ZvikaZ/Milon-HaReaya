@@ -30,8 +30,9 @@ But where Word's pages say something about the book's structure, the Rav wants i
 A short line under a part's title (7.14) is texer's rule (texer.UNDER_WORDS): Word has no sign of it.
 """
 import re
+from collections import Counter
 from dataclasses import dataclass, field
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import docx
 from docx.oxml import OxmlElement
@@ -138,6 +139,21 @@ def column_headings(document) -> List[str]:
     first part). The Rav, 2/12/2026 (ledger 8.23: "להנמיך לגובה השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24:
     "רק כאן צ"ל: שמות הערכים"): the heading above both columns, which start level under it, and the running header of
     the section's pages."""
+    return [line for line, _ in column_lists(document)]
+
+
+def _exact_pitch(paragraph) -> Optional[float]:
+    """A paragraph's exact line spacing in pt (w:spacing w:lineRule="exact"), or None."""
+    sp = paragraph._p.find(qn("w:pPr") + "/" + qn("w:spacing"))
+    if sp is None or sp.get(qn("w:lineRule")) != "exact" or not sp.get(qn("w:line")):
+        return None
+    return int(sp.get(qn("w:line"))) / 20
+
+
+def column_lists(document) -> List[tuple]:
+    """(heading, pitch) of every list column_headings() finds: pitch = the exact line spacing most of the section's
+    paragraphs have in Word (the names list: 12pt), None when most have none. The Rav's own PDF of the list (round
+    15, ledger 15.5): every line on that grid, both columns level."""
     paras = document.paragraphs
     ends = [i for i, p in enumerate(paras) if p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None]
     sects = [paras[i]._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) for i in ends]
@@ -152,7 +168,64 @@ def column_headings(document) -> List[str]:
                       if LET.sub("", paras[j].text)), "")
         line = next((ln for ln in first.split("\n") if LET.sub("", ln)), "")
         if line and len(line.split()) <= LINE_WORDS and not re.search(r"\s[-–]\s", line):
-            out.append(line.strip())
+            pitches = Counter(_exact_pitch(paras[j]) for j in range(starts[k], end))
+            pitch = pitches.most_common(1)[0][0] if pitches else None
+            out.append((line.strip(), pitch))
+    return out
+
+
+HEAD_LINES = 3      # texer's COLHEAD_LINES: the most lines it sets above a list's columns
+
+
+def grid_list_paragraphs(document) -> set:
+    """The indices (in document.paragraphs) of the paragraphs of every list column_lists() gives an exact pitch:
+    the book prints none of their empty paragraphs (milon.tex's \\milon@listgrid; the Rav's PDF of the list, round
+    15: they only fill Word's column), so a check reads no gap there."""
+    paras = document.paragraphs
+    ends = [i for i, p in enumerate(paras) if p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None]
+    sects = [paras[i]._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) for i in ends]
+    sects.append(document.element.body.find(qn("w:sectPr")))
+    starts = [0] + [i + 1 for i in ends]
+    lists = {line for line, pitch in column_lists(document) if pitch}
+    out = set()
+    for k in range(1, len(starts)):
+        if _cols(sects[k]) <= _cols(sects[k - 1]):
+            continue
+        end = ends[k] if k < len(ends) else len(paras)
+        first = next((paras[j].text.replace(MARK, "").strip() for j in range(starts[k], end)
+                      if LET.sub("", paras[j].text)), "")
+        if next((ln.strip() for ln in first.split("\n") if LET.sub("", ln)), "") in lists:
+            # from the list's first line on: the empty paragraph under the heading (texer's COLHEAD) prints
+            # its line of white
+            lead = next((j for j in range(starts[k], end) if LET.sub("", paras[j].text)), starts[k])
+            blank = next((j for j in range(lead, end) if not paras[j].text.strip()), end)
+            first_line = next((j for j in range(blank, end) if paras[j].text.strip()), end)
+            out |= set(range(first_line, end + 1))
+    return out
+
+
+def list_head_lines(document) -> List[List[str]]:
+    """For each list of column_lists(), in its order: Word's lines above the columns: its first lettered paragraph's
+    lines and the paragraphs after it up to the first empty one (at most HEAD_LINES; the heading "שמות הערכים:" and
+    the legend under it, the Rav's PDF of the list, round 15, ledger 15.5). texer sets the same lines there."""
+    paras = document.paragraphs
+    ends = [i for i, p in enumerate(paras) if p._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) is not None]
+    sects = [paras[i]._p.find(qn("w:pPr") + "/" + qn("w:sectPr")) for i in ends]
+    sects.append(document.element.body.find(qn("w:sectPr")))
+    starts = [0] + [i + 1 for i in ends]
+    heads = {line for line, _ in column_lists(document)}
+    out = []
+    for k in range(1, len(starts)):
+        if _cols(sects[k]) <= _cols(sects[k - 1]):
+            continue
+        end = ends[k] if k < len(ends) else len(paras)
+        j = next((j for j in range(starts[k], end) if LET.sub("", paras[j].text)), end)
+        lines = []
+        while j < end and LET.sub("", paras[j].text) and len(lines) < HEAD_LINES:
+            lines += [ln.strip() for ln in paras[j].text.replace(MARK, "").split("\n") if LET.sub("", ln)]
+            j += 1
+        if lines and lines[0] in heads:
+            out.append(lines[:HEAD_LINES])
     return out
 
 
@@ -459,7 +532,7 @@ def end_lines(document) -> List[str]:
 
 def layout_rules(docx_path: str) -> List[tuple]:
     """(a paragraph's text, action, why) for every place the rules above apply in the DOCX; a "backline" has its
-    WLine fourth."""
+    WLine fourth, a "colheading" its list's exact line pitch (pt or None)."""
     document, sections, changes = read(docx_path)
     pages = word_pages(document, sections)
     def first_line(text):       # texer's paragraph ends at a line break (parse makes it a new_line)
@@ -479,8 +552,9 @@ def layout_rules(docx_path: str) -> List[tuple]:
         out.append((it.title, ("intro1" if it.one_column else "intro") if it.short else "introlong",
                     "a section's introduction (8.7, 8.8, 8.15; one column: 9.8)"))
         out.append((first_line(it.after), "introend", "the entries after an introduction open a page (8.7, 8.13)"))
-    for text in column_headings(document):
-        out.append((text, "colheading", "a list's heading over its two columns, its pages' header (8.23, 8.24)"))
+    for text, pitch in column_lists(document):
+        out.append((text, "colheading", "a list's heading over its two columns, its pages' header (8.23, 8.24; "
+                    "its lines at Word's exact spacing, 15.5)", pitch))
     for text in end_lines(document):
         out.append((text, "end", "a paragraph Word aligns to its end: flush left (11.13)"))
     for lines in back_layouts(document, sections, pages).values():

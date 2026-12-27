@@ -24,13 +24,16 @@ import unicodedata
 from typing import Dict, List, Optional, Sequence, Tuple
 
 LRI, PDI = "⁦", "⁩"
+# edition.py's mark of the 7th edition's text, from the same block (U+2067, U+2068), which isolate() leaves unused:
+# every reader that drops U+2066-2069 drops it too
+SEVEN, SEVEN_END = "\u2067", "\u2068"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 FALSE = ("0", "false", "off")
 
 
 def strip(text: str) -> str:
-    """The text without the marks isolate() adds."""
-    return text.replace(LRI, "").replace(PDI, "")
+    """The text without the marks isolate() and edition.py add."""
+    return text.replace(LRI, "").replace(PDI, "").replace(SEVEN, "").replace(SEVEN_END, "")
 
 
 class Directions:

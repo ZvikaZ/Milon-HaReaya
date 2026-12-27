@@ -11,6 +11,7 @@ import bidi
 import dashes
 import front as front_matter
 import index_pdf
+import sources_index
 import layout_requests
 import volume2
 import widowmarks
@@ -19,6 +20,7 @@ from logger_config import get_logger
 logger = get_logger(__name__)
 
 # a stretch Word prints left to right (bidi.py's marks, never across a command's braces)
+SEVEN_STRETCH = re.compile(bidi.SEVEN + "([^" + bidi.SEVEN + bidi.SEVEN_END + "]*)" + bidi.SEVEN_END)  # edition.py
 LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + bidi.PDI)
 # A source's last word tied to the word before it ("[עפ״י ע״א א א~ה]"), so a line never opens with a source's
 # lone page number ("ה]." under "[עפ״י ע״א א א", entry אריה; 563 lines of the book of 24/11/2026, 49 of them one
@@ -33,6 +35,7 @@ NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
 
 
 NOTE_TYPES = ("footnote", "FootnoteReference", "footnote_recurrence")  # a note's mark (parse.NOTE_TYPES)
+COLHEAD_LINES = 3   # a column list's lines above its columns: at most so many before Word's empty line (ledger 15.5)
 UNDER_WORDS = 12    # a part title's line (under_title): one printed line at most
 
 VOLUME_PAGE = re.compile(r"\\gdef\s*\\milonvolumepage\{(\d+)\}")
@@ -81,7 +84,11 @@ def direction_commands(data: str) -> str:
     in reverse order ("homo, Ecce"); \\LRE prints the stretch left to right and leaves the marks around it to the
     Hebrew, as Word does, and a line may still break inside it. A number range goes in \\mbox{\\LR{...}}, an
     unbreakable box (bidi's \\LR alone breaks like \\LRE): until Nov 2026 a line could end after "123-" with the
-    "4" opening the next (qa/text_oracle.py)."""
+    "4" opening the next (qa/text_oracle.py). First edition.py's marks: the 7th edition's text in \\milonseven."""
+    data = SEVEN_STRETCH.sub(r"\\milonseven{\1}", data)
+    if bidi.SEVEN in data or bidi.SEVEN_END in data:
+        logger.warning("7th-edition marks without their pair, printed as plain text")
+        data = data.replace(bidi.SEVEN, "").replace(bidi.SEVEN_END, "")
     data = LTR_STRETCH.sub(r"\\LRE{\1}", data)
     left = data.count(bidi.LRI) + data.count(bidi.PDI)
     if left:
@@ -511,23 +518,38 @@ class LatexProcessor:
             # the heading of Word's two-column list: above both columns, which start level under it, and the
             # running header of its pages up to the next newpage (the Rav, 2/12/2026, ledger 8.23: "להנמיך לגובה
             # השורה המקבילה בעמודה הימנית שיראה כמו בוורד"; 8.24: "רק כאן צ"ל: שמות הערכים")
-            line = ""
-            for j in range(i, len(items)):
-                t, x = items[j]
-                if t == "new_line" or "heading" in t:
+            # Its lines up to Word's first empty paragraph go above the columns (the Rav's PDF of the list, round 15,
+            # ledger 15.5: "שמות הערכים:", the legend "גופן זה מציין...", the empty line, then both columns level),
+            # up to COLHEAD_LINES; with no empty paragraph so soon, the heading's line alone (as until 27/12/2026)
+            lines, ends, nls = [], [], []
+            j = i
+            while j < len(items) and len(lines) < COLHEAD_LINES:
+                line, k = "", j
+                while k < len(items) and items[k][0] != "new_line" and "heading" not in items[k][0]:
+                    if items[k][0] not in NOTE_TYPES:
+                        line += "\\%s{%s}" % (self.latex_type(items[k][0]), items[k][1])
+                    k += 1
+                nl = 0
+                while k < len(items) and items[k][0] == "new_line":
+                    nl += items[k][1].count("\n")
+                    k += 1
+                lines.append(line)
+                ends.append(k)
+                nls.append(nl)
+                if nl > 1 or k >= len(items) or "heading" in items[k][0]:
                     break
-                self.skip_items.add(j)
-                if t not in NOTE_TYPES:
-                    line += "\\%s{%s}" % (self.latex_type(t), x)
-            nl = 0
-            while j < len(items) and items[j][0] == "new_line":
-                self.skip_items.add(j)      # its blank lines: the command's own space (both columns start level)
-                j += 1
-                nl += 1
+                j = k
+            take = len(lines) if nl > 1 else 1
+            nl = nls[take - 1]
+            for k in range(i, ends[take - 1]):
+                self.skip_items.add(k)      # its blank lines too: the command's own space (both columns level)
+            pitch = self.requests.list_pitch(text)
+            if pitch:
+                data = data.rstrip() + "\n\n\\milonlistpitch{%gpt}" % pitch
             # (the white under it only where Word has a blank line after it: the Rav's DOCX of 23/12/2026 puts his
             # legend "גופן זה מציין..." right under "שמות הערכים:", the blank line after the legend)
             data = data.rstrip() + "\n\n\\miloncolheading[%d]{%s}{%s}\n\n" % (
-                1 if nl > 1 else 0, line, text.strip().rstrip(":").strip())
+                1 if nl > 1 else 0, "\\par\\noindent ".join(lines[:take]), text.strip().rstrip(":").strip())
         elif action == "under":
             # the paragraph goes into the part title's optional argument; its items are not printed here
             line = ""
@@ -865,6 +887,14 @@ class LatexProcessor:
         self.latex_data = widowmarks.mark_all(self.latex_data)
         # every section's title writes its page to milon.aux, for volume 2's contents (volume2.add_keys)
         self.latex_data = volume2.add_keys(self.latex_data)
+        # the sources index after the appendices: the old print's pages (sources_index.py), its quote marks as the
+        # book's; after the widow marks, which are the body's
+        if getattr(self, "sources", False):
+            if sources_index.ensure():
+                src = sources_index.tex(sources_index.read())
+                self.latex_data += "\n" + src.replace('"', "״").replace("'", "׳")
+            else:
+                logger.warning("no sources index: neither %s nor %s", sources_index.TSV, sources_index.RAV_PDF)
 
         os.chdir("tex")
         with open("content.tex", "a", encoding="utf-8") as latex_file:
@@ -881,10 +911,12 @@ class LatexProcessor:
         os.chdir("..")
 
 
-def create_pdf(parsed_data, rules=()):
-    """rules: word_pages.layout_rules of the DOCX (the layout the book takes from Word's pages)."""
+def create_pdf(parsed_data, rules=(), sources=False):
+    """rules: word_pages.layout_rules of the DOCX (the layout the book takes from Word's pages). sources: the book's
+    end is here: its sources index after the appendices (sources_index.py; the Rav's round 15, ledger 15.2)."""
     processor = LatexProcessor(rules)
     processor.open_latex()
     for para in parsed_data:
         processor.add_to_latex(para)
+    processor.sources = sources
     processor.close_latex()

@@ -199,6 +199,13 @@ def spacing(pages: List[Page]) -> List[Finding]:
     (\\paragraphs), + 2mm after a centered ◊."""
     out = []
     for p in body_pages(pages):
+        # a list on Word's grid (texer's \milonlistpitch: Word's exact line spacing, the names list's 12pt; the Rav's
+        # PDF of it, round 15, ledger 15.5): every gap on the page a whole number of one pitch under the leading
+        gaps = [ln.gap_before for col in ("R", "L") for ln in p.column(col) if ln.gap_before is not None]
+        pitch = min(gaps, default=LEADING)
+        if pitch < LEADING - 1.5 and pitch > 8 and \
+                all(abs(g / pitch - round(g / pitch)) * pitch < .5 for g in gaps):
+            continue
         for col in ("R", "L"):
             prev = None
             other = p.column("L" if col == "R" else "R")

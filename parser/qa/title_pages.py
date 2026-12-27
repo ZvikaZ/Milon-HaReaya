@@ -170,13 +170,20 @@ def back_layout(lines, page) -> List[str]:
     return out
 
 
-def column_headings(headings, pdf_path: str, ppages) -> List[str]:
+def column_headings(headings, pdf_path: str, ppages, head_lines=None) -> List[str]:
     """Word's two-column list (word_pages.column_headings; the Rav, 2/12/2026, ledger 8.23, 8.24): its heading above
     both columns, which start level under it (their first lines within 1pt), and the running header of the list's
-    pages is the heading (without its colon) until the page where Word goes back to one column."""
+    pages is the heading (without its colon) until the page where Word goes back to one column.
+    headings: (text, pitch) from word_pages.column_lists. Where Word sets the list's lines at an exact pitch (the
+    Rav's PDF of the list, round 15, ledger 15.5): on its first page every line above the columns and in them on
+    that grid (each baseline a whole number of pitches under the one before, within 0.5pt), the columns level within
+    0.5pt, and the lines above them more than the heading alone when Word's empty line comes after the legend.
+    head_lines: word_pages.list_head_lines, each list's lines above its columns in Word (the heading and the legend):
+    none of them is a column's line (until 27/12/2026 only the heading was set apart, and the legend, above both
+    columns, read as the right column's first line)."""
     out = []
     model = load_model(pdf_path)
-    for text in headings:
+    for k_list, (text, pitch) in enumerate(headings):
         key = LET.sub("", text)
         n = next((k for k, (_, body, _) in enumerate(ppages) if key in body or key[::-1] in body), None)
         if n is None:
@@ -184,11 +191,28 @@ def column_headings(headings, pdf_path: str, ppages) -> List[str]:
             continue
         page = model[n]
         r, l = page.column("R"), page.column("L")
-        heads = [ln for ln in page.lines if key in LET.sub("", ln.text) or key[::-1] in LET.sub("", ln.text)]
+        keys = [LET.sub("", t) for t in (head_lines[k_list] if head_lines and k_list < len(head_lines) else [text])]
+        heads = [ln for ln in page.lines
+                 if any(kk and (kk in LET.sub("", ln.text) or kk[::-1] in LET.sub("", ln.text)) for kk in keys)]
+        l = [ln for ln in l if ln not in heads]
         r = [ln for ln in r if ln not in heads]
-        if r and l and abs(min(x.baseline for x in r) - min(x.baseline for x in l)) > 1:
+        if r and l and abs(min(x.baseline for x in r) - min(x.baseline for x in l)) > (0.5 if pitch else 1):
             out.append(f"list heading '{text}' (PDF page {n + 1}): the columns start at "
                        f"{min(x.baseline for x in r):.0f}pt and {min(x.baseline for x in l):.0f}pt, not level")
+        if pitch and r and l:
+            top = min(x.baseline for x in l)    # the left column's first line: what is above it is above both
+            above = sorted({round(x.baseline, 1) for x in page.lines if x.baseline < top - 1 and x.baseline > 70})
+            for name, col in (("right", [x for x in r if x.baseline >= top - 0.5]), ("left", l)):
+                ys = above + sorted(x.baseline for x in col)
+                bad = [(a, b) for a, b in zip(ys, ys[1:])
+                       if abs((b - a) / pitch - round((b - a) / pitch)) * pitch > 0.5 or b - a < pitch - 0.5]
+                if bad:
+                    a, b = bad[0]
+                    out.append(f"list heading '{text}' (PDF page {n + 1}): {len(bad)} lines of the {name} column "
+                               f"off Word's {pitch:g}pt grid (first: {a:.1f} to {b:.1f})")
+            if len(above) < 2:
+                out.append(f"list heading '{text}' (PDF page {n + 1}): {len(above)} line(s) above the columns; Word "
+                           f"has its heading and the line under it there")
         # (the heading's own page: no running header and no rule, the number alone, as a part's heading page: the
         # Rav, round 13, 23/12/2026, ledger 13.7, "למחוק את הכותרת והקו")
         import pymupdf
@@ -636,7 +660,7 @@ def main(argv=None) -> int:
     found += under_title_lines(args.pdf)
     found += intro_headers(ppages)
     found += intro_pages(wp_mod.introductions(wpages), args.pdf, ppages)
-    found += column_headings(wp_mod.column_headings(document), args.pdf, ppages)
+    found += column_headings(wp_mod.column_lists(document), args.pdf, ppages, wp_mod.list_head_lines(document))
     found += motto_pages(args.pdf, ppages)
     found += heading_headers(ppages)
     found += heading_rules(pymupdf.open(args.pdf), os.path.splitext(args.pdf)[0] + ".aux")

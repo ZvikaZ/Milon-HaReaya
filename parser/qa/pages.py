@@ -33,17 +33,36 @@ def read_aux(aux):
         (last("milonfrontpages") or 0)
 
 
+def read_sources(aux):
+    """(the sources index's first PDF page, its page count) from milon.aux (\\milonsources, the Rav's round 15,
+    ledger 15.2), or (None, 0)."""
+    if not os.path.exists(aux):
+        return None, 0
+    with open(aux, encoding="utf-8", errors="replace") as f:
+        t = f.read()
+    first = re.findall(r"\\gdef\s*\\milonsourcespage\{(\d+)\}", t)
+    count = re.findall(r"\\gdef\s*\\milonsourcescount\{(\d+)\}", t)
+    return (int(first[-1]) if first else None), (int(count[-1]) if count else 0)
+
+
 class Book:
     def __init__(self, pdf="tex/milon.pdf", aux=None):
-        self.start, self.first, self.slots, self.front = read_aux(aux or os.path.splitext(pdf)[0] + ".aux")
+        aux = aux or os.path.splitext(pdf)[0] + ".aux"
+        self.start, self.first, self.slots, self.front = read_aux(aux)
+        self.sources, self.sources_count = read_sources(aux)
+
+    def sources_pages(self):
+        """The 1-based PDF pages of the sources index (the old print's, sources_index.py)."""
+        return set(range(self.sources, self.sources + self.sources_count)) if self.sources else set()
 
     def front_pages(self):
-        """The 1-based PDF pages printed from another DOCX than the book's (volume 1's title page and back, from
-        פתיחה; volume 2's title, contents and their blanks, from שער לכרך ב): the DOCX-to-PDF checks skip them."""
+        """The 1-based PDF pages printed from another source than the book's DOCX (volume 1's title page and back,
+        from פתיחה; volume 2's title, contents and their blanks, from שער לכרך ב; the sources index at the end, from
+        the old print's PDF): the DOCX-to-PDF checks skip them."""
         out = set(range(1, self.front + 1))
         if self.start:
             out |= set(range(self.start, self.start + 4))
-        return out
+        return out | self.sources_pages()
 
     def number(self, n):
         """n: a 1-based PDF page -> (volume, its page number in TeX's counting; odd = a left-hand page)"""

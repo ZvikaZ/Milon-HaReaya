@@ -62,6 +62,8 @@ class LayoutRequests:
         self.rules = [(norm(r[0]), r[1]) for r in rules if norm(r[0]) and r[1] != "backline"]
         # a back page's lines, Word's place of each (word_pages.WLine), in order
         self.backlines = [(norm(r[0]), r[3]) for r in rules if r[1] == "backline" and norm(r[0])]
+        # a column list's exact line pitch in Word, by its heading (word_pages.column_lists, ledger 15.5)
+        self.pitches = {norm(r[0]): r[3] for r in rules if r[1] == "colheading" and len(r) > 3}
         self.found = set()
 
     def back_line(self, paragraph_text: str):
@@ -72,6 +74,10 @@ class LayoutRequests:
                 del self.backlines[k]
                 return line
         return None
+
+    def list_pitch(self, heading_text: str):
+        """Word's exact line pitch (pt) of the column list under this heading, or None."""
+        return self.pitches.get(norm(heading_text))
 
     def action(self, paragraph_text: str, heading: bool = False):
         """The action for a paragraph of this text (heading: the paragraph is a heading), or None."""

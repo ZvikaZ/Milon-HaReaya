@@ -42,6 +42,8 @@ tex.golden.short/rejects[1-9][0-9].pdf
 milon-*.pdf
 input_dict/*.xml
 input_dict/*.pdf
+# the sources index read from the Rav's PDF (src/sources_index.py): the book's text
+input_dict/*.tsv
 *.orig.csv
 review/
 scoreboard.jsonl

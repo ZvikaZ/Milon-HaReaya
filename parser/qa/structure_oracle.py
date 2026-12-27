@@ -50,6 +50,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import parse  # noqa: E402,F401  (the parser's modules as it loads them; until 26/11/2026 it also put a 2015 python-docx on sys.path)
 import docx  # noqa: E402
 import hyperlinks  # noqa: E402
+import word_pages  # noqa: E402
 
 import pdfmodel  # noqa: E402
 from pdfmodel import COL_X0  # noqa: E402
@@ -75,6 +76,7 @@ def docx_tokens(docx_path: str, percent: int) -> List[DTok]:
     hyperlinks.unwrap_document(document)  # (paragraph.runs skips the runs of a hyperlink)
     paragraphs = document.paragraphs
     limit = (len(paragraphs) * percent) // 100 + 1
+    grid = word_pages.grid_list_paragraphs(document)    # a list on Word's grid prints no empty paragraph
     out: List[DTok] = []
     blank = False
     for idx, p in enumerate(paragraphs[:limit + 1]):
@@ -82,7 +84,7 @@ def docx_tokens(docx_path: str, percent: int) -> List[DTok]:
         # (NIKUD's range holds the makaf, U+05BE)
         text = NIKUD.sub("", "".join(r.text for r in p.runs).replace("־", " "))
         if not text.strip():
-            blank = True
+            blank = blank or idx not in grid
             continue
         start = True
         for k, line in enumerate(text.split("\n")):

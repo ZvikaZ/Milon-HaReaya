@@ -314,6 +314,10 @@ def departs(w: Tok, p: Tok) -> bool:
         return False
     if "Stam" in p.font:
         return False  # the first letter of a headword in section אותיות is set in Stam (\stamletter)
+    if "Calibri" in p.font:
+        # the 7th edition's text (round 15, ledger 15.4; qa/edition_check.py checks which words): Calibri Light at
+        # Word's size, regular as the Rav's PDF of the list shows his bold green names (Word draws no bold of it)
+        return abs(p.size - w.size) > .5
     if p.key == expected(w):
         return False
     if word_key(w) == ("Times", 10.0, True) and p.key == ("Times", 11.0, True):

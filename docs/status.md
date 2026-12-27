@@ -16,8 +16,8 @@
   for page as his, with its tab and header (`qa/sources_check.py`); Word's green = the 7th edition, printed in Calibri
   Light, black (`qa/edition_check.py`); the names list on Word's 12pt grid as his PDF. check_all ALL PASS (24 steps).
   His green marks checked against older DOCXs (one from before the 6th edition, one of טבת תשפ״ה, and later ones) (`lab/scripts/names_dated.py`).
-  **Questions file 14 (no cover note; Q66 בית לעומת היכל, Q67 השפעה סגולית has no entry, Q68 ענוה renewed but not
-  green, request 69 the 6th edition, request 70 the index as Word and PDF + its two blue notes) packed in
+  **Questions file 14 (no cover note; Q66 בית לעומת היכל, Q67 ענוה renewed but not
+  green, request 68 the 6th edition, request 69 the index as Word and PDF + two blue periods) packed in
   `parser/review/2026-12-27-rav-questions-14/`, not sent.** The site: rebuilt with the new entry ("עסק בדברי תורה") and the
   front's RZY"H list back (its heading had changed in פתיחה: `front_sections.csv`); check_web passed (the full-book
   fixture regenerated, `qa/web_fixtures.py --full`), the preview's browser suite 92 passed, main site deployed 27/12.

@@ -773,9 +773,15 @@
   \global\milon@colsclosedfalse\begin{multicols}{2}}% (empty: the document's \end{multicols} closes it)
 \newdimen\milonsrctop \milonsrctop=12pt
 \newcommand{\milonsrcpage}[1]{\par\noindent\vbox to\textheight{\offinterlineskip#1\vss}\par\clearpage}
-\newcommand{\milonsrcline}[2]{\vbox to\z@{\kern\dimexpr#1+\milonsrctop\relax\hbox to\textwidth{#2\hss}\vss}}
-\newcommand{\milonsrccell}[4]{\hbox to\textwidth{\hskip#1\relax
-  \makebox[0pt][r]{\smash{\fontsize{#2}{#2}\selectfont\ifnum#3=\@ne\bfseries\fi #4}}\hss}\kern-\textwidth}
+\newcommand{\milonsrcline}[2]{\global\milon@srcl-\maxdimen
+  \vbox to\z@{\kern\dimexpr#1+\milonsrctop\relax\hbox to\textwidth{#2\hss}\vss}}
+% a cell at its distance from the right edge, or further left when the cell before it (to its right) in our letters
+% reaches past that, \milonsrcgap from it (his "ספר" ran into "פרשה": Times Bold is wider than his font)
+\newdimen\milon@srcl \newdimen\milonsrcgap \milonsrcgap=3pt
+\newcommand{\milonsrccell}[4]{\setbox\z@\hbox{\fontsize{#2}{#2}\selectfont\ifnum#3=\@ne\bfseries\fi #4}%
+  \dimen@#1\relax\ifdim\dimen@<\dimexpr\milon@srcl+\milonsrcgap\relax\dimen@\dimexpr\milon@srcl+\milonsrcgap\relax\fi
+  \global\milon@srcl\dimexpr\dimen@+\wd\z@\relax
+  \hbox to\textwidth{\hskip\dimen@\makebox[0pt][r]{\smash{\box\z@}}\hss}\kern-\textwidth}
 \makeatother
 
 \newcommand{\myletterweaktitle}[1]{

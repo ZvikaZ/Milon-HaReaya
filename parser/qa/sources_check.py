@@ -25,7 +25,8 @@ NAME = "מפתח מקורות"
 TEXT_RIGHT = 587.2 - 65.2   # our text's right edge (milon.tex's geometry: 20.7cm wide, 2.3cm margins)
 LET = re.compile(r"[^\w]")
 OUR_MARGIN = (45, 540)      # our text's x range and a little: the tabs outside
-DEPTH = 1.5                 # pt: both sides' baselines are rounded to the point
+SRC_GAP = 3.0               # milon.tex's \milonsrcgap
+DEPTH = 1.5                # pt: both sides' baselines are rounded to the point
 # how our PDF gives back Times's glyphs: a letter with its point as a presentation form (NFKD splits it), lamed
 # with holam as U+02C4, a combining grapheme joiner between them
 GLYPHS = {"\u02c4": "ל", "\u034f": ""}
@@ -69,11 +70,18 @@ def main():
                 continue
             if gcells:
                 y0 = gcells[0][0] - (wcells[0][0] - top) * scale if wcells else gcells[0][0]
+                prev = None     # the cell before on the same line, as printed
                 for (wy, wc), (gy, gc) in zip(wcells, gcells):
                     if norm(wc.text) != norm(gc.text):
                         break       # cut otherwise (the same text): no place to compare
                     d_his, d_ours = sources_index.RIGHT - wc.right, TEXT_RIGHT - gc.right
-                    if abs(d_his - d_ours) > 1:
+                    pushed = d_his
+                    if prev is not None and abs(prev[0] - gy) < 1:
+                        # \milonsrccell: pushed left, \milonsrcgap (3pt) from the cell before, where that reaches past
+                        # (by TeX's box widths: the ink may sit a point or two inside them)
+                        pushed = max(d_his, TEXT_RIGHT - prev[1].left + SRC_GAP)
+                    prev = (gy, gc)
+                    if not d_his - 1 <= d_ours <= pushed + 1:
                         found.append(f"{label}: '{wc.text[:30]}' ends {d_ours:.1f}pt from the right, his "
                                      f"{d_his:.1f}")
                         break

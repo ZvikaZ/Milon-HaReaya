@@ -9,6 +9,17 @@
 
 ## Now
 
+- **27/12 (י״ז בטבת), the Rav's round 15: new dictionary and index DOCXs, his Word's PDF of "שמות הערכים" (request
+  65), the old typesetter's PDF of the sources index (`parser/review/2026-12-27-rav-files/`; ledger 15.1-15.8).** You
+  sent file 13 and chose that we rebuild the sources index. Built (`c4cc05b`, `0fedbb0`): the sources index (מפתח
+  מקורות) read from his PDF into a table (`input_dict/מפתח מקורות.tsv`, gitignored) and set after the appendices page
+  for page as his, with its tab and header (`qa/sources_check.py`); Word's green = the 7th edition, printed in Calibri
+  Light, black (`qa/edition_check.py`); the names list on Word's 12pt grid as his PDF. check_all ALL PASS (24 steps).
+  His green marks checked against older DOCXs (one from before the 6th edition, one of טבת תשפ״ה, and later ones) (`lab/scripts/names_dated.py`).
+  **Questions file 14 (no cover note; Q66 בית לעומת היכל, Q67 השפעה סגולית has no entry, Q68 ענוה renewed but not
+  green, request 69 the 6th edition, request 70 the index as Word and PDF + its two blue notes) packed in
+  `parser/review/2026-12-27-rav-questions-14/`, not sent.** The site: the DOCX has one new entry ("עסק בדברי תורה").
+
 - **25/12 (ט״ו בטבת), the iPhone app is in the App Store:** Apple approved 1.0.0 (605), seen 02:20; free, 174 countries
   (all but China mainland). https://apps.apple.com/il/app/id6846712872?l=he. The site's start page has this link in
   place of the TestFlight steps (`82b24e0`; check_web ALL PASS; preview, then live, deployed 25/12).

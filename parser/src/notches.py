@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 NOTCH = re.compile(r"\\milonnotch\{(\d+)\}\{(\d+)\}\{([^}]*)\}")
 COLOUR = "88502D"          # his sample's brown
 PER_COLUMN = 13            # his sample: 13 and 12
-TEX = "milon-notches.tex"
 
 
 def read(aux: str) -> list:
@@ -48,11 +47,41 @@ def lines(name: str) -> str:
     return " ".join(words[:k]) + r"\cr " + " ".join(words[k:])
 
 
-def tex(notches: list) -> str:
-    """the sheet: two columns (his sample's), each notch a half disc of diameter \\notchd, its name turned along the
-    straight edge, and the page beside it"""
+LETTER = re.compile(r"^[א-ת]$")
+
+
+def grouped(notches: list, letters: str) -> list:
+    """the general dictionary's letter notches (a name of one Hebrew letter) as they are ("each"), two letters to a
+    notch ("pairs": "א–ב" on א's page), or one notch for them all ("one": "א–ת" on א's page)"""
+    if letters == "each":
+        return notches
+    out, run = [], []
+
+    def flush():
+        step = 2 if letters == "pairs" else len(run)
+        for i in range(0, len(run), step or 1):
+            part = run[i:i + step]
+            out.append((part[0][0] if len(part) == 1 else f"{part[0][0]}–{part[-1][0]}", part[0][1]))
+        run.clear()
+
+    for n in notches:
+        if LETTER.match(n[0]):
+            run.append(n)
+        else:
+            flush()
+            out.append(n)
+    flush()
+    return out
+
+
+def tex(notches: list, diameter: float | None = None, size: float = 8, caption: str = "") -> str:
+    """the sheet at full size (A4, 1:1): columns of notches, each a half disc of diameter \\notchd (diameter mm, or
+    the smallest for the longest name), its name at `size` pt turned along the straight edge, and the page beside
+    it; caption: a line atop the sheet"""
     labels = "".join(r"\notchlabel{%s}" % lines(n) for n, _ in notches)
-    cols = [notches[i:i + PER_COLUMN] for i in range(0, len(notches), PER_COLUMN)]
+    per = PER_COLUMN if diameter is None else max(1, int(225 // (diameter + 3)))
+    cols = [notches[i:i + per] for i in range(0, len(notches), per)]
+    fixed = "" if diameter is None else r"\setlength\notchd{%smm}" % diameter
     body = r"\hfill".join(
         r"\begin{minipage}[t]{%s}" % r"\colw" + "".join(r"\notch{%s}{%d}" % (lines(n), p) for n, p in col)
         + r"\end{minipage}" for col in cols)
@@ -63,41 +92,47 @@ def tex(notches: list) -> str:
 \usepackage{tikz}\usepackage{xcolor}\definecolor{notch}{HTML}{%s}
 \pagestyle{empty}\parindent0pt
 \newlength\notchw \newlength\notchh \newlength\notchd \newlength\tmpw \newlength\tmph \newlength\colw
-\newcommand\notchfont{\fontsize{8}{9}\selectfont\bfseries}
+\newcommand\notchfont{\fontsize{%s}{%s}\selectfont\bfseries}
 \newcommand\heb[1]{\texthebrew{\notchfont\vbox{\halign{\hfil##\hfil\cr #1\crcr}}}}
 \newcommand\notchlabel[1]{\settowidth\tmpw{\heb{#1}}\ifdim\tmpw>\notchw\global\notchw\tmpw\fi
   \settoheight\tmph{\heb{#1}}\ifdim\tmph>\notchh\global\notchh\tmph\fi}
-%% one notch: the half disc (its straight edge on the left, as the paper's edge), its name turned along that edge,
+%% one notch: the half disc (its straight edge on the right, as his sample), its name along that edge reading down,
 %% and its page beside it
 \newcommand\notch[2]{\hbox{\tikz[baseline=(c)]{\coordinate (c) at (0,-0.5\notchd);
-  \fill[notch] (0,0) -- (0,-\notchd) arc[start angle=-90,end angle=90,radius=0.5\notchd] -- cycle;
-  \node[overlay,rotate=-90,text=white,inner sep=0pt,anchor=center] at (0.25\notchd,-0.5\notchd) {\heb{#1}};}%%
+  \fill[notch] (0,0) -- (0,-\notchd) arc[start angle=270,end angle=90,radius=0.5\notchd] -- cycle;
+  \node[overlay,rotate=90,text=white,inner sep=0pt,anchor=center] at (-0.25\notchd,-0.5\notchd) {\heb{#1}};}%%
   \hspace{6mm}{\Large #2}}\par\vspace{3mm}}
 \begin{document}
 \setbox0\hbox{%s}
 %% the diameter: the longest name and 1.5mm at each end, at least room for the name's lines in its depth
 \setlength\notchd{\dimexpr\notchw+3mm\relax}
 \ifdim\notchd<\dimexpr2\notchh+3mm\relax\setlength\notchd{\dimexpr2\notchh+3mm\relax}\fi
+%s
 \setlength\colw{\dimexpr(\textwidth-1cm)/%d\relax}
+\begin{hebrew}\Large\bfseries %s\end{hebrew}\par\vspace{5mm}
 %s
 
 \vfill\begin{hebrew}\large מגרעות אצבע: לכל מגרעת חצי העיגול שלה, ולידו מספר העמוד בקובץ הספר שעליו היא יושבת
-(בספירה רצה מהעמוד הראשון של הקובץ). כל המגרעות בגודל אחד: קוטר \LR{\the\numexpr(\notchd+93233)/186467\relax}
-מ״מ, עומק חצי ממנו. צבע \LR{\#%s}.\end{hebrew}
+(בספירה רצה מהעמוד הראשון של הקובץ). כל המגרעות בגודל אחד: קוטר \LR{\the\numexpr\notchd/186468\relax}
+מ״מ, עומק חצי ממנו. צבע \LR{\#%s}. \LR{%d} מגרעות. הדף בגודל אמיתי (\LR{A4}, בהדפסה בלי התאמה לגודל הדף).\end{hebrew}
 \end{document}
-""" % (COLOUR, labels, max(len(cols), 2), body, COLOUR)
+""" % (COLOUR, size, size + 1, labels, fixed, max(len(cols), 2), caption, body, COLOUR, len(notches))
 
 
-def make(aux: str, front: int, added: int, out_dir: str) -> str | None:
-    """writes milon-notches.pdf in out_dir; its path, or None without notches"""
-    notches = [(n, book_page(p, front, added)) for n, p in read(aux)]
+def make(aux: str, front: int, added: int, out_dir: str, name: str = "milon-notches", diameter: float | None = None,
+         size: float = 8, letters: str = "each", caption: str = "מילון הראיה -- דף מגרעות") -> str | None:
+    """writes NAME.pdf in out_dir (the default: the Rav's request, the smallest notch for the longest name, each
+    letter its own; the options of questions file 14 by the arguments: see grouped, tex); its path, or None without
+    notches"""
+    notches = grouped([(n, book_page(p, front, added)) for n, p in read(aux)], letters)
     if not notches:
         logger.info("no thumb notches in %s", aux)
         return None
-    path = os.path.join(out_dir, TEX)
+    path = os.path.join(out_dir, name + ".tex")
     with open(path, "w", encoding="utf-8") as f:
-        f.write(tex(notches))
-    subprocess.run(["xelatex", "-interaction=nonstopmode", TEX], cwd=out_dir, stdout=subprocess.DEVNULL, check=False)
+        f.write(tex(notches, diameter, size, caption))
+    subprocess.run(["xelatex", "-interaction=nonstopmode", name + ".tex"], cwd=out_dir, stdout=subprocess.DEVNULL,
+                   check=False)
     pdf = os.path.splitext(path)[0] + ".pdf"
     logger.info("%s: %d thumb notches (%s ... %s)", pdf, len(notches), notches[0], notches[-1])
     return pdf

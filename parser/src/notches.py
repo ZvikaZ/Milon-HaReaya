@@ -1,4 +1,4 @@
-"""The bindery's sheet of thumb notches (the Rav, 28/12/2026, ט״ו בטבת: "במקום הלשוניות השחורות, מגרעות", and his
+"""The bindery's sheet of thumb notches (the Rav, 28/12/2026, י״ח בטבת: "במקום הלשוניות השחורות, מגרעות", and his
 sample, a bindery's sheet: review/2026-12-28-rav-thumb-notch/sample.pdf): each notch a half disc in one colour with
 its name in white along its straight edge, beside the page of the book file it goes on.
 
@@ -81,8 +81,9 @@ def tex(notches: list) -> str:
 \setlength\colw{\dimexpr(\textwidth-1cm)/%d\relax}
 %s
 
-\vfill{\large Thumb notches: each half disc and the page of the book file it goes on (counted from 1). All notches
-one size: diameter \the\numexpr(\notchd+93233)/186467\relax{} mm, depth half of it. Colour \#%s.}
+\vfill\begin{hebrew}\large מגרעות אצבע: לכל מגרעת חצי העיגול שלה, ולידו מספר העמוד בקובץ הספר שעליו היא יושבת
+(בספירה רצה מהעמוד הראשון של הקובץ). כל המגרעות בגודל אחד: קוטר \LR{\the\numexpr(\notchd+93233)/186467\relax}
+מ״מ, עומק חצי ממנו. צבע \LR{\#%s}.\end{hebrew}
 \end{document}
 """ % (COLOUR, labels, max(len(cols), 2), body, COLOUR)
 

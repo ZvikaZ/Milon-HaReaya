@@ -9,6 +9,17 @@
 
 ## Now
 
+- **28/12 (י״ח בטבת), the Rav's round 16 (before file 14 was sent): one volume, and thumb notches (מגרעות) instead of
+  the black tabs, as a bindery's sample he sent (`parser/review/2026-12-28-rav-thumb-notch/sample.pdf`; ledger
+  16.1-16.3).** Built: `texer.VOLUME2_FIRST = None` (the split kept behind it: you asked to keep how to split), the
+  book file `tex/milon-book.pdf` (931 pages, numbered to תתה); no printed tabs; `src/notches.py` writes the bindery's
+  sheet `tex/milon-notches.pdf` (51 notches: each section and each letter of the general dictionary, 14mm, brown,
+  the book file's page). check_all ALL PASS. His corrected פתיחה (without "כרך ראשון/שני") is on its way.
+  **Questions file 14 rebuilt (14 pages): notices for one volume and the notches, the new page numbers (the sources
+  index from תשנד); Q66 the notch on the section's title page (recommended) or its first page of text; Q67 בית לעומת
+  היכל; Q68 ענוה; requests 69 (the 6th edition), 70 (the index as Word and PDF). The folder holds the questions, the
+  whole book and the notch sheet; not sent.**
+
 - **27/12 (י״ז בטבת), the Rav's round 15: new dictionary and index DOCXs, his Word's PDF of "שמות הערכים" (request
   65), the old typesetter's PDF of the sources index (`parser/review/2026-12-27-rav-files/`; ledger 15.1-15.8).** You
   sent file 13 and chose that we rebuild the sources index. Built (`c4cc05b`, `0fedbb0`): the sources index (מפתח

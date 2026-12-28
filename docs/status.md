@@ -26,7 +26,7 @@
   size 20mm (51), D 20mm two letters a notch (40), E 20mm one notch for the letters (30), sheets by
   `lab/scripts/notch_options.py`; Q67 the notch on the section's title page
   (recommended) or its first page of text; Q68 בית לעומת היכל; Q69 ענוה; requests 70 (the 6th edition), 71 (the index
-  as Word and PDF). The folder holds the questions, the whole book and the four notch sheets (real size); not sent.**
+  as Word and PDF). The folder holds two files, the questions and the whole book: the five options' sheets are pages of the questions at real size (the user, 28/12: no separate files; tradeoffs.py "actual"); not sent.**
 
 - **27/12 (י״ז בטבת), the Rav's round 15: new dictionary and index DOCXs, his Word's PDF of "שמות הערכים" (request
   65), the old typesetter's PDF of the sources index (`parser/review/2026-12-27-rav-files/`; ledger 15.1-15.8).** You

@@ -602,6 +602,13 @@ def _starts(segs, pdf_pages, offsets=False):
                 # to the start of the segment that holds it, when the first line opens a segment
                 k0 = owner[at]
                 at = first[k0] if hit - first[k0] <= len(lines[0][1]) + 2 else at
+        if at < 0 and len(lines[0][1]) >= 4:
+            # the first line alone, opening a paragraph: the lines after it in Word's PDF may be gone from the DOCX
+            # (פתיחה of 28/12/2026 dropped "כרך ראשון" under "התוכן:", his PDF of 24/12 still has it)
+            hit = text.find(lines[0][1], pos)
+            while hit >= 0 and hit not in starts:
+                hit = text.find(lines[0][1], hit + 1)
+            at = hit
         if at < 0:
             # a short probe is found anywhere: a match that opens a paragraph first
             at = text.find(letters[:6], pos)

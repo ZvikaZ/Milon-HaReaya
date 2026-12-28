@@ -15,10 +15,11 @@
   book file `tex/milon-book.pdf` (931 pages, numbered to תתה); no printed tabs; `src/notches.py` writes the bindery's
   sheet `tex/milon-notches.pdf` (51 notches: each section and each letter of the general dictionary, 14mm, brown,
   the book file's page). check_all ALL PASS. His corrected פתיחה (without "כרך ראשון/שני") is on its way.
-  **Questions file 14 rebuilt (18 pages): notices for one volume and the notches, the new page numbers (the sources
+  **Questions file 14 rebuilt (19 pages): notices for one volume and the notches, the new page numbers (the sources
   index from תשנד); Q66 the notches' size and number (you, 28/12: his request as an option, its drawback, better
-  ones): A his (14mm, 51), B finger size 20mm (51, recommended), C 20mm two letters a notch (40), D 20mm one notch for
-  the letters (30), sheets by `lab/scripts/notch_options.py`; Q67 the notch on the section's title page
+  ones): A his (14mm, 51), B his sample's size 16mm (51, recommended: he asked it look close to the sample), C finger
+  size 20mm (51), D 20mm two letters a notch (40), E 20mm one notch for the letters (30), sheets by
+  `lab/scripts/notch_options.py`; Q67 the notch on the section's title page
   (recommended) or its first page of text; Q68 בית לעומת היכל; Q69 ענוה; requests 70 (the 6th edition), 71 (the index
   as Word and PDF). The folder holds the questions, the whole book and the four notch sheets (real size); not sent.**
 

@@ -21,7 +21,7 @@ import front  # noqa: E402
 import index_pdf  # noqa: E402
 
 bad = []
-for t in ("(עמ' 2 )", "(עמ' 3)", "(עמ' 4", "    (עמ' 5)", "(עמ׳ י״ב)", "(עמ' י\"ב)", "(עמ' יב)"):
+for t in ("(עמ' 2 )", "(עמ' 3)", "(עמ' 4", "    (עמ' 5)", "(עמ׳ י״ב)", "(עמ' י\"ב)", "(עמ' יב)", "עמ' 2 )"):
     if not front.page_marker(t):
         bad.append(f"page_marker({t!r}) is False")
 for t in ("מילון הראיה", "(עמ' 2) מילון", "עמ' 2", "(ראה עמ' 2)", ""):

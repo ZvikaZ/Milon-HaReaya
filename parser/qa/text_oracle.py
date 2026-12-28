@@ -396,6 +396,27 @@ def contents_line_count(content_tex: str) -> int:
         return 0
 
 
+PAGERANGE = re.compile(r"\\milonpagerange\{[^}]*\}\{[^}]*\}\{([^}]*)\}")
+
+
+def pageref_written(content_tex: str) -> List[str]:
+    """The pages as the DOCX writes them of each reference to the book's own pages (src/pagerefs.py, the Rav's
+    28/12/2026), which the PDF prints with this build's pages."""
+    try:
+        return PAGERANGE.findall(open(content_tex, encoding="utf-8").read())
+    except OSError:
+        return []
+
+
+def pageref_rule(f: Finding, written: List[str]) -> bool:
+    """A difference made only of a reference's pages: Word's as written (a range's ends may be paired apart, each
+    its own difference), the PDF's book page numbers."""
+    pages = {p.strip() for w in written for p in w.split("-")} | {w.replace(" ", "") for w in written}
+    return bool(f.lost) and bool(f.added) and \
+        all(t.word in pages or t.word in ("-", "–") for t in f.lost) and \
+        all(PAGE_NUMBER.match(t.word) or t.word in ("-", "–") for t in f.added)
+
+
 def dash_rule_count(debug_path: str) -> int:
     pages_ = json.load(open(debug_path, encoding="utf-8"))
     n = 0
@@ -436,7 +457,14 @@ def main(argv=None) -> int:
     contents_ok = dashes_ == leaders == lines
     if contents_ok:
         found = [f for f in found if f not in [g for g, _ in by_contents]]
-    bad = [f for f in found if f.key() not in ACCEPTED]
+    written = pageref_written(os.path.join(os.path.dirname(args.pdf), "content.tex"))
+    by_pageref = [f for f in found if pageref_rule(f, written)]
+    if len(by_pageref) <= 2 * len(written):   # (a range's two ends at most, each reference)
+        found = [f for f in found if f not in by_pageref]
+    print(f"differences in references to the book's pages, printed with this build's (pagerefs.py): "
+          f"{len(by_pageref)}, {len(written)} references" +
+          ("" if len(by_pageref) <= 2 * len(written) else ": more than they account for, listed below"))
+    bad =[f for f in found if f.key() not in ACCEPTED]
     ok = [f for f in found if f.key() in ACCEPTED]
     kinds = collections.Counter(("lost" if not f.added else "added" if not f.lost else "changed") for f in bad)
     print(f"Word: body {len(wb)} tokens, notes {len(wn)}; PDF: body {len(pb)}, notes {len(pn)}")

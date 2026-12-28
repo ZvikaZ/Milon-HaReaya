@@ -498,6 +498,17 @@
 \newcounter{milontmp}
 \newcommand{\milonpageof}[1]{\ifcsname milonsec@#1\endcsname
   \setcounter{milontmp}{\csname milonsec@#1\endcsname}\alph{milontmp}\fi}
+% a reference to the book's own pages (src/pagerefs.py; the Rav, 28/12/2026): \milonlabel{key} writes its page to
+% milon.aux; \milonpagerange{first}{last}{as written} prints first's page, "-" last's when it is further on, and the
+% DOCX's pages until both are known (the first xelatex pass)
+\newcommand{\milonrefpage}[2]{\expandafter\gdef\csname milonref@#1\endcsname{#2}}
+\protected\def\milonlabel#1{%
+  \edef\milon@w{\write\@auxout{\string\milonrefpage{#1}{\noexpand\the\noexpand\c@page}}}\milon@w}
+\newcommand{\milonpagerange}[3]{\ifcsname milonref@#1\endcsname\ifcsname milonref@#2\endcsname
+  \setcounter{milontmp}{\csname milonref@#1\endcsname}\alph{milontmp}%
+  \ifnum\csname milonref@#2\endcsname>\c@milontmp
+  -\setcounter{milontmp}{\csname milonref@#2\endcsname}\alph{milontmp}\fi
+  \else#3\fi\else#3\fi}
 \newcommand{\milonconline}[2]{{\parfillskip\z@\noindent{\mylarge #1}\hfill{\mylarge\milonpageof{#2}}\null\par}}
 \newcommand{\milonvolblankpage}{\ifmilon@volblankdue\global\milon@volblankduefalse
   \thispagestyle{empty}\null\clearpage\fi}
@@ -769,7 +780,8 @@
 \newcommand{\milonsources}[2]{\milonendcols\clearpage\milon@restorehead
   \immediate\write\@mainaux{\string\gdef\string\milonsourcespage{\the\numexpr\ReadonlyShipoutCounter+1\relax}}%
   \immediate\write\@mainaux{\string\gdef\string\milonsourcescount{#1}}%
-  \addPolythumb{מפתח מקורות}\setfancyheadtitleboth{מפתח מקורות}#2%
+  \addPolythumb{מפתח מקורות}\setfancyheadtitleboth{מפתח מקורות}%
+  \milonnextkey{מפתח}\milonsecmark#2% (its page for the contents' line, under its name's key: the Rav, 28/12/2026)
   \global\milon@colsclosedfalse\begin{multicols}{2}}% (empty: the document's \end{multicols} closes it)
 \newdimen\milonsrctop \milonsrctop=12pt
 \newcommand{\milonsrcpage}[1]{\par\noindent\vbox to\textheight{\offinterlineskip#1\vss}\par\clearpage}

@@ -29,11 +29,13 @@ from format_classifier import StyleResolver  # noqa: E402
 logger = logging.getLogger(__name__)
 
 SECTIONS_CSV = "front_sections.csv"
+SOURCES_NAME = "מפתח מקורות"   # the sources index's contents line (milon.tex's \milonsources marks its page)
 PATH = os.path.join("input_dict", "פתיחה.docx")
 
 # the editor's page markers, "(עמ' 2 )", "(עמ' 4" (the old print's page, a note to himself): a bracketed עמ' and a
-# number (digits, or letters with or without quote marks), alone on its line; the closing bracket may be missing
-_MARKER = re.compile(r"^\(\s*עמ['׳]\s*[\dא-ת\"״'׳]+\s*\)?$")
+# number (digits, or letters with or without quote marks), alone on its line; either bracket may be missing, not
+# both ("עמ' 2 )": פתיחה of 28/12/2026)
+_MARKER = re.compile(r"^(?:\(\s*עמ['׳]\s*[\dא-ת\"״'׳]+\s*\)?|עמ['׳]\s*[\dא-ת\"״'׳]+\s*\))$")
 
 
 def page_marker(text: str) -> bool:
@@ -1011,6 +1013,11 @@ def _contents(g, index_first, index_name, pages_of=None) -> str:
                     else None
                 if page:
                     out.append("\\milonfrontconnum{%g}{%d}{%s}{%d}" % (size, bold, _esc(text), page))
+                elif not front_part and _LET.sub("", text) == _LET.sub("", SOURCES_NAME):
+                    # the sources index at the book's end: its page, as its first page writes it to milon.aux under
+                    # its name's key (the Rav, 28/12/2026: "נדע כמובן באיזה עמוד לציין את מדור מפתח המקורות")
+                    out.append("\\milonfrontconnum{%g}{%d}{%s}{\\milonpageof{%s}}"
+                               % (size, bold, _esc(text), volume2.key(SOURCES_NAME)))
                 else:
                     out.append("\\milonfronthead{%g}{%d}{%d}{%s}" % (size, bold, p.align == "c", _esc(text)))
     return "\n".join(out)

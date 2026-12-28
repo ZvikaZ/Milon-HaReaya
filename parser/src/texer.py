@@ -16,6 +16,7 @@ import sources_index
 import layout_requests
 import volume2
 import widowmarks
+import pagerefs
 from logger_config import get_logger
 
 logger = get_logger(__name__)
@@ -899,6 +900,8 @@ class LatexProcessor:
         self.latex_data = widowmarks.mark_all(self.latex_data)
         # every section's title writes its page to milon.aux, for volume 2's contents (volume2.add_keys)
         self.latex_data = volume2.add_keys(self.latex_data)
+        # a reference to the book's own pages prints this build's (pagerefs.py; the Rav, 28/12/2026)
+        self.latex_data = pagerefs.resolve(self.latex_data)
         # the sources index after the appendices: the old print's pages (sources_index.py), its quote marks as the
         # book's; after the widow marks, which are the body's
         if getattr(self, "sources", False):

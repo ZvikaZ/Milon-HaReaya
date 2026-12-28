@@ -35,7 +35,7 @@
   name 0.1mm from the trimmed edge at his size; his tabs: 5mm); new Q67 the rows (steps; drawings of the edge), Q68 who
   prints the half disc (we, recommended, or the bindery; ask it about bleed and the name's distance); the title-page
   question is Q69, בית/היכל Q70, ענוה Q71, requests 72-74; request 73 now says the index's one blue period stays (you:
-  ignore the blue).**
+  ignore the blue). SENT to the Rav 28/12 (י״ח בטבת), with the book: waiting for his answers.**
 
 - **27/12 (י״ז בטבת), the Rav's round 15: new dictionary and index DOCXs, his Word's PDF of "שמות הערכים" (request
   65), the old typesetter's PDF of the sources index (`parser/review/2026-12-27-rav-files/`; ledger 15.1-15.8).** You

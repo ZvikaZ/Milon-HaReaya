@@ -103,12 +103,24 @@
 }
 
 
+% 28/12/2026 (the Rav: "במקום הלשוניות השחורות, מגרעות"): thumb notches, cut by the bindery, instead of printed
+% tabs. \ifmilontabs false prints none; every page whose header would carry a tab writes its slot, its PDF page and
+% the tab's name to the .aux (\milonnotch), from which src/notches.py makes the bindery's sheet (each slot's name and
+% the first page it is on). \milontabstrue prints the black tabs as before.
+\newif\ifmilontabs
+\milontabsfalse
+\newcommand{\milon@notchmark}[1]{\edef\milon@w{\write\@auxout{\string\milonnotch
+  {\the\value{PolythumbCounter}}{\noexpand\the\ReadonlyShipoutCounter}{\unexpanded{#1}}}}\milon@w}
+\newcommand{\milonnotch}[3]{}
+\AtEndDocument{\ifmilontabs\else\immediate\write\@mainaux{\string\gdef\string\milontabsoff{1}}\fi}
+% each text a tab shows is a notch of its own: a section's name, and each letter of a dictionary section (the Rav,
+% 28/12/2026: the notches "שוות בין בציון אות א, או בציון פסוקים, או תיאורים אלהיים")
 \newcommand{\replacePolythumb}[1]{
-    \renewcommand{\PolythumbWrapperLeft}{
-	    \fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}
+    \renewcommand{\PolythumbWrapperLeft}{%
+	    \milon@notchmark{#1}\ifmilontabs\fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\fi
 	}
-    \renewcommand{\PolythumbWrapperRight}{
-	    \fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}
+    \renewcommand{\PolythumbWrapperRight}{%
+	    \milon@notchmark{#1}\ifmilontabs\fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\fi
 	}
 }
 

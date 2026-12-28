@@ -11,6 +11,7 @@ import bidi
 import dashes
 import front as front_matter
 import index_pdf
+import notches
 import sources_index
 import layout_requests
 import volume2
@@ -28,7 +29,10 @@ LTR_STRETCH = re.compile(bidi.LRI + r"([^" + bidi.LRI + bidi.PDI + r"{}\\]*)" + 
 SOURCE_TIE = True
 # The book in two volumes (the Rav's answer 29, 26/11/2026): volume 2 opens with this section (its short name in
 # sections_info.csv); milon.tex's \milonvolume, before its chapter command. create_pdf cuts milon.pdf there.
-VOLUME2_FIRST = "פסוקים"
+# Since 28/12/2026 one volume again (the Rav: "הולכים על כרך אחד", with thumb notches for the tabs): None. The split
+# is kept whole behind this switch (the user: we may return to it): "פסוקים" makes two volumes again.
+VOLUME2_FIRST = None
+BOOK_PDF = "milon-book.pdf"   # one volume: milon.pdf with מפתח הערכים after the front (cut_volumes)
 SOURCE_TAIL = re.compile(r"(\[[^\[\]]*\S) +([^ \[\]]+\][^ \[\]]*)$")
 # a number range ("123-4", "30-32"): one unit, a line doesn't break after its hyphen
 NUMBER_RANGE = re.compile(r"(?<![\w\\.,:/–-])(\d+(?:[-–]\d+)+)(?![\w–-])")
@@ -58,12 +62,21 @@ def cut_volumes(aux, pdf):
     import fitz
     base = os.path.splitext(pdf)[0]
     outs = [base + "-1.pdf", base + "-2.pdf"]
-    for o in outs:
+    book = os.path.join(os.path.dirname(pdf), BOOK_PDF)
+    for o in outs + [book]:
         if os.path.exists(o):
             os.remove(o)
     first = volume_page(aux)
+    index = index_pdf.source()
     if first is None:
-        logger.info("one volume: %s has no volume break", pdf)
+        # one volume (VOLUME2_FIRST None): the whole book in BOOK_PDF, the index after its front
+        logger.info("one volume: %s has no volume break: %s", pdf, BOOK_PDF)
+        d = fitz.open()
+        d.insert_pdf(fitz.open(pdf))
+        d.save(book)
+        added = index_pdf.add(book, index, index_pdf.front_pages(aux)) if index else 0
+        # the bindery's sheet of thumb notches, the book file's pages (notches.py; the Rav, 28/12/2026)
+        notches.make(aux, index_pdf.front_pages(aux), added, os.path.dirname(os.path.abspath(pdf)))
         return
     src = fitz.open(pdf)
     assert 1 < first <= src.page_count, "volume 2 at page %d of %d" % (first, src.page_count)
@@ -72,7 +85,6 @@ def cut_volumes(aux, pdf):
         d.insert_pdf(src, from_page=a, to_page=b)
         d.save(o)
         logger.info("%s: PDF pages %d-%d", o, a + 1, b + 1)
-    index = index_pdf.source()
     if index:
         # after volume 1's front (its title page and פתיחה's pages: \milonfrontpages; docs/plan-front-matter.md R7)
         index_pdf.add(outs[0], index, index_pdf.front_pages(aux))

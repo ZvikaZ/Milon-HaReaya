@@ -96,12 +96,20 @@ def main():
                 found.append(f"{label}: no running header '{NAME}' (header: '{head[:40]}')")
             edge = "".join(s["text"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
                            for s in ln["spans"] if s["bbox"][0] > TEXT_RIGHT + 10 or s["bbox"][2] < 65.2 - 10)
-            if not any(w in norm(edge) or w[::-1] in norm(edge) for w in norm(NAME).split() + [norm(NAME)]):
+            # no tab where the book prints none (thumb notches instead, polythumbs' \milontabsoff; 28/12/2026)
+            if not tabs_off(pdf) and \
+                    not any(w in norm(edge) or w[::-1] in norm(edge) for w in norm(NAME).split() + [norm(NAME)]):
                 found.append(f"{label}: no tab '{NAME}' at the edge ('{edge[:30]}')")
     for f in found:
         print(" ", f)
     print(f"{pdf}: the sources index, {len(ours)} pages; {len(found)} findings")
     return 1 if found else 0
+
+
+def tabs_off(pdf) -> bool:
+    """the book prints no tabs (polythumbs.sty writes \\milontabsoff to milon.aux): thumb notches instead"""
+    aux = os.path.splitext(pdf)[0] + ".aux"
+    return os.path.exists(aux) and "\\milontabsoff" in open(aux, encoding="utf-8", errors="replace").read()
 
 
 if __name__ == "__main__":

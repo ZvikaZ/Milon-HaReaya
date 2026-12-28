@@ -285,13 +285,41 @@ def title_shapes(doc, s) -> list:
     return out
 
 
+def one_volume(pdf, book) -> int:
+    """One volume (texer.VOLUME2_FIRST None; the Rav, 28/12/2026: "הולכים על כרך אחד"): texer.BOOK_PDF is every page
+    of milon.pdf once, with מפתח הערכים after the front, and opens as volume 1 did (opening1)."""
+    import texer
+    path = os.path.join(os.path.dirname(pdf), texer.BOOK_PDF)
+    if not os.path.exists(path):
+        print(f"{pdf}: one volume, but {path} is missing")
+        return 1
+    doc, whole = pymupdf.open(pdf), pymupdf.open(path)
+    src = index_pdf.RAV_PDF if os.path.exists(index_pdf.RAV_PDF) else index_pdf.PDF
+    index = pymupdf.open(src) if os.path.exists(src) else None
+    added = index_pdf.pages_added(index.page_count) if index else 0
+    op = index_pdf.front_pages(os.path.splitext(pdf)[0] + ".aux")
+    bad = []
+    if whole.page_count != doc.page_count + added:
+        bad.append(f"{path}: {whole.page_count} pages, milon.pdf {doc.page_count} + the index's {added}")
+    else:
+        for i in range(doc.page_count):
+            if text(whole[i if i < op else i + added]) != text(doc[i]):
+                bad.append(f"PDF page {i + 1}: its text differs in {path}")
+                break
+        bad += index_pages(whole, index, op)
+        bad += opening1(whole, doc, book, op, added)
+    for b in bad:
+        print("  " + b)
+    print(f"{pdf}: one volume, {path} {whole.page_count} pages: {len(bad)} finding(s)")
+    return 1 if bad else 0
+
+
 def main():
     pdf = sys.argv[1] if len(sys.argv) > 1 else "tex/milon.pdf"
     book = pages.Book(pdf)
     base = os.path.splitext(pdf)[0]
     if not book.start:
-        print(f"{pdf}: one volume (no volume break in milon.aux): nothing to check")
-        return 0
+        return one_volume(pdf, book)
     bad = []
     doc = pymupdf.open(pdf)
     s = book.start                               # 1-based PDF page of volume 2's first page

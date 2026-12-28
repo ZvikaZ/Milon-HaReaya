@@ -27,6 +27,15 @@
   `lab/scripts/notch_options.py`; Q67 the notch on the section's title page
   (recommended) or its first page of text; Q68 בית לעומת היכל; Q69 ענוה; requests 70 (the 6th edition), 71 (the index
   as Word and PDF). The folder holds two files, the questions and the whole book: the five options' sheets are pages of the questions at real size (the user, 28/12: no separate files; tradeoffs.py "actual"); not sent.**
+  **Later 28/12, from his photo (read again with you, ledger 16.7): the book now prints each notch's floor itself, a
+  brown half disc with the name at the outer edge of the first left-hand page of each section and letter (a section
+  starting on a right-hand page: the page facing it), at his request's size (you: "print in the book what the rav
+  requested": 13.7mm, measured by TeX), in rows of 14 down the edge (polythumbs.sty). The questions file is now 29
+  pages: Q66 adds a page of the book at real size in sizes A, B and C side by side, and the edge distances (a two-line
+  name 0.1mm from the trimmed edge at his size; his tabs: 5mm); new Q67 the rows (steps; drawings of the edge), Q68 who
+  prints the half disc (we, recommended, or the bindery; ask it about bleed and the name's distance); the title-page
+  question is Q69, בית/היכל Q70, ענוה Q71, requests 72-74; request 73 now says the index's one blue period stays (you:
+  ignore the blue).**
 
 - **27/12 (י״ז בטבת), the Rav's round 15: new dictionary and index DOCXs, his Word's PDF of "שמות הערכים" (request
   65), the old typesetter's PDF of the sources index (`parser/review/2026-12-27-rav-files/`; ledger 15.1-15.8).** You

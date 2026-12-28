@@ -23,6 +23,57 @@ args = [a for a in args if a != "--all"]
 pdf = args[0] if args else "tex/milon.pdf"
 doc = pymupdf.open(pdf)
 W = doc[0].rect.width
+
+
+def notches(aux_text: str) -> int:
+    """the book without tabs, with printed notches (polythumbs' \\milontabsoff, 28/12/2026): every tab text has its
+    notch (\\milonnotchdrawn) on an odd (left-hand) PDF page, a brown half disc at the left edge, all of one size;
+    each name's lines at one size (8.19). The name's distance from the paper's edge is printed, not tested (the Rav's
+    question 66 of file 14). Returns the number of findings."""
+    import re
+    texts = {t.strip() for _s, _p, t in re.findall(r"\\milonnotch\{(\d+)\}\{(\d+)\}\{([^}]*)\}", aux_text) if t.strip()}
+    drawn = [(int(p), t.strip()) for _n, p, t in re.findall(r"\\milonnotchdrawn\{(\d+)\}\{(\d+)\}\{([^}]*)\}", aux_text)]
+    bad = 0
+    for t in sorted(texts - {t for _p, t in drawn}):
+        bad += 1
+        print(f"NO NOTCH for {t}")
+    discs, near = set(), []
+    for p, t in drawn:
+        page = doc[p - 1]
+        if p % 2 == 0:
+            bad += 1
+            print(f"RIGHT-HAND PDF p{p}: the notch of {t}")
+        brown = [d["rect"] for d in page.get_drawings() if d.get("fill") and d["rect"].x0 < 0.5
+                 and abs(d["fill"][0] - 0x88 / 255) < 0.02 and abs(d["fill"][1] - 0x50 / 255) < 0.02]
+        if not brown:
+            bad += 1
+            print(f"NO DISC PDF p{p}: {t}")
+            continue
+        discs |= {(round(r.width, 1), round(r.height, 1)) for r in brown}
+        spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", ()) for s in line["spans"]
+                 if s["color"] == 0xFFFFFF and s["text"].strip() and s["bbox"][0] < brown[0].x1]
+        if len({round(s["size"], 1) for s in spans}) > 1:
+            bad += 1
+            print(f"SIZES PDF p{p} {t}: {sorted({round(s['size'], 1) for s in spans})}")
+        if spans:
+            near.append((min(s["bbox"][0] for s in spans), p, t))
+    if len({d[1] for d in discs}) > 1:
+        bad += 1
+        print(f"DISCS not one size: {sorted(discs)}")
+    if near:
+        lo = min(near)
+        print(f"notches: {len(drawn)} printed, disc {sorted(discs)} pt; the nearest name to the paper's edge "
+              f"{lo[0] / 72 * 25.4:.1f}mm (PDF p{lo[1]} {lo[2]})")
+    return bad
+
+
+import os  # noqa: E402
+aux = os.path.join(os.path.dirname(pdf) or ".", "milon.aux")
+if os.path.exists(aux) and "\\milontabsoff" in open(aux, encoding="utf-8", errors="replace").read():
+    found = notches(open(aux, encoding="utf-8", errors="replace").read())
+    print(f"{pdf}: no tabs (thumb notches), {found} findings (a tab text without its notch, a notch on a right-hand "
+          f"page or without its disc, discs of more than one size, a name's lines in two sizes)")
+    sys.exit(1 if found else 0)
 seen = {}
 heights, mixed = [], []   # (height pt, PDF page, text) of each distinct tab; two-line names in two sizes
 HEIGHT_TOL = 1.0          # pt (pixels at 144 dpi: 0.5pt)

@@ -21,8 +21,23 @@ COLOUR = "88502D"          # his sample's brown
 PER_COLUMN = 13            # his sample: 13 and 12
 
 
+DRAWN = re.compile(r"\\milonnotchdrawn\{(\d+)\}\{(\d+)\}\{([^}]*)\}")
+
+
 def read(aux: str) -> list:
-    """[(name, PDF page of milon.pdf)] in the book's order: each tab text's first page."""
+    """[(name, PDF page of milon.pdf)] in the book's order: the page each notch is printed on (polythumbs'
+    \\milonnotchdrawn: the first odd page showing its text), else each tab text's first page. A tab text with no
+    notch printed (no odd page shows it) is warned of."""
+    with open(aux, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    drawn = [(name.strip(), int(page)) for _n, page, name in DRAWN.findall(text)]
+    if drawn:
+        names = {n for n, _ in drawn}
+        for _slot, _page, name in NOTCH.findall(text):
+            if name.strip() and name.strip() not in names:
+                logger.warning("thumb notch %r: no odd page shows it, no notch printed", name.strip())
+                names.add(name.strip())
+        return drawn
     with open(aux, encoding="utf-8", errors="replace") as f:
         first = {}
         for _slot, page, name in NOTCH.findall(f.read()):

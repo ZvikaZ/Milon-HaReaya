@@ -113,14 +113,90 @@
   {\the\value{PolythumbCounter}}{\noexpand\the\ReadonlyShipoutCounter}{\unexpanded{#1}}}}\milon@w}
 \newcommand{\milonnotch}[3]{}
 \AtEndDocument{\ifmilontabs\else\immediate\write\@mainaux{\string\gdef\string\milontabsoff{1}}\fi}
+% The notch's floor printed (28/12/2026, the user, from the Rav's photo of his sample book: the brown half disc and
+% its name are printed on the page at the notch's bottom, the pages before it cut away by the bindery): the first
+% odd page (a left-hand page, the front of its leaf: the page a thumb in the notch opens to) showing a tab text
+% carries its notch, a half disc of \milonnotchd at the paper's outer (left) edge, the name in white along that edge.
+% The notches go down the edge in rows (steps), each row from \milonnotchtop down, \milonnotchperrow to a row (0 =
+% as many as fit above \milonthumbbottom), the next row deeper in the book from the top again. Nothing marks the
+% cut on the pages before it: the bindery cuts by its sheet (src/notches.py). Each notch printed is written to the
+% .aux (\milonnotchdrawn{n}{PDF page}{name}). \milonnotchprintfalse prints none (the bindery prints them).
+\newif\ifmilonnotchprint
+\milonnotchprinttrue
+\newlength{\milonnotchd}\setlength{\milonnotchd}{16mm}
+\newlength{\milonnotchgap}\setlength{\milonnotchgap}{3mm}
+\newlength{\milonnotchtop}\setlength{\milonnotchtop}{1.6cm}
+\newcommand{\milonnotchsize}{8}
+\newcommand{\milonnotchperrow}{0}
+% The Rav's request (28/12/2026): "קטנות ככל האפשר בהתאם לנצרך להכנסת שמות המדורים בהם", one size for all:
+% \ifmilonnotchauto (true) sets \milonnotchd to the smallest that holds the longest name, as src/notches.py's sheet:
+% the widest name and 1.5mm at each end, at least its height twice and 3mm (its depth is half the diameter). Every
+% name is measured where it is drawn and the size written to the .aux (\milonnotchauto), read on the next pass (the
+% first uses \milonnotchd's 16mm; positions on the edge only, no page moves). False: \milonnotchd as set.
+\newif\ifmilonnotchauto
+\milonnotchautotrue
+\newlength{\milon@notchw}
+\newlength{\milon@notchh}
+\newbox\milon@notchbox
+% a name of two words on two lines, the first above (src/notches.py's lines(): every name has at most two)
+\newcommand{\milon@notchlabel}[1]{{\fontsize{\milonnotchsize}{\numexpr\milonnotchsize+1\relax}\selectfont\bfseries
+  \IfSubStr{#1}{ }{\StrBefore{#1}{ }[\milon@na]\StrBehind{#1}{ }[\milon@nb]%
+    \vbox{\halign{\hfil##\hfil\cr\milon@na\cr\milon@nb\crcr}}}{#1}}}
+\AtBeginDocument{\ifmilonnotchauto\@ifundefined{milonnotchauto}{}{\setlength{\milonnotchd}{\milonnotchauto}}\fi}
+\AddToHook{enddocument/afterlastpage}{\ifmilonnotchauto\ifdim\milon@notchw>\z@
+  \@tempdima=\dimexpr\milon@notchw+3mm\relax
+  \ifdim\@tempdima<\dimexpr2\milon@notchh+3mm\relax\@tempdima=\dimexpr2\milon@notchh+3mm\relax\fi
+  \immediate\write\@mainaux{\string\gdef\string\milonnotchauto{\the\@tempdima}}\fi\fi}
+\definecolor{milonnotch}{HTML}{88502D}
+\newcount\milon@notchno
+\newcount\milon@notchper
+\newcount\milon@notchrow
+\gdef\milon@notchlast{}
+\newcommand{\milonnotchdrawn}[3]{}
+% a text first shown on an even (right-hand) page has its notch on the odd page facing it, before that page's own
+% (the book opens to that spread; a letter of one even page, as ו, shares its page with the next one's notch)
+\gdef\milon@notchpending{}
+\newcommand{\milon@notchpend}[1]{%
+  \def\milon@notcha{#1}\ifx\milon@notcha\milon@notchlast\else\global\let\milon@notchpending\milon@notcha\fi}
+\newcommand{\milon@notchodd}[1]{%
+  \ifx\milon@notchpending\@empty\else
+    \expandafter\milon@notchdraw\expandafter{\milon@notchpending}\global\let\milon@notchpending\@empty\fi
+  \milon@notchdraw{#1}}
+\newcommand{\milon@notchdraw}[1]{%
+  \def\milon@notcha{#1}%
+  \ifx\milon@notcha\milon@notchlast\else
+    \global\let\milon@notchlast\milon@notcha
+    \setbox\milon@notchbox\hbox{\milon@notchlabel{#1}}%
+    \ifdim\wd\milon@notchbox>\milon@notchw\global\milon@notchw=\wd\milon@notchbox\fi
+    \ifdim\ht\milon@notchbox>\milon@notchh\global\milon@notchh=\ht\milon@notchbox\fi
+    \ifnum\milonnotchperrow>\z@ \milon@notchper=\milonnotchperrow\relax\else
+      \@tempdima=\dimexpr\paperheight-\milonnotchtop-\milonthumbbottom+\milonnotchgap\relax
+      \@tempdimb=\dimexpr\milonnotchd+\milonnotchgap\relax
+      \milon@notchper=\@tempdima \divide\milon@notchper\@tempdimb\fi
+    \milon@notchrow=\milon@notchno \divide\milon@notchrow\milon@notchper
+    \@tempcnta=\numexpr\milon@notchno-\milon@notchrow*\milon@notchper\relax
+    \@tempdima=\dimexpr\milonnotchtop+\@tempcnta\milonnotchd+\@tempcnta\milonnotchgap\relax
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[milonnotch] ([yshift=-\@tempdima]current page.north west) -- ++(0,-\milonnotchd)
+        arc[start angle=-90,end angle=90,radius=.5\milonnotchd] -- cycle;
+      \node[rotate=-90,text=white,inner sep=0pt,anchor=center]
+        at ([xshift=.25\milonnotchd,yshift=-\@tempdima-.5\milonnotchd]current page.north west)
+        {\box\milon@notchbox};
+    \end{tikzpicture}%
+    \edef\milon@w{\write\@auxout{\string\milonnotchdrawn{\the\milon@notchno}{\noexpand\the\ReadonlyShipoutCounter}%
+      {\unexpanded{#1}}}}\milon@w
+    \global\advance\milon@notchno\@ne
+  \fi}
 % each text a tab shows is a notch of its own: a section's name, and each letter of a dictionary section (the Rav,
 % 28/12/2026: the notches "שוות בין בציון אות א, או בציון פסוקים, או תיאורים אלהיים")
 \newcommand{\replacePolythumb}[1]{
     \renewcommand{\PolythumbWrapperLeft}{%
-	    \milon@notchmark{#1}\ifmilontabs\fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\fi
+	    \milon@notchmark{#1}\ifmilontabs\fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\else
+		    \ifmilonnotchprint\milon@notchodd{#1}\fi\fi
 	}
     \renewcommand{\PolythumbWrapperRight}{%
-	    \milon@notchmark{#1}\ifmilontabs\fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\fi
+	    \milon@notchmark{#1}\ifmilontabs\fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\else
+		    \ifmilonnotchprint\milon@notchpend{#1}\fi\fi
 	}
 }
 

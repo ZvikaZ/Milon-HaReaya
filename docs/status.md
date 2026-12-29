@@ -9,6 +9,14 @@
 
 ## Now
 
+- **29/12 (י״ט בטבת), the Rav's round 17 (`parser/review/2026-12-29-rav-files/`, ledger 17.1-17.6):** one correction (the
+  sources index's first page: no running header, no rule), built; a new dictionary DOCX, in (the one before kept as
+  `input_dict/מילון הראיה.2026-12-27.docx`), which answers file 14's questions on the green marks (Q70 no, Q71 yes); and
+  volume 2 of the 6th edition, compared with the studies. check_all: all pass but front, the known finding (his PDF of
+  פתיחה is older than its DOCX). To ask him: "פתיחת פה לשטן" (renewed in his index, not green in the list), "שבירת
+  הכלים" and "ענוה" in the index, a missing space after "[ע"ר ב סז].". Waiting: the notches (Q66-69, with the one in
+  charge of printing), requests 73-74. The site is not rebuilt for this DOCX.
+
 - **28/12 (י״ח בטבת), the Rav's round 16 (before file 14 was sent): one volume, and thumb notches (מגרעות) instead of
   the black tabs, as a bindery's sample he sent (`parser/review/2026-12-28-rav-thumb-notch/sample.pdf`; ledger
   16.1-16.3).** Built: `texer.VOLUME2_FIRST = None` (the split kept behind it: you asked to keep how to split), the

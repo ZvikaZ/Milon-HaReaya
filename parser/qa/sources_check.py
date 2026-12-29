@@ -2,7 +2,7 @@
 page as the table input_dict/מפתח מקורות.tsv (read from the old print's PDF): every cell the table prints is on
 its page, in its order, its right edge where the old print had it (his distance from the text's right edge, within
 1pt), its line at his depth (within 1pt, pressed together as sources_index.tex does), no other text; each page with
-the running header "מפתח מקורות" and its tab.
+the running header "מפתח מקורות" and its tab, but the page that prints that title itself: no header text, no rule.
 
 uv run python qa/sources_check.py [tex/milon.pdf]   exit 1 on any finding; a build without the index: a note, 0.
 """
@@ -92,7 +92,15 @@ def main():
             page = doc[p_ours - 1]
             head = "".join(s["text"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
                            for s in ln["spans"] if s["bbox"][3] < 80)
-            if norm(NAME) not in norm(head) and norm(NAME)[::-1] not in norm(head):
+            named = norm(NAME) in norm(head) or norm(NAME)[::-1] in norm(head)
+            if any(c.visible and norm(c.text) == norm(NAME) for ln in want for c in ln.cells):
+                # the page that prints the index's own title: the number alone (the Rav, 29/12/2026, ledger 17.1)
+                if named:
+                    found.append(f"{label}: its running header names the title printed on it")
+                if any(d["rect"].y1 < 80 and d["rect"].width > 100 and d["rect"].height < 3
+                       for d in page.get_drawings()):
+                    found.append(f"{label}: a header rule over the index's title")
+            elif not named:
                 found.append(f"{label}: no running header '{NAME}' (header: '{head[:40]}')")
             edge = "".join(s["text"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", ())
                            for s in ln["spans"] if s["bbox"][0] > TEXT_RIGHT + 10 or s["bbox"][2] < 65.2 - 10)

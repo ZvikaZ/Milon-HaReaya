@@ -781,7 +781,9 @@
   \immediate\write\@mainaux{\string\gdef\string\milonsourcespage{\the\numexpr\ReadonlyShipoutCounter+1\relax}}%
   \immediate\write\@mainaux{\string\gdef\string\milonsourcescount{#1}}%
   \addPolythumb{מפתח מקורות}\setfancyheadtitleboth{מפתח מקורות}%
-  \milonnextkey{מפתח}\milonsecmark#2% (its page for the contents' line, under its name's key: the Rav, 28/12/2026)
+  \milonnextkey{מפתח}\milonsecmark
+  \milonheadoff % its first page prints the title itself: no header text, no rule (the Rav, 29/12/2026, ledger 17.1)
+  #2% (its page for the contents' line, under its name's key: the Rav, 28/12/2026)
   \global\milon@colsclosedfalse\begin{multicols}{2}}% (empty: the document's \end{multicols} closes it)
 \newdimen\milonsrctop \milonsrctop=12pt
 \newcommand{\milonsrcpage}[1]{\par\noindent\vbox to\textheight{\offinterlineskip#1\vss}\par\clearpage}

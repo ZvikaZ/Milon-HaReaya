@@ -42,6 +42,8 @@ test('the whole book saved: offline after a reload, reading and every search wor
   const saved = () => page.evaluate(async () => (await (await caches.open('data-v1')).keys()).filter((r) => r.url.includes('?v=')).length);
   const list = (await (await page.request.get('/data/offline.json?v=x')).json()) as { files: unknown[] };
   expect(await saved()).toBe(list.files.length + 1);   // every listed file, and the list itself
+  const read = new Set<string>();   // what the page itself asks for from here on
+  page.on('request', (r) => read.add(r.url()));
 
   // Playwright's WebKit cuts the network before the worker under its offline emulation: a full reload fails
   // ("WebKit encountered an internal error") and so does a fetch of a saved file, though a worker controls the
@@ -61,7 +63,11 @@ test('the whole book saved: offline after a reload, reading and every search wor
   await page.goto('/#/');
   await page.locator('.page.home .offline .link').click();
   await expect(page.locator('.page.home .offline .btn')).toHaveText('שמירה');
-  expect(await saved()).toBe(0);
+  // the worker caches again what the page reads, and the page goes on reading by itself (the open part's neighbours,
+  // the search's files once idle): a file still there must be one of those, never one only the save brought
+  expect(read.size).toBeLessThan(list.files.length / 2);
+  const left = await page.evaluate(async () => (await (await caches.open('data-v1')).keys()).map((r) => r.url).filter((u) => u.includes('?v=')));
+  expect(left.filter((u) => !read.has(u))).toEqual([]);
 });
 
 // offline: a part never opened, a text search, an exact search, "did you mean"

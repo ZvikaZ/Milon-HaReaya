@@ -142,7 +142,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .reader sup.fn, .reader sup.fnr {
   color: var(--cobalt); font: 700 .62em var(--ui); padding: 0 .25em; cursor: pointer; vertical-align: super; line-height: 0;
 }
-.reader .stam { font-family: "Guttman Stam", "Stam Ashkenaz CLM", serif; }
+/* the letters of section אותיות in Stam, as in the book (the user, 29/12/2026; until then the rule named fonts few
+   computers have, and no headword's letter was marked). The font is the site's own: public/licenses/stam-font.txt.
+   A headword's letter (l) is a little larger than the book's 14pt to the headword's 11 (1.27): the user's choice */
+@font-face {
+  font-family: "Milon Stam"; src: url("./fonts/stam.woff2?no-inline") format("woff2");
+  font-display: swap; unicode-range: U+05BC, U+05D0-05EA;
+}
+.reader .stam, .sh-text .stam { font-family: "Milon Stam", var(--text); font-weight: 400; }
+.reader .stam.l, .sh-text .stam.l { font-size: 1.4em; line-height: 1; }
 .reader h1.sec-t { font: 900 1.7em/1.2 var(--text); color: var(--cobalt); margin: 1.4em 0 .2em; }
 .reader h1.sec-t.bk { font-size: 2.2em; text-align: center; margin-top: 1em; }
 .reader .sec-sub { color: var(--muted); margin: 0 0 1em; }

@@ -9,6 +9,17 @@
 
 ## Now
 
+- **29/12, evening (the user): the site's contents, the Stam letters, and lines missing from the Rav's index PDF.**
+  (1) "למהדורה השביעית" was read at the end of the sixth edition's preface, not in the contents: a row in
+  `front_sections.csv`; `web_check.py` now fails on a "למהדורה ה..." heading that opens no section. (2) The letters'
+  headwords of section אותיות open with a Stam letter, as in the book (`webber.stam_head`, the Culmus font in
+  `site/src/fonts/stam.woff2`, licence in `site/public/licenses/`), at 1.4 of the headword; `web_check.check_stam`.
+  (3) An audit of every word of his DOCXs against the PDF and the site: the dictionary, its footnotes and פתיחה are
+  whole in both. **His PDF of מפתח הערכים (Word 2016) drops lines**: where an entry follows another in one paragraph
+  after a line break, its first line isn't printed (about 85; the list: `parser/lab/idx_lost.txt`; found by
+  `lab/scripts/idx_starts.py`, his DOCX against his PDF). Word here (365) prints them all. The book sent on 29/12 holds
+  that PDF. OPEN: the user's decision whether to make the index's PDF here from his DOCX; then a permanent check.
+
 - **29/12, later: the Rav's answers to file 14 (`parser/review/2026-12-29-rav-answers-14/`, ledger 17.7-17.9).** Q69:
   each section's notch on its title page (א's on the book's): built, `qa/thumbs.py` tests it. Q70, Q71: he did both in
   his DOCX. Request 73: he is right, the index's note is there once (we counted Word's two copies of one text box).

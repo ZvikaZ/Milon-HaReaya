@@ -28,15 +28,22 @@ function textNodes(root: Element): Text[] {
   const nodes: Text[] = [];
   for (let t = walker.nextNode(); t; t = walker.nextNode()) {
     const p = (t as Text).parentElement;
-    if (p && !p.closest('sup, mark.qm')) nodes.push(t as Text);
+    if (p && !p.closest('sup, mark.qm, .stam.l')) nodes.push(t as Text);
   }
   return nodes;
 }
+// A letter's headword (אל"ף) opens with its Stam letter in a span of its own (webber.py stam_head): one word all the
+// same. The letter before the text node `t`, '' elsewhere.
+const stamEl = (t: Text) => {
+  const p = t.previousSibling as Element | null;
+  return p && p.nodeType === 1 && p.matches('.stam.l') ? p : null;
+};
+const stamBefore = (t: Text) => stamEl(t)?.textContent || '';
 // What to mark, given a stretch's words (search.ts markerFor: per query word its strongest form there)
 export type Marker = (words: string[]) => (word: string) => boolean;
 export function markWith(root: Element, mk: Marker): number {
   const words: string[] = [];
-  for (const t of textNodes(root)) for (const w of (t.data || '').split(/\s+/)) if (w) words.push(w);
+  for (const t of textNodes(root)) for (const w of (stamBefore(t) + (t.data || '')).split(/\s+/)) if (w) words.push(w);
   return markIn(root, mk(words));
 }
 export function markIn(root: Element, match: (word: string) => boolean): number {
@@ -44,13 +51,16 @@ export function markIn(root: Element, match: (word: string) => boolean): number 
   let n = 0;
   for (const t of nodes) {
     const parts = (t.data || '').split(/(\s+)/);
-    if (!parts.some((w, i) => i % 2 === 0 && w && match(w))) continue;
+    const letter = stamEl(t);
+    const hit = (w: string, i: number) => i % 2 === 0 && !!w && match((i === 0 && letter?.textContent || '') + w);
+    if (!parts.some(hit)) continue;
     const frag = document.createDocumentFragment();
     parts.forEach((w, i) => {
-      if (i % 2 === 0 && w && match(w)) {
+      if (hit(w, i)) {
         const m = document.createElement('mark');
         m.className = 'qm';
-        m.textContent = w;
+        if (i === 0 && letter) m.appendChild(letter);     // (the letter goes into the mark with its word)
+        m.appendChild(document.createTextNode(w));
         frag.appendChild(m);
         n++;
       } else if (w) frag.appendChild(document.createTextNode(w));

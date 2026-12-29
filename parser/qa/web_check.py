@@ -36,6 +36,7 @@ output/web_check.txt (utf-8: the console may not show Hebrew).
 import argparse
 import collections
 import csv
+import html as htmllib
 import json
 import os
 import re
@@ -362,6 +363,12 @@ def check_front(args, front, arts, rows, fail, say):
         return
     paras, notes = docx_texts(os.path.join("input_dict", front["docx"]))
     entries = [nows(a["plain"]) for a in arts[:len(ids)]]
+    # an edition's preface ("למהדורה ה...", a line of its own) opens a section of the contents (the user, 29/12/2026:
+    # the seventh's had no row in front_sections.csv and was read as the end of the sixth's)
+    heads = {nows(i[1]) for p in front["pages"] for i in p["items"][:3]}
+    for d in paras:
+        if re.fullmatch(r"למהדורהה?[א-ת]{4,9}", d) and d not in heads:
+            fail("front matter: the heading %r opens no section: add it to front_sections.csv" % d)
     pos = si = 0
     for d in paras:
         if si < len(skipped) and d == skipped[si]:
@@ -386,6 +393,28 @@ def check_front(args, front, arts, rows, fail, say):
         fail("front matter: ids are not unique פתיחה/<section>/#n")
     say("front matter: %d DOCX paragraphs = %d entries + %d left out, %d footnotes" % (
         len(paras), pos, si, len(got)))
+
+
+def check_stam(web, toc, fail, say):
+    """The letters in Stam (the user, 29/12/2026), as the book prints them: in section אותיות every headword that is
+    a letter's name (its first word: up to 4 letters, a gershayim, a letter) opens with that letter in span.stam.l,
+    and no other headword of the book does. Read from the files' HTML, on its own."""
+    marked = names = 0
+    for s in toc["sections"]:
+        for c in s["chunks"]:
+            with open(os.path.join(web, c["file"]), encoding="utf-8") as f:
+                for hw in re.findall(r'<b class="hw[^"]*">(.*?)</b>', f.read(), re.S):
+                    text = htmllib.unescape(re.sub("<[^>]*>", "", hw))
+                    first = re.sub("[\u0591-\u05c7]", "", text).strip().lstrip("\"״").split(" ")[0]
+                    want = s["short"] == "אותיות" and bool(re.match("[א-ת]{1,4}[\"״][א-ת]", first))
+                    m = re.match('[^<א-ת]*<span class="stam l">([א-ת][\u0591-\u05c7]*)</span>', hw)
+                    names, marked = names + want, marked + bool(m)
+                    if want != bool(m) or hw.count("stam l") != want or (m and m.group(1)[0] != first[0]):
+                        fail("Stam: headword %r of %s: its first letter %s" % (
+                            text, s["short"], "isn't in Stam" if want else "is in Stam"))
+    if any(s["short"] == "אותיות" for s in toc["sections"]) and not names:
+        fail("Stam: section אותיות has no letter's headword")
+    say("Stam: %d letters' headwords, %d open with a Stam letter" % (names, marked))
 
 
 def check_xref_cases(arts, fail):
@@ -951,6 +980,7 @@ def main():
         check_front(args, front, arts, rows, fail, say)
         check_sources(args.web, idset, fail, say)
 
+    check_stam(args.web, toc, fail, say)
     check_xref_cases(arts, fail)
     check_unlinked(arts, args.xref_ceiling, fail)
     if args.xref_ceiling:           # the full book: every row of the table is used there

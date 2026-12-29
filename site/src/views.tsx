@@ -79,6 +79,7 @@ export function Home() {
           docs/plan-xref-nlp-build.md): at the foot, so it pushes nothing down */}
       <p class="credit">הקישורים בין הערכים נעזרים במודל{' '}
         <a href="https://huggingface.co/dicta-il/dictabert-joint" target="_blank" rel="noopener">DictaBERT של דיקטה (CC BY 4.0)</a>
+        {'. '}גופן הסת״ם: <a href={SITE + 'licenses/stam-font.txt'} target="_blank" rel="noopener">פרויקט כולמוס (GPL)</a>
       </p>
       {/* by the site's full address: in the iPhone app these pages open in the browser (Apple's guideline 5.1.1 asks
           for the privacy policy inside the app too) */}

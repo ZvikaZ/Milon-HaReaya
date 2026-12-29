@@ -184,6 +184,18 @@ def classify(typ):
     return t, fake, size
 
 
+# A letter's name opening a headword of section אותיות (אל"ף, וי"ו, "נו"ן", תּי"ו): what precedes the letter, the letter
+# with its points, the rest. The section's other headwords (אותיות, תגים, אתוון זעירן: its introduction) aren't names.
+LETTER_NAME = re.compile("([^א-ת]*)([א-ת][\u0591-\u05c7]*)(?=[א-ת]{0,3}[\"״][א-ת])(.*)", re.S)
+
+
+def stam_head(text):
+    """A letter's headword with its first letter in Stam, as the book prints it (texer's \\stamletter; the user,
+    29/12/2026), escaped; None when the headword is no letter's name."""
+    m = LETTER_NAME.match(text)
+    return m and '%s<span class="stam l">%s</span>%s' % tuple(esc(x) for x in m.groups())
+
+
 def wrap(role, fake, size):
     """The opening and closing tags of a typed item ("" when plain text is enough)."""
     def cls(*names):
@@ -1347,7 +1359,10 @@ class Builder:
                 # it would stick out of a phone's line.
                 if role == "source" and len(v.strip()) <= NOBREAK_SOURCE:
                     o = o.replace('class="src', 'class="src nb', 1)
-                s = esc(v) if role == "subject" and not fake else self.linkify(v, e)
+                if role == "subject" and not fake:
+                    s = self.sections[e["sec"]]["short"] == "אותיות" and stam_head(v) or esc(v)
+                else:
+                    s = self.linkify(v, e)
                 add(o + s + cl, v.strip() != "")
         out = []
         for frags, has in paras:

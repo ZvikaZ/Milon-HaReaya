@@ -405,6 +405,18 @@ describe('the reader', () => {
     expect(textNodes()).toBe(nodes0);
   });
 
+  it('a letter\'s headword is one word though its Stam letter has a span of its own; unwrapped, it is as it was', async () => {
+    const { markWith } = await import('../src/reader');
+    const root = document.createElement('div');
+    root.innerHTML = '<p><b class="hw">"<span class="stam l">נ</span>ו"ן" </b>- (<span class="stam">ן</span>) ו"ן</p>';
+    let asked: string[] = [];
+    const n = markWith(root, (ws) => { asked = ws; return (w) => w.replace(/"/g, '') === 'נון'; });
+    expect(asked).toContain('נו"ן"');
+    expect(n).toBe(1);
+    expect(root.querySelector('mark.qm')!.innerHTML).toBe('<span class="stam l">נ</span>ו"ן"');
+    expect(root.textContent).toBe('"נו"ן" - (ן) ו"ן');
+  });
+
   it('a first mark below the screen is brought a third down, and the view holds it', async () => {
     const { R, D, root } = await mount();
     const rows = await D.loadIndex();

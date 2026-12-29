@@ -18,7 +18,10 @@
   whole in both. **His PDF of מפתח הערכים (Word 2016) drops lines**: where an entry follows another in one paragraph
   after a line break, its first line isn't printed (about 85; the list: `parser/lab/idx_lost.txt`; found by
   `lab/scripts/idx_starts.py`, his DOCX against his PDF). Word here (365) prints them all. The book sent on 29/12 holds
-  that PDF. OPEN: the user's decision whether to make the index's PDF here from his DOCX; then a permanent check.
+  that PDF. A message to the Rav is ready
+  (`parser/review/2026-12-29-rav-files/הודעה לרב - מפתח הערכים.txt`), NOT SENT yet: it asks for the updated index in
+  Word only; then: its PDF made here, a permanent check of it against the DOCX, the book rebuilt. The site: preview, then
+  live, deployed 29/12.
 
 - **29/12, later: the Rav's answers to file 14 (`parser/review/2026-12-29-rav-answers-14/`, ledger 17.7-17.9).** Q69:
   each section's notch on its title page (א's on the book's): built, `qa/thumbs.py` tests it. Q70, Q71: he did both in

@@ -520,7 +520,7 @@
 
     \addtokomafont{part}{\vspace{-3cm}\fontsize{35}{35}\hebrewfonthadassah}
 
-    \part[#2]{#1}
+    \part[#2]{#1\milontitlenotchfirst}   % א's notch (polythumbs.sty)
 
     \addtokomafont{part}{\hebrewfont\Huge}
 
@@ -539,7 +539,7 @@
 
     \addtokomafont{part}{\fontsize{32}{32}}
 
-    \part[#2]{#1\milonsecmark}
+    \part[#2]{#1\milonsecmark\milontitlenotch{#2}}
     \milonvolblankdone
 
     \addtokomafont{part}{\hebrewfont\Huge}
@@ -568,7 +568,7 @@
 
 \newcommand{\mychapter}[3][]{
     \milonendcols
-    \part[#3]{#2\mysubtitle{#1}\milonsecmark}
+    \part[#3]{#2\mysubtitle{#1}\milonsecmark\milontitlenotch{#3}}
     \milonvolblankdone
 
     \mychapterthumb{#3}
@@ -581,7 +581,7 @@
 
 \newcommand{\mymotochapter}[3][]{
     \milonendcols
-    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark}
+    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark\milontitlenotch{#3}}
     \milonvolblankdone   % its motto page (texer's begin_moto, unnumbered) is the opening page's back
 
     \mychapterthumb{#3}
@@ -595,7 +595,7 @@
 \newcommand{\myintrochapter}[3][]{
     \milonendcols
 
-    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark}
+    \chapter[#3]{#2\mysubtitle{#1}\milonsecmark\milontitlenotch{#3}}
     \milonvolblankpage
     \thispagestyle{plain}
 

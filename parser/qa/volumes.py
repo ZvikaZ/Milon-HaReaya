@@ -250,7 +250,11 @@ def opening1(vol1, doc, book, op, added) -> list:
         out.append(f"volume 1's page 1: not the title page of {front.PATH} ({text(doc[0])[:40]!r})")
     k = op + added                                   # 0-based in milon-1.pdf: the page after the index
     name = vol1[k] if vol1 and k < vol1.page_count else None
-    if name is None or letters(text(name)) not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or k % 2:
+    # (its thumb notch, white on brown, aside: א's, the Rav's answer 69, 29/12/2026; nothing else)
+    spans = [s for b in name.get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]] if name else []
+    title = letters("".join(s["text"] for s in spans if s["color"] != 0xFFFFFF))
+    notch = letters("".join(s["text"] for s in spans if s["color"] == 0xFFFFFF))
+    if title not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or notch not in ("", "א") or k % 2:
         out.append(f"volume 1's PDF page {k + 1}: not the book's title page alone on a left-hand page "
                    f"({text(name)[:30] if name else None!r})")
     if vol1 and k + 1 < vol1.page_count and letters(text(vol1[k + 1])):

@@ -9,6 +9,12 @@
 
 ## Now
 
+- **29/12, later: the Rav's answers to file 14 (`parser/review/2026-12-29-rav-answers-14/`, ledger 17.7-17.9).** Q69:
+  each section's notch on its title page (א's on the book's): built, `qa/thumbs.py` tests it. Q70, Q71: he did both in
+  his DOCX. Request 73: he is right, the index's note is there once (we counted Word's two copies of one text box).
+  Q66-68 wait for the one in charge of printing. The reply: `parser/review/2026-12-29-rav-files/הודעה לרב.txt`, with
+  `מילון הראיה.pdf` beside it.
+
 - **29/12 (י״ט בטבת), the Rav's round 17 (`parser/review/2026-12-29-rav-files/`, ledger 17.1-17.6):** one correction (the
   sources index's first page: no running header, no rule), built; a new dictionary DOCX, in (the one before kept as
   `input_dict/מילון הראיה.2026-12-27.docx`), which answers file 14's questions on the green marks (Q70 no, Q71 yes); and

@@ -398,7 +398,12 @@ def main(argv=None):
                    f"{book.number(n + 3)}: want -1 and 1")
     # (the counts above come from milon.aux; the PDF itself: the book's title right after the front, then a blank page.
     # Until 4/12/2026 LaTeX's \clearpage marker left after the front made a stray page first: the title on N+3)
-    title_at = LET.sub("", doc[n].get_text("text")) if n < doc.page_count else ""
+    # (its thumb notch, white on brown, aside: א's, the Rav's answer 69, 29/12/2026; nothing else)
+    at = [s for b in doc[n].get_text("dict")["blocks"] for ln in b.get("lines", ()) for s in ln["spans"]] \
+        if n < doc.page_count else []
+    title_at = LET.sub("", "".join(s["text"] for s in at if s["color"] != 0xFFFFFF))
+    if LET.sub("", "".join(s["text"] for s in at if s["color"] == 0xFFFFFF)) not in ("", "א"):
+        bad.append(f"PDF page {n + 1}: white text on the book's title page beside א's notch")
     blank_after = n + 1 < doc.page_count and not LET.sub("", doc[n + 1].get_text("text"))
     if title_at not in ("מילוןהראיה", "מילוןהראיה"[::-1]) or not blank_after:
         bad.append(f"PDF page {n + 1}: not the book's title page followed by a blank page ({title_at[:20]!r})")

@@ -25,6 +25,38 @@ doc = pymupdf.open(pdf)
 W = doc[0].rect.width
 
 
+TITLE = 22  # pt: a title page's title (KOMA's part titles 24.8pt, its chapter titles 23.9, the book's name)
+
+
+def title_notches(aux_text: str, drawn: list) -> int:
+    """a section's notch sits on its title page (the Rav's answer 69, 29/12/2026: "כן. על עמוד השער"): a tab text whose
+    first header follows a title page (after the last header with another text) has its notch on that page; of two
+    (מדורים, then תורה; נספחות, then its first part's) the one naming it; א, the first text, on the book's title page. A letter and the sources
+    index have no title page. Returns the number of findings."""
+    import re
+    heads = sorted({(int(p), t.strip()) for _s, p, t in re.findall(r"\\milonnotch\{(\d+)\}\{(\d+)\}\{([^}]*)\}", aux_text)
+                    if t.strip()})
+    titles = [n for n, page in enumerate(doc, 1)
+              if any(s["size"] >= TITLE and s["text"].strip() for b in page.get_text("dict")["blocks"]
+                     for line in b.get("lines", ()) for s in line["spans"])]
+    at = {t: p for p, t in drawn}
+    bad = on_title = 0
+    before = (0, "")
+    for p, t in heads:
+        if t != before[1]:
+            own = [n for n in titles if before[0] < n <= p]
+            if own:
+                named = [n for n in own if set(t.split()) & set(doc[n - 1].get_text().split())]
+                own = named or own
+                on_title += 1
+                if at.get(t) != own[-1]:
+                    bad += 1
+                    print(f"NOT ON ITS TITLE PAGE: the notch of {t} is on PDF p{at.get(t)}, its title page is p{own[-1]}")
+        before = (p, t)
+    print(f"notches of sections with a title page: {on_title}, {bad} not on it")
+    return bad
+
+
 def notches(aux_text: str) -> int:
     """the book without tabs, with printed notches (polythumbs' \\milontabsoff, 28/12/2026): every tab text has its
     notch (\\milonnotchdrawn) on an odd (left-hand) PDF page, a brown half disc at the left edge, all of one size;
@@ -55,8 +87,15 @@ def notches(aux_text: str) -> int:
         if len({round(s["size"], 1) for s in spans}) > 1:
             bad += 1
             print(f"SIZES PDF p{p} {t}: {sorted({round(s['size'], 1) for s in spans})}")
+        # (29/12/2026: discs drawn off the page, with no name to be seen, passed until then)
+        shown = "".join(s["text"] for s in spans)
+        if not all(ch in shown for w in t.split() for ch in w) or \
+                not any(r.y0 > 0 and r.y1 < page.rect.height and r.x1 > 10 for r in brown):
+            bad += 1
+            print(f"NOT SEEN PDF p{p}: the notch of {t} (its name reads {shown!r}, its disc {brown})")
         if spans:
             near.append((min(s["bbox"][0] for s in spans), p, t))
+    bad += title_notches(aux_text, drawn)
     if len({d[1] for d in discs}) > 1:
         bad += 1
         print(f"DISCS not one size: {sorted(discs)}")

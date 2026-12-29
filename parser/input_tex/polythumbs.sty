@@ -111,7 +111,9 @@
 \milontabsfalse
 \newcommand{\milon@notchmark}[1]{\edef\milon@w{\write\@auxout{\string\milonnotch
   {\the\value{PolythumbCounter}}{\noexpand\the\ReadonlyShipoutCounter}{\unexpanded{#1}}}}\milon@w}
-\newcommand{\milonnotch}[3]{}
+% (the .aux of the previous pass: which texts a header shows, and the first of them: \milontitlenotch)
+\newcommand{\milonnotch}[3]{\@ifundefined{milon@firstnotch}{\gdef\milon@firstnotch{#3}}{}%
+  \expandafter\gdef\csname milon@shown@\detokenize{#3}\endcsname{}}
 \AtEndDocument{\ifmilontabs\else\immediate\write\@mainaux{\string\gdef\string\milontabsoff{1}}\fi}
 % The notch's floor printed (28/12/2026, the user, from the Rav's photo of his sample book: the brown half disc and
 % its name are printed on the page at the notch's bottom, the pages before it cut away by the bindery): the first
@@ -162,6 +164,10 @@
   \ifx\milon@notchpending\@empty\else
     \expandafter\milon@notchdraw\expandafter{\milon@notchpending}\global\let\milon@notchpending\@empty\fi
   \milon@notchdraw{#1}}
+% (called from the hook shipout/foreground only: a picture whose origin is the paper's top left corner, so a notch is
+% in its place on any pass. Until 29/12/2026 it was a tikz "remember picture" in the header, whose place is known
+% only a pass later: the title pages' notches, first drawn on the last pass, fell off the page.)
+\newcommand{\milon@notchathead}[1]{\AddToHookNext{shipout/foreground}{\milon@notchodd{#1}}}
 \newcommand{\milon@notchdraw}[1]{%
   \def\milon@notcha{#1}%
   \ifx\milon@notcha\milon@notchlast\else
@@ -176,23 +182,34 @@
     \milon@notchrow=\milon@notchno \divide\milon@notchrow\milon@notchper
     \@tempcnta=\numexpr\milon@notchno-\milon@notchrow*\milon@notchper\relax
     \@tempdima=\dimexpr\milonnotchtop+\@tempcnta\milonnotchd+\@tempcnta\milonnotchgap\relax
-    \begin{tikzpicture}[remember picture,overlay]
-      \fill[milonnotch] ([yshift=-\@tempdima]current page.north west) -- ++(0,-\milonnotchd)
+    \put(0,0){\begin{tikzpicture}[overlay]
+      \fill[milonnotch] (0,-\@tempdima) -- ++(0,-\milonnotchd)
         arc[start angle=-90,end angle=90,radius=.5\milonnotchd] -- cycle;
       \node[rotate=-90,text=white,inner sep=0pt,anchor=center]
-        at ([xshift=.25\milonnotchd,yshift=-\@tempdima-.5\milonnotchd]current page.north west)
+        at (.25\milonnotchd,-\@tempdima-.5\milonnotchd)
         {\box\milon@notchbox};
-    \end{tikzpicture}%
+    \end{tikzpicture}}%
     \edef\milon@w{\write\@auxout{\string\milonnotchdrawn{\the\milon@notchno}{\noexpand\the\ReadonlyShipoutCounter}%
       {\unexpanded{#1}}}}\milon@w
     \global\advance\milon@notchno\@ne
   \fi}
+% A section's notch on its title page (the Rav's answer 69 of file 14, 29/12/2026: "כן. על עמוד השער"; until then on
+% the first left-hand page with a running header, two pages on): \milontitlenotch{short name} inside the title's
+% text (as \milonsecmark), so the page shipped next is the title's. Drawn as that page is shipped: nothing is added to
+% the page's own material, no line moves. A name no header shows (מדורים, whose chapter follows at once) gets none;
+% \milontitlenotchfirst (the book's title page) takes the first text of all, the letter א. The headers after it find
+% the text already drawn (\milon@notchlast). Letters and the sources index have no title page: as before.
+\protected\def\milontitlenotch#1{\ifmilontabs\else\ifmilonnotchprint
+  \@ifundefined{milon@shown@\detokenize{#1}}{}{%
+    \AddToHookNext{shipout/foreground}{\ifodd\value{page}\milon@notchodd{#1}\else\milon@notchpend{#1}\fi}}\fi\fi}
+\protected\def\milontitlenotchfirst{\@ifundefined{milon@firstnotch}{}{%
+  \expandafter\milontitlenotch\expandafter{\milon@firstnotch}}}
 % each text a tab shows is a notch of its own: a section's name, and each letter of a dictionary section (the Rav,
 % 28/12/2026: the notches "שוות בין בציון אות א, או בציון פסוקים, או תיאורים אלהיים")
 \newcommand{\replacePolythumb}[1]{
     \renewcommand{\PolythumbWrapperLeft}{%
 	    \milon@notchmark{#1}\ifmilontabs\fancytab[LEFT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\else
-		    \ifmilonnotchprint\milon@notchodd{#1}\fi\fi
+		    \ifmilonnotchprint\milon@notchathead{#1}\fi\fi
 	}
     \renewcommand{\PolythumbWrapperRight}{%
 	    \milon@notchmark{#1}\ifmilontabs\fancytab[RIGHT]{\polythumbtext{#1}}{\value{PolythumbCounter}}\else

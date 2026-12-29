@@ -15,7 +15,8 @@
   volume 2 of the 6th edition, compared with the studies. check_all: all pass but front, the known finding (his PDF of
   פתיחה is older than its DOCX). To ask him: "פתיחת פה לשטן" (renewed in his index, not green in the list), the word
   "ענוה" of the green entry not green itself, and that entry and "שבירת הכלים" in the index. Waiting: the notches (Q66-69, with the one in
-  charge of printing), requests 73-74. The site is not rebuilt for this DOCX.
+  charge of printing), requests 73-74. The site: rebuilt with it, preview browser suite 92
+  passed, main site deployed 29/12; the iPhone app (605) carries its own copy of the book, still the older text.
 
 - **28/12 (י״ח בטבת), the Rav's round 16 (before file 14 was sent): one volume, and thumb notches (מגרעות) instead of
   the black tabs, as a bindery's sample he sent (`parser/review/2026-12-28-rav-thumb-notch/sample.pdf`; ledger

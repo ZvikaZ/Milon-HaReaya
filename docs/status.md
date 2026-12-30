@@ -15,7 +15,10 @@
   מתוקן.docx`, `lab/scripts/idx_repair.py`: 1,326 line breaks became paragraphs; same text and look here) with the two
   lines he approved. It is our `input_dict/מפתח הערכים.docx`; its PDF is made here from now on (no `.rav.pdf`), and
   `qa/index_check.py` (in check_all) compares every line. His new PDF of פתיחה is in. The message:
-  `הודעה לרב.txt` there, NOT SENT yet. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
+  `הודעה לרב.txt` there, NOT SENT yet. The user asked why the Rav keeps this file at all: the index is typed by hand
+  (no Word index fields); 7,249 of its 7,700 lines open with a headword of the dictionary, about 450 are the Rav's own
+  (cross references, other wordings) (`lab/scripts/idx_auto.py`). Proposed: we keep the file and, at each new dictionary
+  DOCX, list the lines to add, drop or change, for his OK; not built, the message now offers it. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
   לשטן" green; the notches (Q66-68).
 
 - **29/12, evening (the user): the site's contents, the Stam letters, and lines missing from the Rav's index PDF.**

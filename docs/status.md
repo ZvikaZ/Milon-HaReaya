@@ -22,7 +22,9 @@
   copy (the message says so); if his Word fails on it too: Google Docs (the user's idea), tried first on a copy. Why it happens (the user asked for proof;
   `word-bug.md` there, checked by a fresh critical agent): his Word sets the text after the break beside the short last
   row of the entry before, as if there were no break, and doesn't draw it: what vanishes is just what fits there. After
-  Enter: 0 of 714. Not reproduced (no Word 2016 here), no Microsoft page found. The book: rebuilt 30/12, check_all ALL PASS,
+  Enter: 0 of 714. The user, 30/12: Shift+Enter may be the Rav's own meaning, which the copy loses (same look in print; no rule
+  seen in his use: `lab/scripts/cr_use.py`); the message asks him. If it has one: his file as he wrote it with the two
+  lines (`מפתח הערכים - ירידות השורה המקוריות.docx`, there) becomes `input_dict/מפתח הערכים.docx`; the PDF is made here anyway. Not reproduced (no Word 2016 here), no Microsoft page found. The book: rebuilt 30/12, check_all ALL PASS,
   935 pages (`tex/milon-book.pdf`), not sent: it waits for the dictionary DOCX. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
   לשטן" green; the notches (Q66-68).
 

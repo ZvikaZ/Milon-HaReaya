@@ -3,6 +3,12 @@
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py             # checks only
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py texts pictures forms
     uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py build=605
+    uv run --no-project --with pyjwt --with cryptography --with pillow python -X utf8 ios/asc_listing.py version=1.0.1 whatsnew build=N submit
+
+An update (31/12/2026): version=X.Y.Z opens a new version when none is in preparation (Apple copies the texts and
+pictures of the one on sale into it), released on approval; whatsnew writes listing.md's "What's New" into it (an
+update must have one); submit sends the version to Apple's review, after the other steps. The version is the one
+given to ios-upload.yml.
 
 After ma-roim's tools/asc_listing.py. texts: name, subtitle, description, keywords, links, categories, copyright, the
 version's number, release on approval (the user, 22/12/2026), the note to the reviewer. pictures: replaces the screenshots.
@@ -26,7 +32,7 @@ from PIL import Image
 from asc_stats import API, HERE, app_id, get, token
 
 LOCALE = 'he'
-VERSION = '1.0.0'  # as ios-upload.yml's
+VERSION = '1.0.0'  # as ios-upload.yml's; version=X.Y.Z on the command line replaces it
 CATEGORIES = ('REFERENCE', 'BOOKS')
 LIMITS = {'Name': 30, 'Subtitle': 30, 'Promotional text': 170, 'Description': 4000, 'Keywords': 100,
           'Copyright': 200, 'Support URL': 255, 'Marketing URL': 255, 'Privacy Policy URL': 255, 'Note to the reviewer': 4000}
@@ -181,6 +187,39 @@ def choose_build(app, version, number):
     print('ok build', [b['attributes']['version'] for b in get(f'/v1/appStoreVersions/{version}/build')])
 
 
+def open_version(app, number, copyright_):
+    """The version in preparation, or a new one numbered `number` (Apple fills it from the version on sale)."""
+    for x in get(f'/v1/apps/{app}/appStoreVersions'):
+        a = x['attributes']
+        if a.get('appVersionState') == 'PREPARE_FOR_SUBMISSION':
+            if a['versionString'] != number:
+                save('appStoreVersions', {'versionString': number}, id_=x['id'])
+            print('ok version in preparation', number)
+            return x['id']
+    v = save('appStoreVersions', {'platform': 'IOS', 'versionString': number, 'releaseType': 'AFTER_APPROVAL',
+                                  'copyright': copyright_}, {'app': ('apps', app)})
+    print('ok new version', number)
+    return v['id']
+
+
+def whats_new(L, version):
+    text = L.get("What's New", '')
+    if not 0 < len(text) <= 4000:
+        raise SystemExit("listing.md: no \"## What's New\" (up to 4000 characters)")
+    put_locale('appStoreVersionLocalizations', 'appStoreVersions', 'appStoreVersion', version, {'whatsNew': text})
+
+
+def submit(app, version):
+    """Sends the version to Apple's review (as "Add for Review", then "Submit to App Review")."""
+    if not get(f'/v1/appStoreVersions/{version}/build'):
+        raise SystemExit('no build chosen for the version: nothing was submitted')
+    sub = save('reviewSubmissions', {'platform': 'IOS'}, {'app': ('apps', app)})
+    save('reviewSubmissionItems', {}, {'reviewSubmission': ('reviewSubmissions', sub['id']),
+                                       'appStoreVersion': ('appStoreVersions', version)})
+    save('reviewSubmissions', {'submitted': True}, id_=sub['id'])
+    print('ok submitted:', get(f'/v1/reviewSubmissions/{sub["id"]}')[0]['attributes'].get('state'))
+
+
 def send(f, s):
     """One picture's bytes, then "uploaded"."""
     raw = f.read_bytes()
@@ -227,17 +266,29 @@ def pictures(files, version):
 if __name__ == '__main__':
     what = sys.argv[1:]
     builds = [w[6:] for w in what if re.fullmatch(r'build=\d+', w)]
-    if {w for w in what if not w.startswith('build=')} - {'texts', 'pictures', 'forms'} or len(builds) != sum(w.startswith('build=') for w in what):
+    numbers = [w[8:] for w in what if re.fullmatch(r'version=\d+\.\d+\.\d+', w)]
+    plain = {w for w in what if not w.startswith(('build=', 'version='))}
+    if plain - {'texts', 'pictures', 'forms', 'whatsnew', 'submit'} or len(numbers) > 1 \
+            or len(builds) + len(numbers) != sum(w.startswith(('build=', 'version=')) for w in what):
         raise SystemExit(__doc__)
+    if numbers:
+        VERSION = numbers[0]
     L, files = listing(), shots()
     if what:
         app = app_id()
-        ver = editable(f'/v1/apps/{app}/appStoreVersions')
+        if numbers:
+            ver = open_version(app, VERSION, L['Copyright'])
+        else:
+            ver = editable(f'/v1/apps/{app}/appStoreVersions')
         if 'texts' in what:
             texts(L, editable(f'/v1/apps/{app}/appInfos'), ver)
         if 'pictures' in what:
             pictures(files, ver)
         if 'forms' in what:
             forms(app, editable(f'/v1/apps/{app}/appInfos'))
+        if 'whatsnew' in what:
+            whats_new(L, ver)
         for number in builds:
             choose_build(app, ver, number)
+        if 'submit' in what:
+            submit(app, ver)

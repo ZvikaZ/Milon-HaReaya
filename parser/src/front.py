@@ -3,17 +3,21 @@ for webber.py.
 
 The dictionary's classifier is tuned for the dictionary (headwords, sources, sizes of its own), and chokes on this
 document (sizes it has no row for, empty paragraphs), so this is a simpler reader: every paragraph's text, bold runs
-bold, footnotes, nothing else. A line break inside a paragraph (w:cr) is a line break.
+bold, Miriam runs light and runs a point or more under the paragraph's text small (since 30/12/2026: the signs page
+shows each look it explains), footnotes, nothing else. A line break inside a paragraph (w:cr) is a line break; in a
+list section it opens an entry only where the next line opens an item (_opens_item).
 
 The document is cut into sections by front_sections.csv (start of the section's first paragraph -> title, short
 name, keep/skip, lines). A new version of the front matter needs a new .doc -> .docx (qa/doc2docx.py) and, when its
 headings changed, a look at that file: parse_front() lists the paragraphs it skipped and warns of a row that
 matched nothing.
 
-Pages have the shape parse.py gives, plus "front": True and "short". Types used: heading_section, definition_normal,
-bold_definition_normal, footnote, new_line. Returns (pages, skipped paragraph texts).
+Pages have the shape parse.py gives, plus "front": True and "short". Types used: heading_section, definition_normal/_small/_light,
+bold_definition_normal/_small/_light, footnote, new_line. Returns (pages, skipped paragraph texts).
 """
+import collections
 import csv
+import itertools
 import logging
 import os
 import re
@@ -1338,6 +1342,7 @@ def parse_front(doc_file_name, sections_csv=SECTIONS_CSV):
         if row["skip"]:
             continue
         page.pop("_first_abs")
+        page.pop("_min_start", None)
         page.pop("lines")
         if not page["items"]:
             logger.warning("front matter section %r is empty", row["title"])
@@ -1347,9 +1352,66 @@ def parse_front(doc_file_name, sections_csv=SECTIONS_CSV):
     return out, skipped
 
 
+def _opens_item(text: str) -> bool:
+    """A line of a list section (lines yes) that opens an item of its own: a tab in it ("ע״ע\\t-\\t...", "°\\t-\\t...")
+    or a dash opening it ("– הסברות ...") or set off by two spaces or more ("א״ק (א־ד)      -    אורות הקודש"). Any
+    other line goes on with the line before it, as the book prints it (\\milonfronttabcont): "גדולות ומודגשות - ..."."""
+    return "\t" in text or text.lstrip().startswith(("–", "-", "—")) or bool(re.search(r" {2,}[-–]|[-–] {2,}", text))
+
+
+def _run_type(resolver, run, paragraph, body_size) -> str:
+    """the run's type as Word shows it: bold, and Miriam (_light) or a size a point or more under the paragraph's text
+    (_small): the signs page shows each kind of text in its own look ("באותיות קטנות", "באותיות קטנות ודקות")"""
+    font, size, bold = resolver.format(run, paragraph)
+    kind = "bold_definition" if bold else "definition"
+    if "miriam" in (font or "").lower():
+        return kind + "_light"
+    if size and body_size and size <= body_size - 1:
+        return kind + "_small"
+    return kind + "_normal"
+
+
+def _body_size(resolver, paragraph):
+    """the size of most of the paragraph's letters"""
+    sizes = collections.Counter()
+    for run in paragraph.runs:
+        n = len(re.sub(r"\s", "", run.text))
+        if n:
+            sizes[resolver.format(run, paragraph)[1]] += n
+    return sizes.most_common(1)[0][0] if sizes else None
+
+
+CONTINUATION_IN = 567    # twips (1cm): a list's paragraph whose first line starts this much further in goes on
+
+
+def _first_start(paragraph) -> int:
+    """where the paragraph's first line starts, in twips from the start margin (w:left + w:firstLine - w:hanging)"""
+    from docx.oxml.ns import qn
+    ind = paragraph._p.find(qn("w:pPr") + "/" + qn("w:ind"))
+    if ind is None:
+        return 0
+
+    def tw(*names):
+        v = next((ind.get(qn(n)) for n in names if ind.get(qn(n)) is not None), None)
+        return int(v) if v else 0
+    return tw("w:left", "w:start") + tw("w:firstLine") - tw("w:hanging")
+
+
 def add_paragraph(page, paragraph, note_paragraph, resolver, notes_doc):
     items = page["items"]
     lines = page["lines"]
+    if lines:
+        # a paragraph that opens no item and starts well inside the list's start goes on with the entry before it, as
+        # in print (\\milonfronttabcont): "באותיות קטנות אלה תבואנה..." under the sign it explains, "ירושלים, תשד״מ..."
+        # under its book (until 30/12/2026 each was an entry of its own on the site: the user's screenshot)
+        start = _first_start(paragraph)
+        base = page.get("_min_start")
+        page["_min_start"] = start if base is None else min(base, start)
+        if base is not None and start >= base + CONTINUATION_IN and not _opens_item(next((ln for ln in paragraph.text.split("\n") if ln.strip()), "")) \
+                and items and items[-1] == ("new_line", "\n\n"):
+            items[-1] = ("new_line", "\n")
+    first = len(items)
+    body = _body_size(resolver, paragraph)
 
     def put(typ, text):
         if items and items[-1][0] == typ and typ != "new_line":
@@ -1359,7 +1421,7 @@ def add_paragraph(page, paragraph, note_paragraph, resolver, notes_doc):
 
     pending = False      # text of the current line seen (a line break after nothing is dropped)
     for run, note_run in zip(paragraph.runs, note_paragraph.runs):
-        typ = "bold_definition_normal" if resolver.resolve(run, paragraph, "bold") else "definition_normal"
+        typ = _run_type(resolver, run, paragraph, body)
         for k, piece in enumerate(run.text.split("\n")):
             if k:
                 if pending:
@@ -1385,4 +1447,13 @@ def add_paragraph(page, paragraph, note_paragraph, resolver, notes_doc):
             pending = True
     if items and items[-1][0] == "new_line":
         items.pop()
+    if lines:
+        # a line that goes on with the one before it stays in its entry (until 30/12/2026 every line was an entry:
+        # the site showed "באותיות קטנות אלה תבואנה..." as a sign of its own, the user's screenshot)
+        for j in range(first, len(items)):
+            if items[j][0] == "new_line":
+                line = "".join(v for t, v in itertools.takewhile(lambda it: it[0] != "new_line", items[j + 1:])
+                               if t != "footnote")
+                if not _opens_item(line):
+                    items[j] = ("new_line", "\n")
     items.append(("new_line", "\n\n"))

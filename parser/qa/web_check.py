@@ -369,18 +369,26 @@ def check_front(args, front, arts, rows, fail, say):
     for d in paras:
         if re.fullmatch(r"למהדורהה?[א-ת]{4,9}", d) and d not in heads:
             fail("front matter: the heading %r opens no section: add it to front_sections.csv" % d)
+    # an entry holds a paragraph's lines (a list's), or a list's item with the paragraphs that go on with it (front.py
+    # since 30/12/2026): the paragraphs and the entries are both read on until their texts meet
     pos = si = 0
+    acc_d = acc_e = ""
     for d in paras:
-        if si < len(skipped) and d == skipped[si]:
+        if not acc_d and si < len(skipped) and d == skipped[si]:
             si += 1
             continue
-        acc = ""
-        while len(acc) < len(d) and pos < len(entries):
-            acc += entries[pos]
+        acc_d += d
+        while len(acc_e) < len(acc_d) and pos < len(entries):
+            acc_e += entries[pos]
             pos += 1
-        if acc != d:
-            fail("front matter: a DOCX paragraph is not in the web book: %s" % diff_at(d, acc))
+        if not acc_d.startswith(acc_e) and not acc_e.startswith(acc_d):
+            fail("front matter: a DOCX paragraph is not in the web book: %s" % diff_at(acc_d, acc_e))
             return
+        if acc_d == acc_e:
+            acc_d = acc_e = ""
+    if acc_d or acc_e:
+        fail("front matter: the web book's last entry and the DOCX end apart: %s" % diff_at(acc_d, acc_e))
+        return
     if pos != len(entries):
         fail("front matter: %d entries are no paragraph of the DOCX" % (len(entries) - pos))
     if si != len(skipped):

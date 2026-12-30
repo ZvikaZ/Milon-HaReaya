@@ -1361,11 +1361,12 @@ def _opens_item(text: str) -> bool:
 
 def _run_type(resolver, run, paragraph, body_size) -> str:
     """the run's type as Word shows it: bold, and Miriam (_light) or a size a point or more under the paragraph's text
-    (_small): the signs page shows each kind of text in its own look ("באותיות קטנות", "באותיות קטנות ודקות")"""
+    (_small), two points or more with Miriam (_tiny_light): the signs page shows each kind of text in its own look
+    ("באותיות קטנות", 9pt; "באותיות קטנות ודקות", Miriam 8pt; the site draws them as print, 0.9 and 0.8)"""
     font, size, bold = resolver.format(run, paragraph)
     kind = "bold_definition" if bold else "definition"
     if "miriam" in (font or "").lower():
-        return kind + "_light"
+        return kind + ("_tiny_light" if size and body_size and size <= body_size - 2 else "_light")
     if size and body_size and size <= body_size - 1:
         return kind + "_small"
     return kind + "_normal"

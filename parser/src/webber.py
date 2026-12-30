@@ -165,16 +165,22 @@ NOBREAK_SOURCE = 22      # characters: a source this short is kept on one line (
 
 
 def classify(typ):
-    """type -> (role, fake, size class) or None. _light is Miriam (students' material), _small 9pt, _tiny 7-8pt."""
+    """type -> (role, fake, size class) or None. _light is Miriam (students' material), _small 9pt, _tiny 7-8pt. A
+    type may carry two ("definition_tiny_light": the front matter's legend, Miriam at 8pt, "t xs")."""
     t = typ
     fake = t.startswith("fake_")
     if fake:
         t = t[5:]
-    size = ""
-    for suf, cls in SIZES:
-        if t.endswith(suf):
-            size, t = cls, t[:-len(suf)]
-            break
+    sizes = []
+    found = True
+    while found:
+        found = False
+        for suf, cls in SIZES:
+            if t.endswith(suf):
+                sizes.insert(0, cls)
+                t, found = t[:-len(suf)], True
+                break
+    size = " ".join(sizes)
     if t.endswith("_normal"):
         t = t[:-7]
     if t == "unknown" and size == "t":      # unknown_light is printed as light text

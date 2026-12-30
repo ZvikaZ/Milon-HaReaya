@@ -122,9 +122,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* a source that names a book opens its card (sources.ts, S1); one that names none ("[שם …]") stays plain */
 .reader .src.bk, .sh-text .src.bk { cursor: pointer; }
 @media (hover: hover) { .reader .src.bk:hover, .sh-text .src.bk:hover { text-decoration: underline dotted; text-underline-offset: 3px; } }
-.reader .sm { font-size: .95em; }
-.reader .xs { font-size: .85em; }
-.reader .t { font-family: "Miriam Libre", "Miriam", var(--ui); font-size: .92em; }
+/* as print, against the text's 10pt: small 9pt, tiny 8pt, Miriam 9pt (\תהגדרה), the legend's Miriam 8pt (t xs). Until
+   30/12/2026 .95, .85 and .92: on a phone the small text hardly differed (the user: "do it as in print") */
+.reader .sm { font-size: .9em; }
+.reader .xs { font-size: .8em; }
+.reader .t { font-family: "Miriam Libre", "Miriam", var(--ui); font-size: .9em; }
+.reader .t.xs { font-size: .8em; }
 /* a source of a smaller or Miriam text keeps a source's size, a step under its text's (as in the PDF): the size
    classes above set the size of the same span, and until 21/11/2026 a רצי"ה entry's source (src sm) printed as
    large as the text (the user: "why the source shows so big?") */

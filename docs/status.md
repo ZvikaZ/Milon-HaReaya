@@ -12,14 +12,18 @@
 - **30/12 (כ׳ בטבת), the Rav's round 18 (`parser/review/2026-12-30-rav-files/`, ledger 18.1-18.5).** He sees the index's
   missing lines missing in his Word too, and feared the text was deleted. It isn't: his DOCX of 29/12 holds every one; his
   Word 2016 doesn't show some lines that follow a line break inside a paragraph. A repaired copy for him (`מפתח הערכים -
-  מתוקן.docx`, `lab/scripts/idx_repair.py`: 1,326 line breaks became paragraphs; same text and look here) with the two
+  מתוקן.docx`, `lab/scripts/idx_repair.py`: 1,327 line breaks became paragraphs; same text and look here) with the two
   lines he approved. It is our `input_dict/מפתח הערכים.docx`; its PDF is made here from now on (no `.rav.pdf`), and
   `qa/index_check.py` (in check_all) compares every line. His new PDF of פתיחה is in. The message:
   `הודעה לרב.txt` there, NOT SENT yet. The user asked why the Rav keeps this file at all: the index is typed by hand
   (no Word index fields); 7,249 of its 7,700 lines open with a headword of the dictionary, about 450 are the Rav's own
   (cross references, other wordings) (`lab/scripts/idx_auto.py`). Proposed: we keep the file and, at each new dictionary
   DOCX, list the lines to add, drop or change, for his OK. The user, 30/12: no, the Rav must be able to add lines of his own; so he keeps the file, in the repaired
-  copy (the message says so); if his Word fails on it too: Google Docs (the user's idea), tried first on a copy. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
+  copy (the message says so); if his Word fails on it too: Google Docs (the user's idea), tried first on a copy. Why it happens (the user asked for proof;
+  `word-bug.md` there, checked by a fresh critical agent): his Word sets the text after the break beside the short last
+  row of the entry before, as if there were no break, and doesn't draw it: what vanishes is just what fits there. After
+  Enter: 0 of 714. Not reproduced (no Word 2016 here), no Microsoft page found. The book: rebuilt 30/12, check_all ALL PASS,
+  935 pages (`tex/milon-book.pdf`), not sent: it waits for the dictionary DOCX. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
   לשטן" green; the notches (Q66-68).
 
 - **29/12, evening (the user): the site's contents, the Stam letters, and lines missing from the Rav's index PDF.**

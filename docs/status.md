@@ -9,6 +9,15 @@
 
 ## Now
 
+- **30/12 (כ׳ בטבת), the Rav's round 18 (`parser/review/2026-12-30-rav-files/`, ledger 18.1-18.5).** He sees the index's
+  missing lines missing in his Word too, and feared the text was deleted. It isn't: his DOCX of 29/12 holds every one; his
+  Word 2016 doesn't show some lines that follow a line break inside a paragraph. A repaired copy for him (`מפתח הערכים -
+  מתוקן.docx`, `lab/scripts/idx_repair.py`: 1,326 line breaks became paragraphs; same text and look here) with the two
+  lines he approved. It is our `input_dict/מפתח הערכים.docx`; its PDF is made here from now on (no `.rav.pdf`), and
+  `qa/index_check.py` (in check_all) compares every line. His new PDF of פתיחה is in. The message:
+  `הודעה לרב.txt` there, NOT SENT yet. Waiting: does the copy show whole in his Word; the dictionary DOCX with "פתיחת פה
+  לשטן" green; the notches (Q66-68).
+
 - **29/12, evening (the user): the site's contents, the Stam letters, and lines missing from the Rav's index PDF.**
   (1) "למהדורה השביעית" was read at the end of the sixth edition's preface, not in the contents: a row in
   `front_sections.csv`; `web_check.py` now fails on a "למהדורה ה..." heading that opens no section. (2) The letters'

@@ -1343,7 +1343,8 @@ def parse_front(doc_file_name, sections_csv=SECTIONS_CSV):
             continue
         page.pop("_first_abs")
         page.pop("_min_start", None)
-        page.pop("lines")
+        if page.pop("lines"):
+            page["items"] = _run_on(page["items"])
         if not page["items"]:
             logger.warning("front matter section %r is empty", row["title"])
             continue
@@ -1383,6 +1384,26 @@ def _body_size(resolver, paragraph):
 
 
 CONTINUATION_IN = 567    # twips (1cm): a list's paragraph whose first line starts this much further in goes on
+
+
+_SENTENCE_END = re.compile(r"[.:;!?]\W*$")
+
+
+def _run_on(items) -> list:
+    """A list's continuation (a "\\n" add_paragraph left) runs on after a space unless the line before it ends a
+    sentence: Word's line there only shaped its page ("בקביעת המונח באותיות" / "גדולות ומודגשות", the user's screenshot
+    of 31/12/2026); after a sentence's end it stays a line of its own in the entry ("...תבואנה באותיות קטנות." /
+    "באותיות קטנות אלה...")."""
+    out = []
+    for t, v in items:
+        if (t, v) == ("new_line", "\n"):
+            back = list(itertools.takewhile(lambda it: it[0] != "new_line", reversed(out)))
+            line = "".join(x for tt, x in reversed(back) if tt != "footnote")
+            if not _SENTENCE_END.search(line.rstrip()):
+                out.append(("definition_normal", " "))
+                continue
+        out.append((t, v))
+    return out
 
 
 def _first_start(paragraph) -> int:

@@ -9,6 +9,12 @@
 
 ## Now
 
+- **30/12, evening: the Rav's dictionary DOCX is in, the book rebuilt (check_all ALL PASS, 935 pages).** Two changes against
+  the DOCX of 29/12 (`lab/scripts/docx_delta.py`, text and formatting): "פתיחת פה לשטן" green, one source longer. Shift+Enter
+  has no meaning, says the Rav: the repaired index stays. To send: `parser/review/2026-12-30-reply/` (the book and
+  `הודעה לרב.txt`), NOT SENT yet. Waiting: does the repaired index show whole in his Word; the notches (Q66-68). The site
+  and the apps still hold the DOCX of 29/12 or older.
+
 - **30/12 (כ׳ בטבת), the Rav's round 18 (`parser/review/2026-12-30-rav-files/`, ledger 18.1-18.5).** He sees the index's
   missing lines missing in his Word too, and feared the text was deleted. It isn't: his DOCX of 29/12 holds every one; his
   Word 2016 doesn't show some lines that follow a line break inside a paragraph. A repaired copy for him (`מפתח הערכים -

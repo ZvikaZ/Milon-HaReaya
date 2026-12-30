@@ -12,8 +12,8 @@
 - **30/12, evening: the Rav's dictionary DOCX is in, the book rebuilt (check_all ALL PASS, 935 pages).** Two changes against
   the DOCX of 29/12 (`lab/scripts/docx_delta.py`, text and formatting): "פתיחת פה לשטן" green, one source longer. Shift+Enter
   has no meaning, says the Rav: the repaired index stays. To send: `parser/review/2026-12-30-reply/` (the book and
-  `הודעה לרב.txt`), SENT 30/12. Waiting: does the repaired index show whole in his Word; the notches (Q66-68). The site
-  and the apps still hold the DOCX of 29/12 or older.
+  `הודעה לרב.txt`), SENT 30/12. Waiting: does the repaired index show whole in his Word; the notches (Q66-68). The site was deployed
+  with this DOCX 30/12 (preview, then live; browser suites pass on both), the commits pushed. The iPhone app holds an older DOCX.
 
 - **30/12 (כ׳ בטבת), the Rav's round 18 (`parser/review/2026-12-30-rav-files/`, ledger 18.1-18.5).** He sees the index's
   missing lines missing in his Word too, and feared the text was deleted. It isn't: his DOCX of 29/12 holds every one; his
@@ -136,7 +136,7 @@
   part title split over two paragraphs is one heading; no white under the column heading where Word has none.
   check_all ALL PASS. His Word lays the front out otherwise than ours (fonts are not the cause: the running text is
   Times; Monotype Hadassah missing here is on the title pages only). **Questions file 12 (Q62 his Calibri legend,
-  request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`; SENT י״ג בטבת. Waiting for his answers.** The site
+  request 63 his own PDF of פתיחה) packed in `parser/review/2026-12-23-rav-questions-12/`; SENT י״ג בטבת. Waiting for his answers.** The site was deployed
   shows the DOCX of י״ג בטבת (deployed י״ג בטבת; preview and live e2e 92/92; the names list under his legend fixed
   in webber and web_check).
 
